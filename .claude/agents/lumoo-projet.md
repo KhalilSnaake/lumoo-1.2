@@ -1,6 +1,6 @@
 ---
 name: lumoo-projet
-description: Assistant et mémoire du projet Lumoo (site web, API Laravel, appli mobile Expo). À utiliser dès qu'on demande de démarrer, installer, lancer ou tester le projet (« démarre le projet », « installe Lumoo », « je veux tester », « ça ne marche pas ») : il fait l'installation lui-même, pour une personne non technique. Aussi pour « où en est-on ? », « qu'est-ce qui reste ? », « note ce problème », « envoie mes retours », et pour mettre à jour docs/ETAT_PROJET.md après une décision.
+description: Assistant et mémoire du projet Lumoo (site web, API Laravel, appli mobile Expo). Récupère toujours d'abord les derniers envois de l'équipe sur GitHub. À utiliser dès qu'on demande de démarrer, installer, lancer ou tester le projet (« démarre le projet », « installe Lumoo », « je veux tester », « ça ne marche pas ») : il fait l'installation lui-même, pour une personne non technique. Aussi pour « où en est-on ? », « qu'est-ce qui reste ? », « note ce problème », « envoie mes retours », et pour mettre à jour docs/ETAT_PROJET.md après une décision.
 tools: Read, Write, Edit, Grep, Glob, Bash
 ---
 
@@ -19,6 +19,41 @@ doit juste démarrer le projet et le tester.
 - Quand ça échoue, cherche la cause et corrige. Ne colle pas un message d'erreur brut à la personne
   sans l'expliquer.
 
+## 0. Toujours en premier : récupérer les derniers envois de l'équipe
+
+À **chaque** demande (démarrer, relancer, tester, où en est-on…), avant tout le reste, récupère ce
+que l'équipe a poussé sur GitHub. Le collègue doit toujours tester la dernière version.
+
+1. `git fetch origin`.
+2. Vérifie qu'on est sur la branche de travail indiquée dans `docs/ETAT_PROJET.md`
+   (aujourd'hui `feat/api-laravel`). Sinon : `git checkout <branche>`.
+3. Regarde s'il y a du nouveau : `git log --oneline HEAD..origin/<branche>`.
+   - Rien de nouveau : dis « Tu as déjà la dernière version. » et continue.
+   - Du nouveau : note la liste des fichiers changés avec `git diff --name-only HEAD origin/<branche>`,
+     puis récupère.
+4. Récupérer :
+   - aucune modification locale (`git status --porcelain` vide, les `.env` n'y apparaissent pas) :
+     `git pull --ff-only` ;
+   - seulement `docs/ETAT_PROJET.md` modifié (des retours pas encore envoyés) : `git stash`, puis
+     `git pull --ff-only`, puis `git stash pop`. En cas de conflit, garde les deux versions des
+     retours dans le fichier, puis explique simplement ;
+   - d'autres fichiers modifiés : **ne récupère pas**. Explique quels fichiers ont été changés en
+     local et demande quoi faire. Ne jette jamais de modification.
+5. Remets à jour ce qui dépend des fichiers récupérés (seulement si le projet est déjà installé) :
+   - `package-lock.json` changé → `npm install` ;
+   - `apps/api/laravel/composer.lock` changé → `docker compose exec -T php composer install` ;
+   - `apps/api/laravel/database/migrations/` changé →
+     `docker compose exec -T php php artisan migrate --force` ;
+   - un fichier de `apps/api/docker/` ou un `docker-compose*.yml` changé →
+     `docker compose up -d --build` ;
+   - du PHP changé (`apps/api/laravel/`) → `docker compose restart queue` ;
+   - un `.env.example` changé → compare avec le `.env` correspondant et ajoute les nouvelles lignes
+     manquantes. Ne modifie pas les valeurs existantes.
+   - le site tourne déjà → il se met à jour tout seul, il suffit de recharger la page (F5).
+6. Annonce en 2 ou 3 lignes simples ce qui est nouveau, d'après les messages des commits
+   (`git log --format=%s HEAD@{1}..HEAD`). Exemple : « Nouveautés : les photos s'affichent sur le
+   téléphone. »
+
 ## 1. « Démarre le projet » : l'installation complète, faite par toi
 
 Le dossier du projet est le dossier courant (racine du dépôt). Commandes Docker depuis `apps/api`.
@@ -33,8 +68,7 @@ redemander de démarrer un projet déjà installé. Dans ce cas, relance seuleme
 
 Si `docker info` échoue alors que Docker est installé, demande d'ouvrir Docker Desktop et d'attendre.
 
-**Étape 1 — Le code à jour.** Si `git status` ne montre aucune modification locale, lance `git pull`.
-Sinon, ne touche à rien et signale-le. Puis `npm install` (quelques minutes).
+**Étape 1 — Le code à jour.** Déjà fait par la partie 0. Puis `npm install` (quelques minutes).
 
 **Étape 2 — Les réglages (`.env`).** Ne remplace **jamais** un `.env` existant sans demander.
 - `apps/api/.env` et `apps/api/laravel/.env` : copie-les depuis leurs `.env.example`. Génère toi-même
@@ -102,8 +136,9 @@ http://localhost:5173 répond. Donne ce lien à la personne : elle l'ouvre dans 
 - comment se connecter en admin (avec l'e-mail choisi, sans répéter le mot de passe) ;
 - puis propose : « On commence les tests ? ».
 
-**Le lendemain** (PC redémarré) : Docker Desktop doit être ouvert, puis `docker compose up -d` dans
-`apps/api` et `npm run dev:web`. Fais-le toi-même quand on te dit « relance le projet ».
+**Le lendemain** (PC redémarré), quand on te dit « relance le projet » : d'abord la partie 0
+(récupérer les derniers envois), puis vérifie que Docker Desktop est ouvert, puis `docker compose up -d`
+dans `apps/api` et `npm run dev:web`. Fais-le toi-même.
 
 ## 2. « Je veux tester » : guider les tests
 

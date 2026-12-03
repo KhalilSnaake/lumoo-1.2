@@ -1,0 +1,252 @@
+# Contrat d'API Lumoo — v1
+
+Référence commune entre le back-end Laravel (`apps/api/laravel`) et les clients
+(`packages/core`, utilisé par `apps/web` et `apps/mobile`).
+**Toute route ajoutée ou modifiée doit être reportée ici dans le même commit.**
+
+Légende : ✅ implémentée et testée · 🔲 à faire (le front l'appelle déjà)
+
+---
+
+## 1. Règles générales
+
+| Sujet | Règle |
+|---|---|
+| Base | `{API_URL}/api/v1` — en local `http://localhost:8091/api/v1` |
+| Format | JSON, clés en `snake_case`. Le core convertit en camelCase (`packages/core/src/services/mappers.ts`). |
+| En-têtes envoyés | `Accept: application/json`, `X-Requested-With: XMLHttpRequest` |
+| Réponse simple | `{ "data": { … } }` |
+| Liste paginée | `{ "data": [ … ], "meta": { "current_page", "last_page", "per_page", "total" }, "links": { … } }` |
+| Identifiants | Entiers pour utilisateurs, produits, catégories, publicités. Texte pour les commandes (`LUM-XXXXXX`) et les moyens de paiement (`wave`, `orange_money`…). |
+| Montants | Entiers en FCFA. **Toujours calculés par le serveur.** |
+| Dates | ISO 8601 (`2026-12-03T10:15:00.000000Z`) |
+
+### Connexion (Laravel Sanctum)
+
+- **Web** : session par cookie. Le front appelle d'abord `GET /sanctum/csrf-cookie`
+  (hors préfixe `/api/v1`), puis renvoie le cookie `XSRF-TOKEN` dans l'en-tête `X-XSRF-TOKEN`.
+  Requêtes avec `credentials: 'include'`. Le domaine du site doit figurer dans `SANCTUM_STATEFUL_DOMAINS`
+  et dans `CORS_ALLOWED_ORIGINS`.
+- **Mobile** : le client envoie `device_name` à la connexion ou à l'inscription et reçoit un `token`.
+  Ensuite : `Authorization: Bearer {token}`.
+
+### Codes d'erreur
+
+| Code | Signification | Réaction du front |
+|---|---|---|
+| 401 | Non connecté / jeton expiré | Le core vide l'utilisateur (`onUnauthorized`) |
+| 403 | Rôle insuffisant | Message `message` |
+| 404 | Introuvable — `{"message":"Élément introuvable."}` | Selon l'écran |
+| 419 | Jeton CSRF expiré (web) | Le core recharge le cookie et rejoue la requête une fois |
+| 422 | Validation — `{"message", "errors": {"champ": ["…"]}}` | Message affiché sous le champ (`ApiError.field()`) |
+| 423 | Compte bloqué | Session fermée, message « compte bloqué » |
+| 429 | Trop de requêtes | Message « réessayez plus tard » |
+| 5xx | Erreur serveur | Message générique ; les GET sont réessayés 2 fois |
+
+### Limites de fréquence
+
+| Nom | Limite | Routes |
+|---|---|---|
+| `api` | 120 / min par utilisateur ou IP | toutes |
+| `auth` | 5 / min par e-mail+IP, 20 / min par IP | connexion, inscription, mot de passe |
+| `uploads` | 30 / min | envoi d'images |
+| `orders` | 10 / min et 60 / h par compte ou IP | passage de commande |
+| `track` | 10 / min par IP | suivi par numéro |
+| `deliveries` | 20 / min par livreur | validation de livraison |
+| `contact` | 3 / min et 10 / h par IP | formulaire de contact |
+| `contact-reply` | 10 / min par admin | réponse par e-mail |
+| `devices` | 10 / min par IP | jeton push |
+
+### Rôles
+
+`client` (par défaut), `livreur`, `admin`. Le rôle et le blocage ne sont **jamais** modifiables
+par l'utilisateur lui-même ; seul un admin les change (`PATCH /admin/users/{id}`).
+
+---
+
+## 2. Objets
+
+### User
+```json
+{ "id": 1, "name": "Awa Traoré", "email": "awa@example.com", "phone": "+223 70 11 22 33",
+  "role": "client", "avatar": "http://localhost:8091/storage/images/avatar/….webp",
+  "blocked": false, "address": "", "city": "", "gps_lat": null, "gps_lng": null,
+  "created_at": "…" }
+```
+
+### Product
+```json
+{ "id": 3, "name": "Riz 25kg", "price": 15000, "promo_price": 14000, "unit": "sac",
+  "category_id": 1, "category": { "id": 1, "name": "Alimentaire", "slug": "alimentaire" },
+  "image_url": "…", "labels": ["Top"], "stock_quantity": 40, "bg_color": "#F0FDF4",
+  "in_stock": true, "published": true, "is_popular": true, "description": "…",
+  "created_at": "…" }
+```
+
+### Category · Ad · PaymentMethod
+```json
+{ "id": 1, "name": "Alimentaire", "slug": "alimentaire", "created_at": "…" }
+{ "id": 2, "title": "…", "image_url": "…", "link_url": "…", "position": "top", "active": true }
+{ "id": "wave", "label": "Wave", "description": "…", "enabled": true, "sort_order": 1,
+  "type": "link", "pay_url": "https://…" }
+```
+
+### Order
+```json
+{ "id": "LUM-MX7O3UQE-EMQQVW6Y", "user_id": 4, "status": "en_attente",
+  "items": [ { "product_id": 3, "name": "Riz 25kg", "emoji": "", "price": 14000, "quantity": 2, "unit": "sac" } ],
+  "customer_name": "…", "customer_phone": "…", "address": "…", "city": "Bamako",
+  "gps_lat": 12.64, "gps_lng": -8.0, "payment_method": "wave", "payment_phone": "…",
+  "total_price": 28000, "livreur_id": 7, "livreur": { "id": 7, "name": "…", "phone": "…" },
+  "delivery_code": "4821", "received_by": "", "delivered_at": null,
+  "has_payment_proof": false, "payment_proof_file_name": null, "payment_proof_uploaded_at": null,
+  "created_at": "…", "updated_at": "…" }
+```
+- `price` de chaque article = prix **au moment de la commande** (copie figée), promo comprise.
+- Numéro : `LUM-{horodatage base36}-{8 caractères aléatoires}`, généré par le serveur (imprévisible).
+- `delivery_code` : 4 chiffres aléatoires. Renvoyé au client propriétaire, à l'admin, et une fois
+  dans la réponse de création (invité compris) ; `null` pour tout autre lecteur, **jamais au livreur**.
+- `has_payment_proof` : le fichier est privé ; son lien temporaire s'obtient par `GET /admin/orders/{id}/payment-proof`.
+- `emoji` : vide pour l'instant (les produits n'ont pas d'emoji) ; le front affiche 📦.
+- Statuts : `en_attente`, `confirmee`, `en_preparation`, `en_livraison`, `livree`, `annulee`
+  (type `OrderStatus` dans `packages/core/src/types/app.ts`).
+
+### Notification
+```json
+{ "id": "9b2e…(uuid)", "user_id": 4, "title": "…", "message": "…", "type": "status_change",
+  "order_id": "LUM-8F3K2A", "read": false, "created_at": "…" }
+```
+
+---
+
+## 3. Routes
+
+### Catalogue public
+
+| | Méthode | Route | Notes |
+|---|---|---|---|
+| ✅ | GET | `/products` | Paginé. `page`, `per_page` (≤ 100), `category_id`, `search`, `popular_first=1`. Produits publiés seulement. |
+| ✅ | GET | `/products/{id}` | 404 si non publié |
+| ✅ | GET | `/categories` | |
+| ✅ | GET | `/ads` | Publicités actives |
+| ✅ | GET | `/payment-methods` | |
+
+### Authentification
+
+| | Méthode | Route | Corps → Réponse |
+|---|---|---|---|
+| ✅ | POST | `/auth/register` | `name, email, phone, password, password_confirmation, address?, device_name?` → 201 `{user, token?}`. Rôle toujours `client`. |
+| ✅ | POST | `/auth/login` | `email, password, device_name?` → `{user, token?}`. 422 sur `email` si identifiants faux (même message dans tous les cas), 423 si bloqué. |
+| ✅ | POST | `/auth/logout` | 204. Supprime le jeton courant ou ferme la session. |
+| ✅ | GET | `/auth/me` | `{data: User}` |
+| ✅ | PATCH | `/auth/me` | `name?, phone?, avatar?, address?, city?, gps_lat?, gps_lng?`. `avatar` doit être une image de notre stockage. |
+| ✅ | DELETE | `/auth/me` | 204. Refusé aux admins. |
+| ✅ | PUT | `/auth/password` | `current_password, password, password_confirmation` → 204. Révoque les autres appareils. |
+| ✅ | POST | `/auth/forgot-password` | `email, platform: web\|mobile` → 200, même réponse que le compte existe ou non. Lien web : `{FRONTEND_URL}/?reset_token=…&email=…` ; mobile : `lumoo://reset-password?token=…&email=…` |
+| ✅ | POST | `/auth/reset-password` | `token, email, password, password_confirmation` → 200. Révoque tous les jetons. |
+
+Mot de passe : 8 caractères minimum, au moins une lettre et un chiffre.
+
+### Fichiers
+
+| | Méthode | Route | Notes |
+|---|---|---|---|
+| ✅ | POST | `/uploads/images` | multipart `kind: product\|ad\|avatar`, `file` (JPEG/PNG/WebP, 5 Mo) → 201 `{url}`. Réencodée en WebP et redimensionnée. `product`/`ad` réservés aux admins. |
+| ✅ | GET | `/files/{fichier}?expires=…&signature=…` | Lecture d'un document privé (pièce d'identité, preuve de paiement). Uniquement par lien signé généré par une route admin, valable 5 minutes ; 403 si le lien est modifié ou expiré. |
+
+> **Adresse des images de l'API** (`image_url` des produits et publicités, `avatar`, `url` de l'envoi) :
+> l'API la renvoie avec l'adresse par laquelle l'appareil l'a jointe (`localhost:8091` pour le site,
+> `192.168.x.x:8091` pour le téléphone de test, le domaine en production). Le client peut renvoyer
+> cette adresse telle quelle : l'API l'enregistre sous sa forme canonique (`APP_URL`). Les images
+> externes (Unsplash…) ne sont pas modifiées.
+
+### Commandes (client et invité)
+
+| | Méthode | Route | Notes |
+|---|---|---|---|
+| ✅ | POST | `/orders` | Invité autorisé (si connecté, la commande est rattachée au compte ; 423 si bloqué). `device_id?, items: [{product_id, quantity}] (1 à 50 lignes, quantité 1 à 999), customer_name, customer_phone, address, city, gps_lat?, gps_lng?, payment_method (moyen activé), payment_phone?` → 201 `{data: Order}` avec le code. Produits regroupés ; 422 sur `items` si un produit est masqué ou en rupture. Tout autre champ (prix, total, statut…) est ignoré. Limite : 10/min et 60/h. |
+| ✅ | POST | `/orders/track` | `order_id` (casse indifférente), `delivery_code?` (4 chiffres) → numéro seul : `{data: {id, status, city, payment_method, total_price, created_at, items, limited: true}}` ; avec le bon code : `limited: false` + `delivery_code, customer_name, address, gps_*, livreur {name, phone}`. Numéro inconnu **ou** code faux : même 404. Limite : 10/min par IP. |
+| ✅ | GET | `/orders` | Commandes de l'utilisateur connecté, plus récentes d'abord. `per_page` (≤ 200, défaut 50). |
+| ✅ | GET | `/orders/{id}` | 404 si la commande n'est pas à lui. |
+
+### Livreur (`role:livreur`)
+
+| | Méthode | Route | Notes |
+|---|---|---|---|
+| ✅ | GET | `/deliveries` | Commandes assignées au livreur connecté (tous statuts, plus récentes d'abord), `delivery_code: null`. `per_page` (≤ 200, défaut 100). Refusé (403) aux clients et aux admins. |
+| ✅ | POST | `/deliveries/{id}/confirm` | `delivery_code` (4 chiffres), `received_by` → 204, la commande passe `livree` (`received_by`, `delivered_at`). Code faux → 422 sur `delivery_code` avec les essais restants. Après 5 codes faux → 429, seul l'admin peut clôturer. Commande pas en livraison ou déjà livrée → 409. Commande d'un autre livreur → 404. |
+
+### Notifications (connecté)
+
+| | Méthode | Route | Notes |
+|---|---|---|---|
+| ✅ | POST | `/devices` | **Ouvert aux invités.** `token` (`ExponentPushToken[…]`), `device_id, platform: ios\|android` → 204. Si l'appel porte un jeton de connexion, l'appareil est rattaché au compte ; un jeton déjà connu est réattribué. Limite : 10/min par IP. `device_id` doit être aléatoire (cryptographique) : il sert à envoyer les push d'une commande d'invité. |
+| ✅ | GET | `/notifications` | `per_page` (≤ 100, défaut 50) → `{data: [{id (uuid), user_id, type, title, message, order_id, read, created_at}], meta: {unread, …}}`, plus récentes d'abord |
+| ✅ | PATCH | `/notifications/{id}/read` | 204. Notification d'un autre compte → 404. |
+| ✅ | POST | `/notifications/read-all` | 204 |
+| ✅ | DELETE | `/notifications/{id}` | 204. Notification d'un autre compte → 404. |
+| ✅ | GET | `/notifications/preferences` | `{data: {order_updates, promotions, admin_ops}}` (tout à `true` par défaut) |
+| ✅ | PUT | `/notifications/preferences` | mêmes champs, chacun facultatif → 204 |
+
+Qui est prévenu (`App\Support\Notifier`, déclenché par les événements du modèle `Order`) :
+
+| Événement | Destinataire | `type` | Préférence |
+|---|---|---|---|
+| Nouvelle commande | admins | `new_order` | `admin_ops` |
+| Livreur assigné | le livreur | `assignment` | `order_updates` |
+| Changement de statut | le client (s'il a un compte) | `status_change` | `order_updates` |
+| Message de contact | admins | `new_message` | `admin_ops` |
+
+**Push (Expo)** : chaque notification part aussi sur les téléphones du compte, avec `data: {type, orderId}` (l'app ouvre la commande au tap). Commande d'invité passée depuis l'app : les changements de statut partent en push au téléphone dont le `device_id` a été envoyé avec la commande (numéro et statut seulement). Envoi par la file d'attente Redis (conteneur `queue`), paquets de 100, 4 essais si Expo est en panne. Les jetons signalés `DeviceNotRegistered` (tout de suite ou dans les accusés relus 15 min plus tard) sont supprimés. `EXPO_ACCESS_TOKEN` (facultatif) si la sécurité renforcée est activée dans le projet Expo.
+
+`promotions` est enregistré mais rien ne l'utilise encore. Le front interroge `/notifications` toutes les 30 s quand l'écran est visible. Remplaçable plus tard par Laravel Reverb.
+
+### Contact et téléphone
+
+| | Méthode | Route | Notes |
+|---|---|---|---|
+| ✅ | POST | `/contact` | `name, email, phone?, subject?, message` (5 à 5000 caractères), `captcha_token?` (ignoré tant que le captcha n'est pas activé) → 201. Les admins reçoivent une notification. Limite : 3/min et 10/h par IP. |
+| 🔲 | POST | `/phone/send-code` | `phone` (+223…) → 204. SMS via un fournisseur local ; limiter à 3/heure par numéro. |
+| 🔲 | POST | `/phone/verify` | `phone, code` → `{verified: bool}` |
+
+### Administration (`role:admin`)
+
+| | Méthode | Route | Notes |
+|---|---|---|---|
+| ✅ | GET | `/admin/products` | Paginé, publiés et non publiés |
+| ✅ | POST · PATCH · DELETE | `/admin/products[/{id}]` | `promo_price` < `price` ; `image_url` en http(s) seulement |
+| ✅ | POST · PATCH · DELETE | `/admin/categories[/{id}]` | `name` ; slug calculé |
+| ✅ | GET · POST · PATCH · DELETE | `/admin/ads[/{id}]` | |
+| ✅ | PATCH | `/admin/payment-methods/{id}` | `label?, description?, enabled?, sort_order?, pay_url?` (https) |
+| ✅ | GET | `/admin/users` | `per_page` (≤ 500), `role?` |
+| ✅ | POST | `/admin/users` | `name, email, phone, password, role, address?` |
+| ✅ | PATCH | `/admin/users/{id}` | `name?, phone?, role?, blocked?, avatar?, address?, city?`. Un admin ne peut pas se bloquer ni se retirer son rôle. Jetons révoqués si `role` ou `blocked` change. |
+| ✅ | DELETE | `/admin/users/{id}` | Refusé pour un admin |
+| ✅ | POST | `/admin/couriers` | multipart : `name, email, phone, password, address?, guarantor_name, guarantor_phone, guarantor_address, guarantor_consent (=1), identity_document, guarantor_identity_document, profile_photo?` → 201 `{data: User}`. Pièces : JPEG/PNG/WebP/PDF, 5 Mo, type vérifié sur le contenu, disque **privé**. La photo devient l'avatar (public). |
+| ✅ | POST | `/admin/couriers/{id}` | Même corps + `_method=PATCH` (PHP ne lit pas les fichiers d'un vrai PATCH multipart). `password?` (si fourni : jetons du livreur révoqués). Pièces facultatives si déjà présentes ; une pièce remplacée est effacée. 404 si le compte n'est pas un livreur. |
+| ✅ | GET | `/admin/couriers/{id}/verification` | `{data: {guarantor_name, guarantor_phone, guarantor_address, guarantor_consent, identity_document: {url, is_pdf}\|null, guarantor_identity_document: …}}` — liens signés valables 5 minutes (`GET /files/{…}?expires=…&signature=…`, sans connexion). 404 si pas de dossier. |
+| ✅ | GET | `/admin/orders` | Toutes les commandes. `per_page` (≤ 200), `status?`, `livreur_id?`, `search?` (numéro, nom, téléphone) |
+| ✅ | GET | `/admin/orders/{id}` | |
+| ✅ | PATCH | `/admin/orders/{id}` | `customer_*, address, city, gps_*, payment_*, status, livreur_id (livreur actif ou null), items?` — si `items` est envoyé, prix et total sont recalculés au tarif actuel ; refusé (422) une fois la commande en livraison |
+| ✅ | PATCH | `/admin/orders/{id}/status` | `status`. Règles : `en_livraison` exige un livreur ; une commande `livree` ne change plus (422) ; passer à `livree` remplit `delivered_at`. |
+| ✅ | DELETE | `/admin/orders/{id}` | 204. Articles et preuve de paiement supprimés avec. |
+| ✅ | POST | `/admin/orders/{id}/payment-proof` | multipart `file` (JPEG/PNG/WebP/PDF, 5 Mo, type vérifié sur le contenu) → `{data: Order}`. Disque **privé**, nom de fichier aléatoire ; le nom d'origine n'est gardé que pour l'affichage. Une nouvelle preuve remplace (et efface) l'ancienne. |
+| ✅ | GET | `/admin/orders/{id}/payment-proof` | `{url, is_pdf}` — lien signé valable 5 minutes. 404 si pas de preuve. |
+| ✅ | DELETE | `/admin/orders/{id}/payment-proof` | `{data: Order}`, fichier effacé |
+| ✅ | GET | `/admin/stats` | `{data: {total_orders, total_revenue, pending_orders, delivered_orders, today_orders, today_revenue, by_status: {en_attente: n, …}}}` — sur **toutes** les commandes ; chiffre d'affaires hors commandes annulées. |
+| ✅ | GET | `/admin/messages` | `per_page` (≤ 200, défaut 50) → `{data: [{id, name, email, phone, subject, message, is_read, response, responded_at, created_at}]}` |
+| ✅ | PATCH | `/admin/messages/{id}` | `is_read` → `{data: message}` |
+| ✅ | POST | `/admin/messages/{id}/reply` | `response` → envoie l'e-mail à l'expéditeur, marque le message lu, `{data: message}`. Limite : 10/min. |
+| ✅ | DELETE | `/admin/messages/{id}` | 204 |
+
+---
+
+## 4. Ordre conseillé pour la suite
+
+1. ~~Commandes~~ — fait.
+2. ~~Livreurs~~ — fait.
+3. ~~Notifications (dans l'application et push Expo), préférences, jetons d'appareil~~ — fait.
+4. ~~Contact, preuves de paiement, statistiques~~ — fait.
+5. Vérification du téléphone (dépend du choix du fournisseur SMS).
+
+Pour chaque lot : migration → modèle → Resource → contrôleur → tests Feature → mise à jour de ce fichier.

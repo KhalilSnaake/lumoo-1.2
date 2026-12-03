@@ -2,6 +2,12 @@
 
 Monorepo npm workspaces : `packages/core` (logique partagée), `apps/web` (Vite + Tailwind), `apps/mobile` (Expo Router + NativeWind). UI séparée par plateforme, logique partagée. E-commerce Mali ; la commande passe par **WhatsApp**.
 
+## État du projet
+
+Où on en est, installation chez un collègue et sprints prévus : `docs/ETAT_PROJET.md`.
+L'agent `lumoo-projet` (`.claude/agents/`) le lit et le tient à jour : l'utiliser en début de session
+et après un commit, un push ou une décision.
+
 ## Règle d'or : utiliser le skill `ui-ux-pro-max` pour TOUT travail UI
 
 Avant de concevoir/coder un écran ou un composant, ou de revoir du design :

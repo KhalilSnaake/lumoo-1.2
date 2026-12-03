@@ -176,6 +176,15 @@ Proposition à valider ensemble. Durée indicative : 1 à 2 semaines par sprint.
 
 ---
 
+## Retours de test
+
+> Problèmes trouvés en testant, notés par l'agent `lumoo-projet` (« note ce problème », puis « envoie
+> mes retours »). Format : date — où — ce qui se passe — ce qu'on attendait. Cocher quand c'est corrigé.
+
+_(aucun retour pour l'instant)_
+
+---
+
 ## 4. Règles de travail
 
 - Interface en **français**. Design : `CLAUDE.md` à la racine (vert `#16a34a`, accessibilité,

@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Models;
+
+use App\Support\Notifier;
+use App\Support\PrivateFile;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * Commande. Seules les coordonnées du client sont remplissables en masse :
+ * numéro, total, statut, code de livraison, livreur et client sont affectés
+ * explicitement par le serveur.
+ */
+#[Fillable([
+    'device_id', 'customer_name', 'customer_phone', 'address', 'city',
+    'gps_lat', 'gps_lng', 'payment_method', 'payment_phone',
+])]
+#[Hidden(['delivery_code', 'delivery_code_attempts', 'payment_proof_path'])]
+class Order extends Model
+{
+    public const STATUS_PENDING = 'en_attente';
+    public const STATUS_CONFIRMED = 'confirmee';
+    public const STATUS_PREPARING = 'en_preparation';
+    public const STATUS_DELIVERING = 'en_livraison';
+    public const STATUS_DELIVERED = 'livree';
+    public const STATUS_CANCELLED = 'annulee';
+
+    public const STATUSES = [
+        self::STATUS_PENDING, self::STATUS_CONFIRMED, self::STATUS_PREPARING,
+        self::STATUS_DELIVERING, self::STATUS_DELIVERED, self::STATUS_CANCELLED,
+    ];
+
+    /** Statuts où les articles peuvent encore être modifiés par l'admin. */
+    public const EDITABLE_STATUSES = [self::STATUS_PENDING, self::STATUS_CONFIRMED, self::STATUS_PREPARING];
+
+    /** Nombre d'essais de code de livraison autorisés. */
+    public const MAX_DELIVERY_CODE_ATTEMPTS = 5;
+
+    public $incrementing = false;
+
+    protected $keyType = 'string';
+
+    protected function casts(): array
+    {
+        return [
+            'total_price' => 'integer',
+            'gps_lat' => 'float',
+            'gps_lng' => 'float',
+            'delivery_code_attempts' => 'integer',
+            'delivered_at' => 'datetime',
+            'payment_proof_uploaded_at' => 'datetime',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        // Notifications : un seul endroit, quel que soit le chemin (admin, livreur, client).
+        static::created(fn (Order $order) => Notifier::orderCreated($order));
+
+        static::updated(function (Order $order) {
+            if ($order->wasChanged('livreur_id') && $order->livreur_id) {
+                Notifier::orderAssigned($order);
+            }
+            if ($order->wasChanged('status')) {
+                Notifier::orderStatusChanged($order);
+            }
+        });
+
+        // Commande supprimée : sa preuve de paiement (disque privé) part avec.
+        static::deleted(fn (Order $order) => PrivateFile::delete($order->payment_proof_path));
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function livreur(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'livreur_id');
+    }
+
+    public function isDelivered(): bool
+    {
+        return $this->status === self::STATUS_DELIVERED;
+    }
+
+    /**
+     * Numéro de commande : horodatage + 8 caractères tirés d'un générateur cryptographique.
+     * Le suivi « numéro seul » repose sur le fait qu'il est impossible à deviner.
+     */
+    public static function newId(): string
+    {
+        $alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // sans I, L, O, U : lisible au téléphone
+        $random = '';
+        for ($i = 0; $i < 8; $i++) {
+            $random .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+
+        return 'LUM-'.strtoupper(base_convert((string) (int) (microtime(true) * 1000), 10, 36)).'-'.$random;
+    }
+
+    /** Code de livraison à 4 chiffres, tiré d'un générateur cryptographique. */
+    public static function newDeliveryCode(): string
+    {
+        return (string) random_int(1000, 9999);
+    }
+}

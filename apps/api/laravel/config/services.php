@@ -1,0 +1,54 @@
+<?php
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Third Party Services
+    |--------------------------------------------------------------------------
+    |
+    | This file is for storing the credentials for third party services such
+    | as Resend, Postmark, AWS, and more. This file provides the de facto
+    | location for this type of information, allowing packages to have
+    | a conventional file to locate the various service credentials.
+    |
+    */
+
+    'postmark' => [
+        'key' => env('POSTMARK_API_KEY'),
+    ],
+
+    'resend' => [
+        'key' => env('RESEND_API_KEY'),
+    ],
+
+    'ses' => [
+        'key' => env('AWS_ACCESS_KEY_ID'),
+        'secret' => env('AWS_SECRET_ACCESS_KEY'),
+        'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+    ],
+
+    // Notifications push de l'application mobile (service Expo Push).
+    // Le jeton d'accès est facultatif : il devient obligatoire si « Enhanced Security for Push »
+    // est activé dans le projet Expo (recommandé en production).
+    'expo' => [
+        'access_token' => env('EXPO_ACCESS_TOKEN'),
+        'push_url' => 'https://exp.host/--/api/v2/push/send',
+        'receipts_url' => 'https://exp.host/--/api/v2/push/getReceipts',
+    ],
+
+    // Ancien projet Supabase : uniquement pour la commande « supabase:import-images »
+    // (rapatriement des images). À retirer du .env une fois l'import terminé.
+    'supabase' => [
+        'url' => env('SUPABASE_URL'),
+        'key' => env('SUPABASE_KEY'),
+    ],
+
+    'slack' => [
+        'notifications' => [
+            'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
+            'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
+        ],
+    ],
+
+];

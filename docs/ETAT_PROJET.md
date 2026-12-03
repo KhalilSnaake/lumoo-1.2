@@ -14,8 +14,8 @@ On remplace **Supabase** par une **API Laravel** à nous. Le site et l'appli mob
 qu'à cette API (via `packages/core`).
 
 - **En ligne aujourd'hui (lumoo.ml)** : l'ancienne version, encore branchée sur Supabase.
-- **En cours** : branche `feat/api-laravel`. ⚠️ Au 2026-12-03, **rien de ce travail n'est encore
-  commité ni poussé** : tant que ce n'est pas fait, le collègue ne peut pas le récupérer.
+- **En cours** : branche `feat/api-laravel`, **poussée sur GitHub le 2026-12-03** (commits `622de0d`
+  API, `ae6d071` front, `940359f` docs). Pas encore fusionnée dans `main` : Pull Request à ouvrir.
 
 ### Livré sur `feat/api-laravel` (testé en local)
 
@@ -58,7 +58,7 @@ Pour le mobile : l'appli **Expo Go** sur le téléphone, ou un build EAS pour le
 ```bash
 git clone https://github.com/KhalilSnaake/lumoo-1.2.git
 cd lumoo-1.2
-git checkout feat/api-laravel      # une fois la branche poussée
+git checkout feat/api-laravel
 npm install
 ```
 
@@ -131,7 +131,8 @@ Le seed ne crée que des produits de démonstration, sans photo. Pour avoir le v
 Proposition à valider ensemble. Durée indicative : 1 à 2 semaines par sprint.
 
 ### Sprint 0 — Mise en commun (tout de suite)
-- [ ] Relire, commiter et pousser `feat/api-laravel`, puis ouvrir la Pull Request vers `main`.
+- [x] Commiter et pousser `feat/api-laravel` (2026-12-03).
+- [ ] Ouvrir la Pull Request `feat/api-laravel` → `main`, la relire à deux, puis fusionner.
 - [ ] Démarrage du projet chez le collègue (§ 2), test complet du site en local.
 - [ ] Corriger la faille du bucket `documents` sur le Supabase en production (§ 1).
 - [ ] Se répartir les sprints suivants.
@@ -187,4 +188,5 @@ Proposition à valider ensemble. Durée indicative : 1 à 2 semaines par sprint.
 ## 5. Journal des mises à jour
 
 - **2026-12-03** — Création du fichier. API Laravel complète en local, site branché, import des
-  images Supabase, adresses d'images adaptées au mobile. Rien n'est encore commité.
+  images Supabase, adresses d'images adaptées au mobile. Branche `feat/api-laravel` poussée
+  (3 commits) ; Pull Request vers `main` à ouvrir.

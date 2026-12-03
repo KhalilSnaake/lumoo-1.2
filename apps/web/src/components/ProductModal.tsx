@@ -4,6 +4,7 @@ import type { Product } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
 import { useState } from 'react';
 import { optimizeImageUrl } from '../utils/images';
+import ProductImage from './ProductImage';
 
 interface ProductModalProps {
   product: Product;
@@ -30,7 +31,7 @@ export default function ProductModal({ product, onClose }: ProductModalProps) {
       <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden animate-slide-up">
         {/* Image */}
         <div className="h-96 flex items-center justify-center relative bg-gray-50 overflow-hidden">
-          <img src={optimizeImageUrl(product.image_url, 'modal')} alt={product.name} className="w-full h-full object-contain" />
+          <ProductImage src={optimizeImageUrl(product.image_url, 'modal')} alt={product.name} fallbackSize="text-7xl" className="w-full h-full object-contain" />
           <div className="absolute top-4 left-4 flex flex-col gap-2">
             {hasPromoPrice(product) && (
               <span className="rounded-xl bg-red-700 px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-white shadow-lg">

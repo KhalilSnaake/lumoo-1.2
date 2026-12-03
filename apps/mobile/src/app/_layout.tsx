@@ -2,8 +2,8 @@ import "react-native-url-polyfill/auto";
 import "../global.css";
 
 import { useEffect, useRef } from "react";
+import { Platform } from "react-native";
 import { Stack, router, useRootNavigationState } from "expo-router";
-import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import {
@@ -15,7 +15,6 @@ import { Inter_400Regular, Inter_600SemiBold } from "@expo-google-fonts/inter";
 import {
   initCore,
   useAuth,
-  getSupabase,
   AuthProvider,
   NotificationProvider,
   AdProvider,
@@ -24,9 +23,8 @@ import {
   CartProvider,
   OrderProvider,
 } from "@lumoo/core";
-import { parseAuthCallback } from "@/lib/recovery-link";
 import { mobileStorage } from "../lib/storage";
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../lib/env";
+import { API_URL } from "../lib/env";
 import { WhatsAppButton } from "@/components/WhatsAppButton";
 import { CreateAccountModal } from "@/components/create-account-modal";
 import { ToastProvider } from "@/context/ToastContext";
@@ -34,12 +32,12 @@ import * as Notifications from "expo-notifications";
 import { registerForPushNotifications } from "@/lib/push";
 import { getRecentOrders } from "@/lib/recent-orders";
 
+// Mobile : jeton Sanctum envoyé dans l'en-tête Authorization (stocké via mobileStorage).
 initCore({
-  supabaseUrl: SUPABASE_URL,
-  supabaseAnonKey: SUPABASE_ANON_KEY,
+  apiUrl: API_URL,
+  authMode: "token",
   storage: mobileStorage,
-  detectSessionInUrl: false,
-  authRedirectUrl: Linking.createURL("auth-callback"),
+  deviceName: `lumoo-${Platform.OS}`,
 });
 
 SplashScreen.preventAutoHideAsync();
@@ -47,9 +45,8 @@ SplashScreen.preventAutoHideAsync();
 // Enregistre le token push (lié au user_id si connecté) et route au tap sur une notif.
 // Doit vivre DANS les providers (utilise useAuth).
 // Connecté → détail (RLS) ; invité → suivi avec le code lu en LOCAL (le code n'est JAMAIS dans le push).
-async function openOrderFromNotification(orderId: string) {
-  const { data } = await getSupabase().auth.getSession();
-  if (data.session) {
+async function openOrderFromNotification(orderId: string, isLoggedIn: boolean) {
+  if (isLoggedIn) {
     router.push(`/commande/${orderId}`);
     return;
   }
@@ -78,8 +75,8 @@ function PushRegistrar() {
     const orderId = lastResponse.notification.request.content.data?.orderId as string | undefined;
     if (!orderId) return;
     handledRef.current = notifId;
-    void openOrderFromNotification(orderId);
-  }, [lastResponse, navState?.key]);
+    void openOrderFromNotification(orderId, !!user);
+  }, [lastResponse, navState?.key, user]);
 
   return null;
 }
@@ -97,23 +94,6 @@ export default function RootLayout() {
       SplashScreen.hideAsync();
     }
   }, [fontsLoaded, fontError]);
-
-  useEffect(() => {
-    const handleUrl = (url: string | null) => {
-      const cb = parseAuthCallback(url);
-      if (!cb) return;
-      getSupabase()
-        .auth.setSession({ access_token: cb.access_token, refresh_token: cb.refresh_token })
-        .then(() => {
-          if (cb.type === "recovery") router.push("/reset-password");
-          else router.replace("/(tabs)");
-        })
-        .catch(() => {});
-    };
-    Linking.getInitialURL().then(handleUrl);
-    const sub = Linking.addEventListener("url", (e) => handleUrl(e.url));
-    return () => sub.remove();
-  }, []);
 
   if (!fontsLoaded && !fontError) {
     return null;
@@ -142,7 +122,6 @@ export default function RootLayout() {
                 />
                 <Stack.Screen name="checkout" options={{ headerShown: false }} />
                 <Stack.Screen name="reset-password" options={{ headerShown: false }} />
-                <Stack.Screen name="auth-callback" options={{ headerShown: false }} />
                 <Stack.Screen
                   name="legal/[doc]"
                   options={{

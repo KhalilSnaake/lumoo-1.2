@@ -4,11 +4,13 @@ import { useToast } from '../context/ToastContext';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import ProductModal from './ProductModal';
 import { getEffectiveProductPrice, hasPromoPrice } from '@lumoo/core';
+import ProductImage from './ProductImage';
+import { Skeleton, SkeletonGroup, PopularCardSkeleton, repeat } from './Skeleton';
 
 export default function PopularProducts() {
   const { addToCart } = useCart();
   const { showToast } = useToast();
-  const { products } = useProducts();
+  const { products, loading } = useProducts();
   const [addedId, setAddedId] = useState<number | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -108,6 +110,23 @@ export default function PopularProducts() {
     setTimeout(() => setAddedId(null), 1200);
   };
 
+  // Premier chargement : la section garde sa place (pas de saut quand les produits arrivent).
+  if (loading && products.length === 0) {
+    return (
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <SkeletonGroup label="Chargement des produits populaires…">
+          <div className="mb-6 flex flex-col gap-2">
+            <Skeleton className="h-7 w-56 rounded-full" />
+            <Skeleton className="h-4 w-44 rounded-full" />
+          </div>
+          <div className="flex gap-4 overflow-hidden pb-4">
+            {repeat(6, (i) => <PopularCardSkeleton key={i} />)}
+          </div>
+        </SkeletonGroup>
+      </section>
+    );
+  }
+
   if (popular.length === 0) return null;
 
   return (
@@ -163,7 +182,7 @@ export default function PopularProducts() {
             className="flex-shrink-0 w-52 bg-white rounded-2xl border border-gray-100 overflow-hidden hover:shadow-xl transition-all hover:-translate-y-1 snap-start cursor-pointer"
           >
             <div className="h-36 bg-gray-50 flex items-center justify-center relative overflow-hidden">
-              <img src={product.image_url} alt={product.name} className="w-full h-full object-cover transition-transform duration-500 hover:scale-110" />
+              <ProductImage src={product.image_url} alt={product.name} fallbackSize="text-4xl" className="w-full h-full object-cover transition-transform duration-500 hover:scale-110" />
               <div className="absolute top-2 left-2 flex flex-col items-start gap-1">
                 {product.category === 'legumes' && (
                   <span className="rounded-full bg-green-500 px-2 py-0.5 text-[8px] font-bold uppercase text-white">

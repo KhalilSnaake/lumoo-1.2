@@ -63,7 +63,7 @@ export default function App() {
 }
 
 function MainApp() {
-  const { user, showAuth, setShowAuth, passwordRecovery } = useAuth();
+  const { user, showAuth, setShowAuth, passwordRecovery, startPasswordRecovery } = useAuth();
   const { products } = useProducts();
   const { categories } = useCategories();
   const [showAdmin, setShowAdmin] = useState<string | boolean>(false);
@@ -82,7 +82,19 @@ function MainApp() {
     const slug = params.get('legal');
     if (slug && getLegalDoc(slug)) setLegalSlug(slug);
     if (params.has('delete-account')) setShowDeletion(true);
-  }, []);
+
+    // Lien « mot de passe oublié » reçu par email : ?reset_token=…&email=…
+    // On retire aussitôt le jeton de l'URL (historique, partage d'écran, en-tête Referer).
+    const resetToken = params.get('reset_token');
+    const resetEmail = params.get('email');
+    if (resetToken && resetEmail) {
+      startPasswordRecovery(resetToken, resetEmail);
+      const url = new URL(window.location.href);
+      url.searchParams.delete('reset_token');
+      url.searchParams.delete('email');
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    }
+  }, [startPasswordRecovery]);
 
   const cleanParam = (key: string) => {
     const url = new URL(window.location.href);

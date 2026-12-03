@@ -87,31 +87,35 @@ body {
 
 
 
-/* Loading skeleton animation */
-@keyframes skeleton-loading {
-  0% {
-    background-color: hsl(200, 20%, 80%);
-  }
+/* Squelettes de chargement (façon LinkedIn) : blocs gris à la forme du contenu, traversés
+   par un reflet clair. Seul `transform` est animé (fluide sur Android d'entrée de gamme). */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: #e9edf0;
+}
+
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.65) 50%, transparent 100%);
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
   100% {
-    background-color: hsl(200, 20%, 95%);
+    transform: translateX(100%);
   }
 }
 
-.dark .skeleton-loading {
-  animation: skeleton-loading 1s infinite alternate;
-}
-
-@keyframes skeleton-loading-dark {
-  0% {
-    background-color: hsl(200, 20%, 20%);
+/* Mouvements réduits : blocs fixes, sans reflet. */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after {
+    animation: none;
+    display: none;
   }
-  100% {
-    background-color: hsl(200, 20%, 30%);
-  }
-}
-
-.skeleton-loading {
-  animation: skeleton-loading-dark 1s infinite alternate;
 }
 
 /* Responsive improvements */

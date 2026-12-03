@@ -13,9 +13,6 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
-    "@supabase/supabase-js": "^2.105.4"
-  },
   "peerDependencies": {
     "react": ">=18"
   },

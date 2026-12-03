@@ -11,7 +11,7 @@ const roleLabels: Record<UserRole, { label: string; emoji: string; color: string
 };
 
 export default function UserManagement({ onClose }: { onClose: () => void }) {
-  const { users, updateUser, deleteUser, user: currentUser } = useAuth();
+  const { users, updateUser, deleteUser } = useAuth();
   const { showToast } = useToast();
   const [search, setSearch] = useState('');
   const [filterRole, setFilterRole] = useState<UserRole | 'all'>('all');

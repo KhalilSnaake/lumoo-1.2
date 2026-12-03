@@ -119,7 +119,7 @@ export default function CommandesScreen() {
     );
   }
 
-  // ───── Connecté : commandes serveur (RLS Supabase + filtre user_id) ─────
+  // ───── Connecté : commandes renvoyées par l’API (uniquement les siennes) ─────
   const myOrders = orders.filter((o) => o.userId === user.id);
 
   if (loading && myOrders.length === 0) {

@@ -4,7 +4,9 @@ import { useToast } from '../context/ToastContext';
 import { useState } from 'react';
 import ProductModal from './ProductModal';
 import { optimizeImageUrl } from '../utils/images';
+import ProductImage from './ProductImage';
 import { getEffectiveProductPrice, hasPromoPrice } from '@lumoo/core';
+import { Skeleton } from './Skeleton';
 
 interface ProductCardProps {
   product: Product;
@@ -41,14 +43,14 @@ export default function ProductCard({ product }: ProductCardProps) {
         <div className="relative h-44 bg-gray-50 flex items-center justify-center overflow-hidden">
           {/* Skeleton loader */}
           {!imgLoaded && (
-            <div className="absolute inset-0 bg-gray-100 animate-pulse flex items-center justify-center">
-              <div className="w-8 h-8 border-2 border-gray-300 border-t-transparent rounded-full animate-spin" />
-            </div>
+            <Skeleton className="absolute inset-0" />
           )}
-          <img 
-            src={optimizeImageUrl(product.image_url, 'card')} 
-            alt={product.name} 
+          <ProductImage
+            src={optimizeImageUrl(product.image_url, 'card')}
+            alt={product.name}
+            fallbackSize="text-5xl"
             onLoad={() => setImgLoaded(true)}
+            onFallback={() => setImgLoaded(true)}
             className={`w-full h-full object-cover transition-all duration-500 group-hover:scale-110 ${imgLoaded ? 'opacity-100' : 'opacity-0'}`} 
           />
           

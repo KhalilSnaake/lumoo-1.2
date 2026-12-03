@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
-import { useAuth, useOrders, getSupabase, apiGetLivreurOrders, apiConfirmDelivery, apiDeleteOwnAccount } from '@lumoo/core';
+import { useAuth, useOrders, apiGetLivreurOrders, apiConfirmDelivery, apiDeleteOwnAccount, apiUploadImage, errorMessage } from '@lumoo/core';
 import type { Order, OrderStatus } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
 import Logo from './Logo';
 import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from './PaymentLogos';
 import MaliPhoneInput from './MaliPhoneInput';
 import LocationPicker from './LocationPicker';
+import { SkeletonGroup, OrderCardSkeleton, repeat } from './Skeleton';
 
 const statusLabels: Record<OrderStatus, { label: string; color: string; bg: string; emoji: string }> = {
   en_attente: { label: 'En attente', color: 'text-yellow-700', bg: 'bg-yellow-100', emoji: '⏳' },
@@ -25,17 +26,19 @@ const paymentLogos = {
 
 export default function UserDashboard({ onClose, initialOrderId }: { onClose: () => void; initialOrderId?: string }) {
   const { user, logout, updateUser, updateOwnPassword } = useAuth();
-  const { orders, refreshOrders } = useOrders();
+  const { orders, refreshOrders, loading: ordersLoading } = useOrders();
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<'profile' | 'orders'>('orders');
   const [editingProfile, setEditingProfile] = useState(false);
   const [livreurOrders, setLivreurOrders] = useState<Order[]>([]);
+  const [livreurLoading, setLivreurLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
   
   // Profile edit form state
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editPassword, setEditPassword] = useState('');
+  const [editCurrentPassword, setEditCurrentPassword] = useState('');
   const [editAvatar, setEditAvatar] = useState('');
   const [editAddress, setEditAddress] = useState('');
   const [editCity, setEditCity] = useState('');
@@ -49,9 +52,9 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
     refreshOrders();
   }, [refreshOrders]);
 
-  // Livreur : ses livraisons proviennent de get_livreur_orders (sans le code de
-  // livraison), pas de la table orders (la RLS ne l'autorise plus au livreur).
-  const reloadLivreurOrders = () => apiGetLivreurOrders().then(setLivreurOrders);
+  // Livreur : ses livraisons viennent de GET /deliveries, qui ne renvoie jamais
+  // le code de livraison (c'est le client qui le donne à la remise).
+  const reloadLivreurOrders = () => apiGetLivreurOrders().then(setLivreurOrders).finally(() => setLivreurLoading(false));
   useEffect(() => {
     if (user?.role === 'livreur') reloadLivreurOrders();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -80,6 +83,10 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
     ? livreurOrders
     : [];
 
+  // Premier chargement seulement : une actualisation garde la liste affichée.
+  const ordersAreLoading = myOrders.length === 0
+    && (user.role === 'livreur' ? livreurLoading : user.role === 'client' && ordersLoading);
+
   const handleDeleteAccount = async () => {
     if (!window.confirm("Supprimer définitivement votre compte ? Votre profil et votre compte de connexion seront supprimés. Vos commandes passées seront dissociées de votre compte.")) return;
     setDeleting(true);
@@ -99,31 +106,19 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
   const fmtDate = (d: string) => new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const supabase = getSupabase();
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) { showToast('Image trop lourde (max 2Mo)', 'error'); return; }
 
     setIsUploading(true);
-    const fileExt = file.name.split('.').pop();
-    const fileName = `avatars/${user.id}-${Math.random()}.${fileExt}`;
-
     try {
-      const { error: uploadError } = await supabase.storage.from('images').upload(fileName, file);
-      if (uploadError) throw uploadError;
-      
-      const { data: { publicUrl } } = supabase.storage.from('images').getPublicUrl(fileName);
-      
-      // Mettre à jour l'état local
-      setEditAvatar(publicUrl);
-      
-      // Facultatif : Sauvegarder immédiatement dans la base pour plus de sécurité
-      await updateUser(user.id, { avatar: publicUrl });
-      
+      // L'API vérifie le vrai type du fichier, redimensionne l'image et renvoie son URL.
+      const url = await apiUploadImage('avatar', file, file.name);
+      setEditAvatar(url);
+      await updateUser(user.id, { avatar: url });
       showToast('Photo de profil mise à jour ✅');
-    } catch (err: any) {
-      console.error('Upload error:', err);
-      showToast('Erreur : ' + (err.message || 'Problème de connexion'), 'error');
+    } catch (err) {
+      showToast(errorMessage(err, "La photo n'a pas pu être envoyée."), 'error');
     } finally {
       setIsUploading(false);
     }
@@ -133,8 +128,12 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
     e.preventDefault();
     if (!editName.trim() || !editPhone) return;
     
-    if (editPassword && editPassword.length < 6) {
-      showToast('Le mot de passe doit faire au moins 6 caractères', 'error');
+    if (editPassword && editPassword.length < 8) {
+      showToast('Le mot de passe doit faire au moins 8 caractères', 'error');
+      return;
+    }
+    if (editPassword && !editCurrentPassword) {
+      showToast('Saisissez votre mot de passe actuel pour le changer', 'error');
       return;
     }
 
@@ -153,7 +152,7 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
 
       if (editPassword) {
         try {
-          await updateOwnPassword(editPassword);
+          await updateOwnPassword(editCurrentPassword, editPassword);
         } catch (error) {
           showToast(
             'Profil enregistré, mais le mot de passe n’a pas pu être modifié : '
@@ -166,6 +165,7 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
       showToast('Profil mis à jour ✅');
       setEditingProfile(false);
       setEditPassword('');
+      setEditCurrentPassword('');
     } catch (error) {
       showToast('Erreur : ' + (error instanceof Error ? error.message : 'Impossible de mettre à jour le profil.'), 'error');
     } finally {
@@ -403,7 +403,7 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                           onChange={e => setEditPassword(e.target.value)} 
                           placeholder="Laisser vide pour garder l'actuel"
                           autoComplete="new-password"
-                          minLength={6}
+                          minLength={8}
                           maxLength={128}
                           className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 pr-12 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100"
                         />
@@ -421,6 +421,21 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                         </button>
                       </div>
                     </div>
+
+                    {editPassword && (
+                      <div>
+                        <label htmlFor="profile-current-password" className="mb-1 block text-sm font-semibold text-gray-800">Mot de passe actuel</label>
+                        <input
+                          id="profile-current-password"
+                          type={showPassword ? "text" : "password"}
+                          value={editCurrentPassword}
+                          onChange={e => setEditCurrentPassword(e.target.value)}
+                          autoComplete="current-password"
+                          required
+                          className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100"
+                        />
+                      </div>
+                    )}
                     
                     <button 
                       type="submit"
@@ -475,6 +490,11 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                 <span className="bg-gray-200 text-gray-600 text-xs font-bold px-2 py-1 rounded-lg">{myOrders.length}</span>
               </div>
 
+              {ordersAreLoading && (
+                <SkeletonGroup label="Chargement des commandes…" className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {repeat(4, (i) => <OrderCardSkeleton key={i} />)}
+                </SkeletonGroup>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {myOrders.map(order => (
                   <div key={order.id} className="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm space-y-4">
@@ -523,7 +543,7 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                 ))}
               </div>
 
-              {myOrders.length === 0 && (
+              {!ordersAreLoading && myOrders.length === 0 && (
                 <div className="text-center py-20 bg-white rounded-3xl border border-dashed border-gray-200">
                   <span className="text-5xl block mb-3">📭</span>
                   <p className="text-gray-400 font-medium">Aucune commande trouvée</p>
@@ -552,11 +572,16 @@ function DeliveryValidationModal({ order, onValidate }: { order: any; onValidate
       return;
     }
 
-    // Validation côté serveur : le code est vérifié dans confirm_delivery,
-    // jamais comparé ici (l'app livreur ne reçoit plus le code).
-    const ok = await apiConfirmDelivery(order.id, code, receivedBy);
-    if (!ok) {
-      setError('Code incorrect. Demandez le code à 4 chiffres au client.');
+    // Validation côté serveur : l'API vérifie le code (5 essais maximum),
+    // jamais comparé ici (l'espace livreur ne reçoit pas le code).
+    try {
+      const result = await apiConfirmDelivery(order.id, code, receivedBy);
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+    } catch (err) {
+      setError(errorMessage(err, 'La livraison n’a pas pu être validée. Réessayez.'));
       return;
     }
 

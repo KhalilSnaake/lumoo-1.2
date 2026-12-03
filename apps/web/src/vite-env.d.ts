@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_SUPABASE_URL: string;
-  readonly VITE_SUPABASE_PUBLISHABLE_KEY: string;
+  /** URL de l'API Laravel, sans /api/v1 (ex. http://localhost:8080 en local). */
+  readonly VITE_API_URL: string;
 }
 
 interface ImportMeta {

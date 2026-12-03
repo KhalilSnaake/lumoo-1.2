@@ -71,9 +71,9 @@ export interface OrderContextType {
   orders: Order[];
   loading: boolean;
   createOrder: (data: CreateOrderInput) => Promise<Order>;
-  updateOrderStatus: (orderId: string, status: OrderStatus) => void;
+  updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
   updateOrder: (orderId: string, updates: Partial<Omit<Order, 'id' | 'createdAt'>>) => Promise<Order | null>;
-  deleteOrder: (orderId: string) => void;
+  deleteOrder: (orderId: string) => Promise<void>;
   getOrder: (orderId: string) => Order | undefined;
   refreshOrders: () => void;
 }
@@ -99,7 +99,6 @@ export interface ProductContextType {
   addProduct: (p: Omit<Product, 'id' | 'createdAt'>) => Promise<Product | null>;
   updateProduct: (id: number, p: Partial<Product>) => Promise<Product | null>;
   deleteProduct: (id: number) => Promise<boolean>;
-  seedProducts: () => Promise<void>;
 }
 
 export type AdPosition = 'top' | 'middle' | 'sidebar' | 'footer';
@@ -130,9 +129,10 @@ export interface ContactMessage {
 export interface AdContextType {
   ads: Ad[];
   loading: boolean;
+  /** Dernier message d'erreur d'une action admin (création, modification, suppression). */
+  error: string | null;
   fetchAds: () => Promise<void>;
   addAd: (ad: Omit<Ad, 'id' | 'created_at'>) => Promise<Ad | null>;
   updateAd: (id: string, updates: Partial<Ad>) => Promise<Ad | null>;
   deleteAd: (id: string) => Promise<boolean>;
-  seedAds: () => Promise<void>;
 }

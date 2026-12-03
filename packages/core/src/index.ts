@@ -1,19 +1,22 @@
-// Config / client
-export { initCore, getSupabase, getAuthRedirectUrl } from './lib/supabaseClient';
-export type { CoreConfig } from './lib/supabaseClient';
+// Configuration et client HTTP (API Laravel /api/v1)
+export { initCore } from './lib/config';
+export type { CoreConfig, AuthMode } from './lib/config';
 export type { AsyncStorageLike } from './lib/storage';
+export { ApiError, errorMessage, onUnauthorized } from './lib/http';
+export type { FieldErrors } from './lib/http';
 
 // Types métier
 export * from './types';
 
-// Services
+// Services (un fichier par domaine de l'API)
 export * from './services/api';
 export * from './services/auth';
+export * from './services/catalog';
+export * from './services/couriers';
+export * from './services/contact';
 export * from './services/notifications';
+export * from './services/phone';
 export * from './utils/pricing';
-
-// Contenu légal partagé (mobile + web)
-export * from './legal/documents';
 
 // Contenu légal partagé (CGU/CGV/confidentialité/mentions) — source unique web + mobile
 export * from './legal/documents';
@@ -23,9 +26,8 @@ export * from './context/AuthContext';
 export * from './context/CartContext';
 export * from './context/OrderContext';
 export * from './context/ProductContext';
-// CategoryContext exports its own `Category` (with `created_at`) which conflicts with
-// the canonical `Category` from ./types (with `createdAt`). Suppress the duplicate by
-// listing explicit named exports — keeps CategoryContextType, CategoryProvider, useCategories.
+// CategoryContext exporte sa propre forme `Category` (created_at) : on n'exporte que le provider,
+// le hook et le type du contexte pour éviter le conflit avec `Category` de ./types.
 export type { CategoryContextType } from './context/CategoryContext';
 export { CategoryProvider, useCategories } from './context/CategoryContext';
 export * from './context/AdContext';

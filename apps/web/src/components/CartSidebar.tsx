@@ -1,10 +1,11 @@
 import { useCart, useOrders, useAuth, apiGetPaymentMethods } from '@lumoo/core';
 import type { PaymentMethod, PaymentMethodConfig } from '@lumoo/core';
 import { getEffectiveProductPrice } from '@lumoo/core';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type JSX } from 'react';
 import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from './PaymentLogos';
 import MaliPhoneInput from './MaliPhoneInput';
 import LocationPicker from './LocationPicker';
+import ProductImage from './ProductImage';
 
 export default function CartSidebar() {
   const { items, isCartOpen, setIsCartOpen, setIsCartBuilderOpen, updateQuantity, removeFromCart, totalPrice, totalItems } = useCart();
@@ -70,7 +71,7 @@ export default function CartSidebar() {
                 <div key={item.product.id} className="flex gap-3 bg-gray-50 rounded-xl p-3 group hover:bg-green-50 transition-colors">
                   {/* Product image */}
                   <div className="w-14 h-14 rounded-lg bg-white border border-gray-100 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm">
-                    <img src={item.product.image_url} alt="" className="w-full h-full object-cover" />
+                    <ProductImage src={item.product.image_url} className="w-full h-full object-cover" />
                   </div>
 
                   {/* Info */}

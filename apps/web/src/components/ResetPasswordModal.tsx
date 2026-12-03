@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useAuth } from '@lumoo/core';
+import { useAuth, errorMessage } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
 
+// Ouverte par le lien « mot de passe oublié » reçu par email (?reset_token=…&email=…).
 export default function ResetPasswordModal() {
-  const { updateOwnPassword, clearPasswordRecovery } = useAuth();
+  const { resetPassword, clearPasswordRecovery, passwordRecovery, setShowAuth } = useAuth();
   const { showToast } = useToast();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -14,37 +15,51 @@ export default function ResetPasswordModal() {
     e.preventDefault();
     setError('');
     if (password !== confirm) { setError('Les mots de passe ne correspondent pas'); return; }
-    if (password.length < 6 || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
-      setError('Au moins 6 caractères, 1 majuscule, 1 chiffre et 1 caractère spécial');
+    if (password.length < 8 || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
+      setError('Au moins 8 caractères, 1 majuscule, 1 chiffre et 1 caractère spécial');
       return;
     }
     setLoading(true);
     try {
-      await updateOwnPassword(password);
+      await resetPassword(password);
       showToast('Mot de passe mis à jour. Vous pouvez vous connecter.');
-      clearPasswordRecovery();
-    } catch (err: any) {
-      setError(err?.message || 'Erreur');
+      setShowAuth(true);
+    } catch (err) {
+      setError(errorMessage(err, 'Le lien est invalide ou a expiré. Demandez-en un nouveau.'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="reset-title">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-md p-6 animate-slide-up">
-        <h3 className="text-lg font-extrabold text-gray-800 mb-1">🔒 Nouveau mot de passe</h3>
-        <p className="text-xs text-gray-400 mb-4">Choisissez un nouveau mot de passe pour votre compte.</p>
-        {error && <div className="mb-3 p-3 bg-red-50 border border-red-100 rounded-xl text-sm font-bold text-red-600">{error}</div>}
+        <h3 id="reset-title" className="text-lg font-extrabold text-gray-800 mb-1">🔒 Nouveau mot de passe</h3>
+        <p className="text-sm text-gray-600 mb-4">
+          Choisissez un nouveau mot de passe pour <span className="font-semibold">{passwordRecovery?.email}</span>.
+        </p>
+        {error && <div role="alert" className="mb-3 p-3 bg-red-50 border border-red-100 rounded-xl text-sm font-bold text-red-700">{error}</div>}
         <form onSubmit={handleSubmit} className="space-y-3">
-          <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Nouveau mot de passe"
-            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500" required />
-          <input type="password" value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="Confirmer"
-            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500" required />
+          <div>
+            <label htmlFor="reset-password" className="mb-1 block text-sm font-semibold text-gray-800">Nouveau mot de passe</label>
+            <input id="reset-password" type="password" value={password} onChange={e => setPassword(e.target.value)}
+              autoComplete="new-password" minLength={8} required
+              className="min-h-11 w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-green-600" />
+          </div>
+          <div>
+            <label htmlFor="reset-confirm" className="mb-1 block text-sm font-semibold text-gray-800">Confirmer le mot de passe</label>
+            <input id="reset-confirm" type="password" value={confirm} onChange={e => setConfirm(e.target.value)}
+              autoComplete="new-password" minLength={8} required
+              className="min-h-11 w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-green-600" />
+          </div>
           <button type="submit" disabled={loading}
-            className="w-full py-3.5 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-bold rounded-xl text-sm disabled:opacity-50">
+            className="min-h-11 w-full py-3.5 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-bold rounded-xl text-sm transition-transform active:scale-95 disabled:opacity-50">
             {loading ? 'Enregistrement...' : 'Mettre à jour'}
+          </button>
+          <button type="button" onClick={clearPasswordRecovery}
+            className="min-h-11 w-full rounded-xl text-sm font-semibold text-gray-700 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-green-600">
+            Annuler
           </button>
         </form>
       </div>

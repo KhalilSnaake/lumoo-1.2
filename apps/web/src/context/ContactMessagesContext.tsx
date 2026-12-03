@@ -1,5 +1,12 @@
-import { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
-import { getSupabase } from '@lumoo/core';
+import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
+import {
+  useAuth,
+  apiGetContactMessages,
+  apiSetContactMessageRead,
+  apiReplyContactMessage,
+  apiDeleteContactMessage,
+  errorMessage,
+} from '@lumoo/core';
 import type { ContactMessage } from '@lumoo/core';
 import { useToast } from './ToastContext';
 
@@ -12,163 +19,60 @@ type ContactMessagesContextType = {
   markAsUnread: (messageId: string) => Promise<void>;
   sendReply: (messageId: string, response: string) => Promise<void>;
   deleteMessage: (messageId: string) => Promise<void>;
-  createTestMessage: () => Promise<void>;
 };
 
 const ContactMessagesContext = createContext<ContactMessagesContextType | undefined>(undefined);
 
+// Nouveaux messages vérifiés toutes les 30 s (en attendant le temps réel côté API).
+const POLL_INTERVAL_MS = 30_000;
+
+// Messages du formulaire de contact : réservés à l'admin (l'API refuse les autres rôles).
 export function ContactMessagesProvider({ children }: { children: ReactNode }) {
+  const { isAdmin } = useAuth();
   const [messages, setMessages] = useState<ContactMessage[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const { showToast } = useToast();
+  const knownIds = useRef<Set<string> | null>(null);
 
-  // Fetch messages from Supabase
-  const fetchMessages = useCallback(async () => {
-    const supabase = getSupabase();
+  const fetchMessages = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      setLoading(true);
-      const { data, error } = await supabase
-        .from('contact_messages')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        console.error('Error fetching contact messages:', error);
-        showToast('Impossible de charger les messages : ' + error.message, 'error');
-        return;
+      const list = await apiGetContactMessages();
+      if (knownIds.current && list.some((m) => !knownIds.current!.has(m.id))) {
+        showToast('Nouveau message reçu.', 'info');
       }
-
-      const normalized = (data || []).map((m: any) => ({
-        ...m,
-        is_read: m.is_read ?? false,
-      }));
-      setMessages(normalized);
-    } catch (error) {
-      console.error('Unexpected error fetching contact messages:', error);
-      showToast('Impossible de charger les messages. Vérifiez votre connexion.', 'error');
+      knownIds.current = new Set(list.map((m) => m.id));
+      setMessages(list);
+    } catch (err) {
+      if (!silent) showToast(errorMessage(err, 'Impossible de charger les messages.'), 'error');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [showToast]);
 
-  // Initial fetch on mount
   useEffect(() => {
+    knownIds.current = null;
+    if (!isAdmin) { setMessages([]); return; }
     void fetchMessages();
-    return () => {};
-  }, []);
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'hidden') void fetchMessages(true);
+    }, POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [isAdmin, fetchMessages]);
 
-  // Real-time subscription for new messages
-  useEffect(() => {
-    const supabase = getSupabase();
-    const channel = supabase
-      .channel('contact_messages_changes')
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'contact_messages' },
-        (payload) => {
-          setMessages(prev => prev.some(message => message.id === payload.new.id)
-            ? prev
-            : [{ ...payload.new, is_read: false } as ContactMessage, ...prev]);
-          showToast('Nouveau message reçu.', 'info');
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
-
-  const refreshMessages = async () => {
-    await fetchMessages();
-  };
-
-  const markAsRead = async (messageId: string) => {
-    const supabase = getSupabase();
-    const { error } = await supabase
-      .from('contact_messages')
-      .update({ is_read: true })
-      .eq('id', messageId);
-
-    if (error) throw new Error(error.message || 'Le message n’a pas pu être marqué comme lu.');
-    setMessages(prev => prev.map(msg =>
-      msg.id === messageId ? { ...msg, is_read: true } : msg
-    ));
-  };
-
-  const markAsUnread = async (messageId: string) => {
-    const supabase = getSupabase();
-    const { error } = await supabase
-      .from('contact_messages')
-      .update({ is_read: false })
-      .eq('id', messageId);
-
-    if (error) throw new Error(error.message || 'Le message n’a pas pu être marqué comme non lu.');
-    setMessages(prev => prev.map(msg =>
-      msg.id === messageId ? { ...msg, is_read: false } : msg
-    ));
+  const setRead = async (messageId: string, read: boolean) => {
+    await apiSetContactMessageRead(messageId, read);
+    setMessages((prev) => prev.map((msg) => (msg.id === messageId ? { ...msg, is_read: read } : msg)));
   };
 
   const sendReply = async (messageId: string, response: string) => {
-    const supabase = getSupabase();
-    const respondedAt = new Date().toISOString();
-    const { error } = await supabase
-      .from('contact_messages')
-      .update({
-        response,
-        responded_at: respondedAt,
-        is_read: true,
-      })
-      .eq('id', messageId);
-
-    if (error) throw new Error(error.message || 'La réponse n’a pas pu être enregistrée.');
-    setMessages(prev => prev.map(msg =>
-      msg.id === messageId
-        ? { ...msg, response, responded_at: respondedAt, is_read: true }
-        : msg
-    ));
+    const updated = await apiReplyContactMessage(messageId, response);
+    setMessages((prev) => prev.map((msg) => (msg.id === messageId ? updated : msg)));
   };
 
   const deleteMessage = async (messageId: string) => {
-    const supabase = getSupabase();
-    const { error } = await supabase
-      .from('contact_messages')
-      .delete()
-      .eq('id', messageId);
-
-    if (error) throw new Error(error.message || 'Le message n’a pas pu être supprimé.');
-    setMessages(prev => prev.filter(msg => msg.id !== messageId));
-  };
-
-  const createTestMessage = async () => {
-    const supabase = getSupabase();
-    try {
-      console.log('🧪 Creating test message...');
-      const { error } = await supabase
-        .from('contact_messages')
-        .insert([
-          {
-            name: 'Test User',
-            email: 'test@example.com',
-            phone: '+223000000000',
-            subject: 'Test Message',
-            message: 'This is a test message created at ' + new Date().toISOString(),
-            created_at: new Date().toISOString()
-          }
-        ]);
-
-      if (error) {
-        console.error('❌ Test error:', error);
-        showToast('Erreur de test: ' + error.message, 'error');
-      } else {
-        console.log('✅ Test message created');
-        showToast('Message de test créé ✅');
-        await refreshMessages();
-      }
-    } catch (err: any) {
-      console.error('❌ Unexpected test error:', err);
-      showToast('Erreur de test inattendue', 'error');
-    }
+    await apiDeleteContactMessage(messageId);
+    setMessages((prev) => prev.filter((msg) => msg.id !== messageId));
   };
 
   const unreadCount = messages.filter((msg) => !msg.is_read).length;
@@ -179,12 +83,11 @@ export function ContactMessagesProvider({ children }: { children: ReactNode }) {
         messages,
         unreadCount,
         loading,
-        refreshMessages,
-        markAsRead,
-        markAsUnread,
+        refreshMessages: () => fetchMessages(),
+        markAsRead: (id) => setRead(id, true),
+        markAsUnread: (id) => setRead(id, false),
         sendReply,
         deleteMessage,
-        createTestMessage,
       }}
     >
       {children}

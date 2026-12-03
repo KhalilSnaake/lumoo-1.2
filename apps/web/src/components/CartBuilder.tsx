@@ -14,6 +14,8 @@ import ProductModal from './ProductModal';
 import { getEffectiveProductPrice, hasPromoPrice } from '@lumoo/core';
 import MaliPhoneInput from './MaliPhoneInput';
 import LocationPicker from './LocationPicker';
+import ProductImage from './ProductImage';
+import { SkeletonGroup, ProductRowSkeleton, repeat } from './Skeleton';
 
 type CategoryFilter = 'all' | number;
 type BuilderStep = 'compose' | 'livraison' | 'paiement' | 'confirmation';
@@ -57,7 +59,7 @@ export default function CartBuilder() {
   }, [user]);
 
   const formatPrice = (p: number) => p.toLocaleString('fr-FR');
-  const { products } = useProducts();
+  const { products, loading: productsLoading } = useProducts();
   const { categories } = useCategories();
 
   // Comptes par catégorie (par ID, depuis la base) - comme dans ProductGrid
@@ -81,7 +83,7 @@ export default function CartBuilder() {
 
   const getQty = (id: number) => items.find(i => i.product.id === id)?.quantity || 0;
 
-  // Boutons = catégories venant de Supabase (CategoryContext) - comme dans ProductGrid
+  // Boutons = catégories venant de l’API (CategoryContext) - comme dans ProductGrid
   // On exclut les catégories qui n'ont aucun produit publié.
   const getCategoryFilterButtons = () => {
     const totalCount = Object.values(categoryCounts).reduce((a, b) => a + b, 0);
@@ -163,7 +165,7 @@ export default function CartBuilder() {
   };
 
   // Méthodes de paiement : config admin (n'affiche que les `enabled`), avec repli
-  // sur la liste par défaut si la table `payment_methods` n'existe pas encore.
+  // sur la liste par défaut si l'API ne répond pas.
   useEffect(() => { apiGetPaymentMethods().then(setPmConfig); }, []);
 
   const PM_LOGOS = {
@@ -284,6 +286,11 @@ export default function CartBuilder() {
                   </div>
                 </div>
 
+                {productsLoading && products.length === 0 && (
+                  <SkeletonGroup label="Chargement des produits…" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {repeat(9, (i) => <ProductRowSkeleton key={i} />)}
+                  </SkeletonGroup>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {filteredProducts.map(product => {
                     const qty = getQty(product.id);
@@ -294,7 +301,7 @@ export default function CartBuilder() {
                         className={`flex items-center gap-3 p-3 rounded-xl border-2 transition-all cursor-pointer ${qty > 0 ? 'border-green-400 bg-green-50/50 shadow-md' : 'border-gray-100 bg-white hover:border-gray-200'}`}
                       >
                         <div className="w-14 h-14 rounded-xl flex items-center justify-center flex-shrink-0 bg-gray-50 overflow-hidden shadow-inner">
-                          <img src={product.image_url} alt={product.name} className="w-full h-full object-cover transition-transform duration-500 hover:scale-110" />
+                          <ProductImage src={product.image_url} alt={product.name} className="w-full h-full object-cover transition-transform duration-500 hover:scale-110" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <h4 className="text-sm font-bold text-gray-800 truncate">{product.name}</h4>
@@ -335,7 +342,7 @@ export default function CartBuilder() {
                   <div className="flex-1 overflow-y-auto p-4 space-y-2">
                     {items.map(item => (
                       <div key={item.product.id} className="flex items-center gap-2 bg-white rounded-lg p-2.5 border border-gray-100">
-                        <img src={item.product.image_url} alt="" className="w-10 h-10 rounded-lg object-cover" />
+                        <ProductImage src={item.product.image_url} fallbackSize="text-base" className="w-10 h-10 rounded-lg object-cover shrink-0" />
                         <div className="flex-1 min-w-0">
                           <p className="text-xs font-semibold truncate text-gray-700">{item.product.name}</p>
                           <p className="text-[10px] text-gray-400">{formatPrice(getEffectiveProductPrice(item.product))} × {item.quantity}</p>

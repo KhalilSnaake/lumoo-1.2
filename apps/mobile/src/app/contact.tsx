@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { Mail, MessageCircle, Phone } from "lucide-react-native";
-import { getSupabase, useAuth } from "@lumoo/core";
+import { apiSendContactMessage, errorMessage, useAuth } from "@lumoo/core";
 import { MaliPhoneInput } from "@/components/MaliPhoneInput";
 import { useToast } from "@/context/ToastContext";
 
@@ -48,23 +48,17 @@ export default function ContactScreen() {
     }
     setLoading(true);
     try {
-      const { error: e } = await getSupabase()
-        .from("contact_messages")
-        .insert([
-          {
-            name: name.trim(),
-            email: email.trim().toLowerCase(),
-            phone: phone.trim(),
-            subject,
-            message: message.trim(),
-            created_at: new Date().toISOString(),
-          },
-        ]);
-      if (e) throw e;
+      await apiSendContactMessage({
+        name: name.trim(),
+        email: email.trim().toLowerCase(),
+        phone: phone.trim(),
+        subject,
+        message: message.trim(),
+      });
       show("Message envoyé. On te répond vite !");
       router.back();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Erreur lors de l'envoi. Réessaie.");
+      setError(errorMessage(err, "Erreur lors de l'envoi. Réessaie."));
     } finally {
       setLoading(false);
     }

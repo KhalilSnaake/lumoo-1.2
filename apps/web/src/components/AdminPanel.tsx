@@ -4,12 +4,18 @@ import {
   useAuth,
   useProducts,
   useAds,
-  useNotifications,
   useCategories,
-  getSupabase,
   apiGetPaymentMethods,
   apiUpdatePaymentMethod,
+  apiGetPaymentProofUrl,
+  apiUploadPaymentProof,
+  apiDeletePaymentProof,
+  apiGetLivreurVerification,
+  apiUploadImage,
+  apiGetStats,
+  errorMessage,
 } from '@lumoo/core';
+import type { DashboardStats } from '@lumoo/core';
 import type { Order, OrderStatus, PaymentMethod, PaymentMethodConfig, PaymentMethodType, Product, Ad, AdPosition, ContactMessage, User, UserRole, LivreurUpdateInput } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
 import { useContactMessages } from '../context/ContactMessagesContext';
@@ -18,6 +24,8 @@ import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from './PaymentLog
 import readXlsxFile from 'read-excel-file/browser';
 import writeExcelFile, { getSheetData, type Column } from 'write-excel-file/browser';
 import MaliPhoneInput from './MaliPhoneInput';
+import ProductImage from './ProductImage';
+import { Skeleton, SkeletonGroup, ListRowSkeleton, OrderCardSkeleton, ProductCardSkeleton, repeat } from './Skeleton';
 
 const paymentLogos: Record<PaymentMethod, React.ReactNode> = {
   orange_money: <OrangeMoneyLogo className="w-4 h-4" />,
@@ -181,10 +189,19 @@ function PaiementsTab() {
         <p className="text-sm text-gray-400 mt-1">Active/désactive et configure ce qui s'affiche au checkout (web + mobile). Effet immédiat, sans redéploiement.</p>
       </div>
       {loading ? (
-        <p className="text-gray-400">Chargement…</p>
+        <SkeletonGroup label="Chargement des méthodes de paiement…" className="space-y-3">
+          {repeat(4, (i) => <ListRowSkeleton key={i} />)}
+        </SkeletonGroup>
       ) : methods.length === 0 ? (
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-sm text-amber-700">
-          La table <code className="font-mono">payment_methods</code> n'existe pas encore. Lance le SQL fourni, puis reviens ici.
+        <div role="alert" className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-sm text-amber-800 flex flex-wrap items-center justify-between gap-3">
+          <span>Impossible de charger les méthodes de paiement. Vérifiez la connexion à l'API.</span>
+          <button
+            type="button"
+            onClick={load}
+            className="min-h-11 px-4 rounded-xl bg-white border border-amber-300 font-bold text-amber-800 hover:bg-amber-100 active:scale-95 transition-all"
+          >
+            Réessayer
+          </button>
         </div>
       ) : (
         <div className="space-y-3">
@@ -289,23 +306,36 @@ function PaymentRow({ method, onChanged }: { method: PaymentMethodConfig; onChan
 }
 
 function DashboardTab() {
-  const { orders } = useOrders();
+  const { orders, loading: ordersLoading } = useOrders();
   const { users } = useAuth();
   const { products } = useProducts();
   const fmt = (p: number) => p.toLocaleString('fr-FR');
-  const totalRevenue = orders.filter(o => o.status !== 'annulee').reduce((s, o) => s + o.totalPrice, 0);
-  
-  const pendingOrders = orders.filter(o => o.status === 'en_attente');
-  const deliveringOrders = orders.filter(o => o.status === 'en_livraison');
-  const completedOrders = orders.filter(o => o.status === 'livree');
-  const cancelledOrders = orders.filter(o => o.status === 'annulee');
+
+  // Chiffres calculés par l'API sur toutes les commandes (la liste chargée ici s'arrête aux 200
+  // plus récentes). Rechargés quand la liste change ; en attendant, estimation locale.
+  const [stats, setStats] = useState<DashboardStats | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    apiGetStats().then((s) => { if (!cancelled) setStats(s); }).catch(() => { /* estimation locale */ });
+    return () => { cancelled = true; };
+  }, [orders]);
+
+  const countLocal = (status: OrderStatus) => orders.filter(o => o.status === status).length;
+  const count = (status: OrderStatus) => stats?.byStatus[status] ?? countLocal(status);
+  const todayStr = new Date().toDateString();
+  const totalOrders = stats?.totalOrders ?? orders.length;
+  const totalRevenue = stats?.totalRevenue
+    ?? orders.filter(o => o.status !== 'annulee').reduce((s, o) => s + o.totalPrice, 0);
+  const todayRevenue = stats?.todayRevenue ?? orders
+    .filter(o => o.status !== 'annulee' && new Date(o.createdAt).toDateString() === todayStr)
+    .reduce((s, o) => s + o.totalPrice, 0);
+
+  const pendingCount = count('en_attente');
+  const deliveringCount = count('en_livraison');
+  const completedCount = count('livree');
   const clientsCount = users.filter(u => u.role === 'client').length;
   const livreursCount = users.filter(u => u.role === 'livreur').length;
   const publishedProducts = products.filter(p => p.published !== false).length;
-  const todayStr = new Date().toDateString();
-  const todayRevenue = orders
-    .filter(o => o.status !== 'annulee' && new Date(o.createdAt).toDateString() === todayStr)
-    .reduce((s, o) => s + o.totalPrice, 0);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
@@ -324,8 +354,8 @@ function DashboardTab() {
             <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Commandes</span>
             <span className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center text-lg">📦</span>
           </div>
-          <p className="text-2xl font-extrabold text-gray-900">{orders.length}</p>
-          <p className="text-[10px] text-gray-500 font-bold mt-1">{pendingOrders.length} en attente</p>
+          <p className="text-2xl font-extrabold text-gray-900">{totalOrders}</p>
+          <p className="text-[10px] text-gray-500 font-bold mt-1">{pendingCount} en attente</p>
         </div>
         <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm hover:shadow-md transition-all">
           <div className="flex items-center justify-between mb-2">
@@ -348,8 +378,8 @@ function DashboardTab() {
             <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Livraisons</span>
             <span className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center text-lg">🚚</span>
           </div>
-          <p className="text-2xl font-extrabold text-gray-900">{deliveringOrders.length}</p>
-          <p className="text-[10px] text-gray-500 font-bold mt-1">{completedOrders.length} terminées</p>
+          <p className="text-2xl font-extrabold text-gray-900">{deliveringCount}</p>
+          <p className="text-[10px] text-gray-500 font-bold mt-1">{completedCount} terminées</p>
         </div>
       </div>
 
@@ -359,16 +389,16 @@ function DashboardTab() {
         <div className="lg:col-span-2 bg-white rounded-3xl p-6 border border-gray-100 shadow-sm">
           <div className="flex items-center justify-between mb-5">
             <h3 className="text-sm font-extrabold text-gray-800">État des commandes</h3>
-            <span className="text-[10px] font-bold text-gray-400">{orders.length} total</span>
+            <span className="text-[10px] font-bold text-gray-400">{totalOrders} total</span>
           </div>
           <div className="space-y-4">
             {[
-              { label: 'En attente', value: pendingOrders.length, color: 'bg-yellow-400', max: orders.length || 1 },
-              { label: 'Confirmée', value: orders.filter(o => o.status === 'confirmee').length, color: 'bg-blue-400', max: orders.length || 1 },
-              { label: 'En préparation', value: orders.filter(o => o.status === 'en_preparation').length, color: 'bg-purple-400', max: orders.length || 1 },
-              { label: 'En livraison', value: deliveringOrders.length, color: 'bg-orange-400', max: orders.length || 1 },
-              { label: 'Livrée', value: completedOrders.length, color: 'bg-green-400', max: orders.length || 1 },
-              { label: 'Annulée', value: cancelledOrders.length, color: 'bg-red-400', max: orders.length || 1 },
+              { label: 'En attente', value: pendingCount, color: 'bg-yellow-400', max: totalOrders || 1 },
+              { label: 'Confirmée', value: count('confirmee'), color: 'bg-blue-400', max: totalOrders || 1 },
+              { label: 'En préparation', value: count('en_preparation'), color: 'bg-purple-400', max: totalOrders || 1 },
+              { label: 'En livraison', value: deliveringCount, color: 'bg-orange-400', max: totalOrders || 1 },
+              { label: 'Livrée', value: completedCount, color: 'bg-green-400', max: totalOrders || 1 },
+              { label: 'Annulée', value: count('annulee'), color: 'bg-red-400', max: totalOrders || 1 },
             ].map((item, i) => (
               <div key={i}>
                 <div className="flex justify-between text-xs mb-1">
@@ -402,11 +432,11 @@ function DashboardTab() {
           <div className="mt-6 pt-5 border-t border-white/20">
             <div className="grid grid-cols-2 gap-3 text-center">
               <div>
-                <p className="text-2xl font-black">{completedOrders.length}</p>
+                <p className="text-2xl font-black">{completedCount}</p>
                 <p className="text-[10px] opacity-80 font-bold uppercase tracking-wider">Livrées</p>
               </div>
               <div>
-                <p className="text-2xl font-black">{pendingOrders.length}</p>
+                <p className="text-2xl font-black">{pendingCount}</p>
                 <p className="text-[10px] opacity-80 font-bold uppercase tracking-wider">En attente</p>
               </div>
             </div>
@@ -440,8 +470,24 @@ function DashboardTab() {
               </div>
             </div>
           ))}
-          {orders.length === 0 && (
-            <div className="px-6 py-12 text-center text-gray-400 text-sm">
+          {ordersLoading && orders.length === 0 && (
+            <SkeletonGroup label="Chargement des dernières commandes…">
+              {repeat(5, (i) => (
+                <div key={i} className="px-6 py-4 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-4 min-w-0 flex-1">
+                    <Skeleton className="w-9 h-9 rounded-xl shrink-0" />
+                    <div className="flex flex-col gap-2 flex-1">
+                      <Skeleton className="h-3 w-32 rounded-full" />
+                      <Skeleton className="h-2.5 w-44 rounded-full" />
+                    </div>
+                  </div>
+                  <Skeleton className="h-5 w-24 rounded-full shrink-0" />
+                </div>
+              ))}
+            </SkeletonGroup>
+          )}
+          {!ordersLoading && orders.length === 0 && (
+            <div className="px-6 py-12 text-center text-gray-500 text-sm">
               Aucune commande pour le moment
             </div>
           )}
@@ -452,7 +498,7 @@ function DashboardTab() {
 }
 
 function CommandesTab({ initialSearch = '' }: { initialSearch?: string }) {
-  const { orders, refreshOrders, updateOrderStatus, updateOrder, deleteOrder } = useOrders();
+  const { orders, refreshOrders, updateOrderStatus, updateOrder, deleteOrder, loading: ordersLoading } = useOrders();
   const { users } = useAuth();
   const { showToast } = useToast();
   const [search, setSearch] = useState(initialSearch);
@@ -498,8 +544,12 @@ function CommandesTab({ initialSearch = '' }: { initialSearch?: string }) {
               showToast('⚠️ Veuillez assigner un livreur avant la livraison', 'error');
               return;
             }
-            await updateOrderStatus(order.id, next);
-            showToast(`Commande : ${statusLabels[next].label}`);
+            try {
+              await updateOrderStatus(order.id, next);
+              showToast(`Commande : ${statusLabels[next].label}`);
+            } catch (err) {
+              showToast(errorMessage(err, "Le statut n'a pas pu être modifié."), 'error');
+            }
           }}
           className={`px-3 py-1.5 text-[10px] font-bold rounded-lg transition-all ${
             (order.status === 'en_preparation' && !order.livreurId)
@@ -524,88 +574,43 @@ function CommandesTab({ initialSearch = '' }: { initialSearch?: string }) {
     paymentProofFileInputRef.current?.click();
   };
 
-  const openPaymentProof = async (stored: string) => {
-    // Anciennes lignes : URL publique complète → on en extrait le chemin du bucket.
-    const marker = '/documents/';
-    const path = stored.startsWith('http') ? stored.slice(stored.indexOf(marker) + marker.length) : stored;
-    const { data, error } = await getSupabase().storage.from('documents').createSignedUrl(path, 300);
-    if (error || !data?.signedUrl) {
-      showToast('❌ Impossible d\'ouvrir la preuve de paiement', 'error');
-      return;
+  const openPaymentProof = async (orderId: string) => {
+    // Ouvre l'onglet tout de suite (sinon le navigateur bloque la fenêtre après l'attente réseau).
+    const tab = window.open('', '_blank');
+    try {
+      const url = await apiGetPaymentProofUrl(orderId);
+      if (tab) { tab.opener = null; tab.location.href = url; } else window.open(url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      tab?.close();
+      showToast(errorMessage(err, "Impossible d'ouvrir la preuve de paiement"), 'error');
     }
-    window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
   };
 
   const handlePaymentProofUpload = async (e: React.ChangeEvent<HTMLInputElement>, order: Order) => {
-    const supabase = getSupabase();
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Check file type - only images and PDFs allowed
-    const validTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/gif', 'application/pdf'];
+    // Contrôle rapide côté écran ; le vrai contrôle (type réel du fichier, taille) est fait par l'API.
+    const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
     if (!validTypes.includes(file.type)) {
-      showToast('❌ Format de fichier non valide. Seuls les images (JPEG, PNG, JPG, GIF) et PDF sont acceptés.', 'error');
+      showToast('Format non valide. Seuls les images (JPEG, PNG, WebP) et les PDF sont acceptés.', 'error');
       return;
     }
-
-    // Check file size - max 5MB
     if (file.size > 5 * 1024 * 1024) {
-      showToast('❌ Fichier trop volumineux. La taille maximale est de 5 Mo.', 'error');
+      showToast('Fichier trop volumineux. La taille maximale est de 5 Mo.', 'error');
       return;
     }
 
     try {
       setIsUploadingPaymentProof(true);
-      showToast('📄 Téléchargement de la preuve de paiement...');
-
-      // Generate a unique filename
-      const fileExt = file.name.split('.').pop();
-      const fileName = `payment_proofs/${order.id}_${Date.now()}.${fileExt}`;
-      const filePath = fileName;
-      // Bucket privé : on enregistre le chemin, pas une URL publique (URL signée à l'ouverture).
-      let storedPath: string = filePath;
-
-      // Upload to Supabase storage - use documents bucket for payment proofs
-      // Note: The documents bucket needs to be created first
-      // Run the create_documents_bucket.sql script to set up the bucket
-      const { error: uploadError } = await supabase.storage.from('documents').upload(filePath, file, {
-        contentType: file.type,
-        upsert: false
-      });
-
-      if (uploadError) {
-        // If upload fails, try with a different file path format
-        const alternateFilePath = `payment_proofs/${Date.now()}_${file.name}`;
-        const alternateUpload = await supabase.storage.from('documents').upload(alternateFilePath, file, {
-          contentType: file.type,
-          upsert: false
-        });
-
-        if (alternateUpload.error) {
-          throw alternateUpload.error;
-        } else {
-          storedPath = alternateFilePath;
-        }
-      }
-
-      await updateOrder(order.id, {
-        paymentProofUrl: storedPath,
-        paymentProofFileName: file.name,
-        paymentProofUploadedAt: new Date().toISOString()
-      });
-
-      showToast('✅ Preuve de paiement téléchargée avec succès !');
+      await apiUploadPaymentProof(order.id, file, file.name);
+      showToast('Preuve de paiement enregistrée ✅');
       refreshOrders();
-
-    } catch (err: any) {
-      console.error('Erreur lors du téléchargement:', err);
-      showToast(`❌ Erreur lors du téléchargement: ${err.message}`, 'error');
+    } catch (err) {
+      showToast(errorMessage(err, "La preuve de paiement n'a pas pu être envoyée."), 'error');
     } finally {
       setIsUploadingPaymentProof(false);
-      // Reset file input
-      if (paymentProofFileInputRef.current) {
-        paymentProofFileInputRef.current.value = '';
-      }
+      if (paymentProofFileInputRef.current) paymentProofFileInputRef.current.value = '';
     }
   };
 
@@ -639,6 +644,11 @@ function CommandesTab({ initialSearch = '' }: { initialSearch?: string }) {
         <button onClick={() => refreshOrders()} className="px-4 py-3 bg-white border border-gray-200 rounded-2xl hover:bg-gray-50 transition-all shadow-sm shrink-0">🔄</button>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {ordersLoading && orders.length === 0 && (
+          <SkeletonGroup label="Chargement des commandes…" className="contents">
+            {repeat(4, (i) => <OrderCardSkeleton key={i} />)}
+          </SkeletonGroup>
+        )}
         {filtered.map(order => (
           <div key={order.id} className="bg-white rounded-2xl p-5 border-2 border-gray-100 shadow-sm space-y-4 transition-all cursor-pointer hover:shadow-md" onClick={() => setSelectedOrderDetails(order)}>
             <div className="flex justify-between items-start">
@@ -674,9 +684,13 @@ function CommandesTab({ initialSearch = '' }: { initialSearch?: string }) {
                 disabled={order.status === 'en_livraison' || order.status === 'livree' || order.status === 'annulee'}
                 onChange={async (e) => {
                   const livreurId = e.target.value;
-                  await updateOrder(order.id, { livreurId: livreurId || undefined });
-                  // Notif livreur "nouvelle mission" : gérée côté serveur (trigger Postgres sur livreur_id).
-                  showToast(livreurId ? 'Livreur assigné ✅' : 'Livreur retiré ⚠️');
+                  try {
+                    // '' = retirer le livreur (envoyé à l'API comme livreur_id: null).
+                    await updateOrder(order.id, { livreurId });
+                    showToast(livreurId ? 'Livreur assigné ✅' : 'Livreur retiré ⚠️');
+                  } catch (err) {
+                    showToast(errorMessage(err, "Le livreur n'a pas pu être modifié."), 'error');
+                  }
                 }}
                 className={`w-full border rounded-lg py-2 px-3 text-xs outline-none transition-all ${
                   (order.status === 'en_livraison' || order.status === 'livree' || order.status === 'annulee')
@@ -781,7 +795,7 @@ function CommandesTab({ initialSearch = '' }: { initialSearch?: string }) {
                 <div className="space-y-2">
                   <button
                     type="button"
-                    onClick={() => openPaymentProof(selectedOrderDetails.paymentProofUrl as string)}
+                    onClick={() => openPaymentProof(selectedOrderDetails.id)}
                     className="block w-full text-left bg-white p-3 rounded-xl border border-gray-200 hover:border-green-300 transition-all"
                   >
                     <div className="flex items-center gap-2">
@@ -801,13 +815,13 @@ function CommandesTab({ initialSearch = '' }: { initialSearch?: string }) {
                   <button
                     onClick={async () => {
                       if (confirm('Supprimer cette preuve de paiement ?')) {
-                        await updateOrder(selectedOrderDetails.id, {
-                          paymentProofUrl: null,
-                          paymentProofFileName: null,
-                          paymentProofUploadedAt: null
-                        });
-                        showToast('Preuve de paiement supprimée');
-                        refreshOrders();
+                        try {
+                          await apiDeletePaymentProof(selectedOrderDetails.id);
+                          showToast('Preuve de paiement supprimée');
+                          refreshOrders();
+                        } catch (err) {
+                          showToast(errorMessage(err, "La preuve n'a pas pu être supprimée."), 'error');
+                        }
                       }
                     }}
                     className="w-full py-2 bg-red-50 text-red-600 text-[10px] font-bold rounded-lg hover:bg-red-100 transition-all flex items-center justify-center gap-1"
@@ -825,7 +839,7 @@ function CommandesTab({ initialSearch = '' }: { initialSearch?: string }) {
 }
 
 function ProduitsTab() {
-  const { products, addProduct, updateProduct, deleteProduct } = useProducts();
+  const { products, addProduct, updateProduct, deleteProduct, loading: productsLoading } = useProducts();
   const { showToast } = useToast();
   const { categories, addCategory } = useCategories();
 
@@ -893,22 +907,16 @@ function ProduitsTab() {
   const [isPopular, setIsPopular] = useState(false);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, isEdit = false) => {
-    const supabase = getSupabase();
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) { showToast('Image trop lourde (max 2Mo)', 'error'); return; }
     setIsUploading(true);
-    const fileExt = file.name.split('.').pop();
-    const fileName = `${Math.random()}.${fileExt}`;
-    const filePath = `products/${fileName}`;
     try {
-      const { error: uploadError } = await supabase.storage.from('images').upload(filePath, file);
-      if (uploadError) throw uploadError;
-      const { data: { publicUrl } } = supabase.storage.from('images').getPublicUrl(filePath);
-      if (isEdit && editingProduct) { setEditingProduct({ ...editingProduct, image_url: publicUrl }); } 
+      const publicUrl = await apiUploadImage('product', file, file.name);
+      if (isEdit && editingProduct) { setEditingProduct({ ...editingProduct, image_url: publicUrl }); }
       else { setImageUrl(publicUrl); }
       showToast('Image téléchargée ✅');
-    } catch (err: any) { showToast('Erreur : ' + err.message, 'error'); } finally { setIsUploading(false); }
+    } catch (err) { showToast(errorMessage(err, "L'image n'a pas pu être envoyée."), 'error'); } finally { setIsUploading(false); }
   };
 
   const [stock, setStock] = useState(100);
@@ -1146,10 +1154,15 @@ function ProduitsTab() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {productsLoading && products.length === 0 && (
+          <SkeletonGroup label="Chargement des produits…" className="contents">
+            {repeat(8, (i) => <ProductCardSkeleton key={i} />)}
+          </SkeletonGroup>
+        )}
         {displayedProducts.map(p => (
           <div key={p.id} className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col">
             <div className="h-32 bg-gray-50 flex items-center justify-center relative overflow-hidden">
-              <img src={p.image_url} alt={p.name} className="w-full h-full object-cover" />
+              <ProductImage src={p.image_url} alt={p.name} fallbackSize="text-4xl" className="w-full h-full object-cover" />
               <div className="absolute top-2 left-2 flex flex-col gap-1 items-start">
                 {p.labels?.split(',').map((label, idx) => {
                   const text = label.trim().toLowerCase();
@@ -2192,16 +2205,17 @@ function LivreurEditModal({
     const loadVerification = async () => {
       setLoadingVerification(true);
       setVerificationError('');
-      const { data, error } = await getSupabase()
-        .from('livreur_verifications')
-        .select('guarantor_name, guarantor_address, guarantor_phone, identity_document_path, guarantor_identity_document_path')
-        .eq('courier_id', livreur.id)
-        .maybeSingle();
-      if (cancelled) return;
-      if (error) {
-        console.error('Unable to load livreur verification details for editing.', error.code);
+      let data;
+      try {
+        data = await apiGetLivreurVerification(livreur.id);
+      } catch {
+        if (cancelled) return;
         setVerificationError('Le dossier d’identité ne peut pas être chargé. Réessayez avant de modifier le livreur.');
-      } else if (!data) {
+        setLoadingVerification(false);
+        return;
+      }
+      if (cancelled) return;
+      if (!data) {
         setForm(current => ({
           ...current,
           guarantorName: '',
@@ -2216,26 +2230,17 @@ function LivreurEditModal({
         setHasVerificationRecord(true);
         setForm(current => ({
           ...current,
-          guarantorName: data.guarantor_name,
-          guarantorAddress: data.guarantor_address,
-          guarantorPhone: data.guarantor_phone,
+          guarantorName: data.guarantorName,
+          guarantorAddress: data.guarantorAddress,
+          guarantorPhone: data.guarantorPhone,
+          guarantorConsent: data.guarantorConsent,
         }));
-        setHasCourierDocument(Boolean(data.identity_document_path));
-        setHasGuarantorDocument(Boolean(data.guarantor_identity_document_path));
-        const supabase = getSupabase();
-        const [courierPreview, guarantorPreview] = await Promise.all([
-          supabase.storage.from('livreur-identities').createSignedUrl(data.identity_document_path, 300),
-          supabase.storage.from('livreur-identities').createSignedUrl(data.guarantor_identity_document_path, 300),
-        ]);
-        if (cancelled) return;
-        if (courierPreview.error || guarantorPreview.error || !courierPreview.data || !guarantorPreview.data) {
-          console.error('Unable to create temporary preview links for livreur identity documents.');
+        setHasCourierDocument(Boolean(data.identityDocument));
+        setHasGuarantorDocument(Boolean(data.guarantorIdentityDocument));
+        if (data.identityDocument && data.guarantorIdentityDocument) {
+          setDocumentPreviews({ courier: data.identityDocument, guarantor: data.guarantorIdentityDocument });
+        } else if (data.identityDocument || data.guarantorIdentityDocument) {
           setDocumentPreviewError('Les aperçus ne sont pas disponibles pour le moment. Vous pouvez toujours remplacer les documents.');
-        } else {
-          setDocumentPreviews({
-            courier: { url: courierPreview.data.signedUrl, isPdf: data.identity_document_path.toLowerCase().endsWith('.pdf') },
-            guarantor: { url: guarantorPreview.data.signedUrl, isPdf: data.guarantor_identity_document_path.toLowerCase().endsWith('.pdf') },
-          });
         }
       }
       setLoadingVerification(false);
@@ -2900,7 +2905,9 @@ function MessagesTab() {
 
       {/* Content */}
       {loading && messages.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center"><div className="animate-spin w-8 h-8 border-3 border-green-500 border-t-transparent rounded-full" /></div>
+        <SkeletonGroup label="Chargement des messages…" className="flex-1 space-y-3 p-4">
+          {repeat(5, (i) => <ListRowSkeleton key={i} />)}
+        </SkeletonGroup>
       ) : messages.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center text-gray-400">
           <div className="w-24 h-24 mb-4 rounded-full bg-gray-200 flex items-center justify-center"><svg className="w-12 h-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg></div>
@@ -3014,10 +3021,11 @@ function MessagesTab() {
 }
 
 function AdsTab() {
-  const { ads, addAd, updateAd, deleteAd, seedAds, loading } = useAds();
+  const { ads, addAd, updateAd, deleteAd, loading, error: adsError } = useAds();
   const { showToast } = useToast();
+  // Erreur renvoyée par l'API (validation, droits…) lors d'une action sur une publicité.
+  useEffect(() => { if (adsError) showToast(adsError, 'error'); }, [adsError, showToast]);
   const [showAdd, setShowAdd] = useState(false);
-  const [isSeeding, setIsSeeding] = useState(false);
   const [editingAd, setEditingAd] = useState<Ad | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const editFileInputRef = useRef<HTMLInputElement>(null);
@@ -3030,19 +3038,16 @@ function AdsTab() {
   const [position, setPosition] = useState<AdPosition>('middle');
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, isEdit = false) => {
-    const supabase = getSupabase();
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 2 * 1024 * 1024) { showToast('Image trop lourde (max 2Mo)', 'error'); return; }
     setIsUploading(true);
-    const fileName = `ads/${Date.now()}-${file.name}`;
     try {
-      const { error: uploadError } = await supabase.storage.from('images').upload(fileName, file);
-      if (uploadError) throw uploadError;
-      const { data: { publicUrl } } = supabase.storage.from('images').getPublicUrl(fileName);
-      if (isEdit && editingAd) { setEditingAd({ ...editingAd, image_url: publicUrl }); } 
+      const publicUrl = await apiUploadImage('ad', file, file.name);
+      if (isEdit && editingAd) { setEditingAd({ ...editingAd, image_url: publicUrl }); }
       else { setImageUrl(publicUrl); }
       showToast('Image chargée ✅');
-    } catch (err: any) { showToast('Erreur : ' + err.message, 'error'); } finally { setIsUploading(false); }
+    } catch (err) { showToast(errorMessage(err, "L'image n'a pas pu être envoyée."), 'error'); } finally { setIsUploading(false); }
   };
 
   const handleCreate = async () => {
@@ -3077,26 +3082,29 @@ function AdsTab() {
     }
   };
 
-  const handleSeed = async () => {
-    if (!confirm('Générer les publicités de test ?')) return;
-    setIsSeeding(true);
-    await seedAds();
-    setIsSeeding(false);
-    showToast('Publicités générées ✅');
-  };
-
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
       <div className="flex justify-between items-center flex-wrap gap-2">
         <div className="flex items-center gap-3">
           <h3 className="font-bold text-gray-800">📢 {ads.length} publicités</h3>
-          <button onClick={handleSeed} disabled={isSeeding} className="px-3 py-1.5 bg-gray-100 text-gray-500 text-[10px] font-bold rounded-lg disabled:opacity-50">{isSeeding ? 'Génération...' : '📥 Générer tests'}</button>
         </div>
         <button onClick={() => setShowAdd(true)} className="px-4 py-2 bg-red-600 text-white text-xs font-bold rounded-xl shadow-lg flex items-center gap-1.5"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M12 6v12m6-6H6" /></svg>Nouvelle campagne</button>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        {loading && ads.length === 0 ? <p className="text-center col-span-full py-10 text-gray-400">Chargement...</p> : 
+        {loading && ads.length === 0 ? (
+          <SkeletonGroup label="Chargement des publicités…" className="contents">
+            {repeat(3, (i) => (
+              <div key={i} className="bg-white rounded-3xl border-2 border-gray-100 overflow-hidden flex flex-col">
+                <Skeleton className="h-48 w-full" />
+                <div className="p-4 flex flex-col gap-2">
+                  <Skeleton className="h-4 w-2/3 rounded-full" />
+                  <Skeleton className="h-3 w-1/3 rounded-full" />
+                </div>
+              </div>
+            ))}
+          </SkeletonGroup>
+        ) :
           ads.map(ad => (
             <div key={ad.id} className={`bg-white rounded-3xl border-2 transition-all overflow-hidden flex flex-col ${ad.active ? 'border-gray-100 shadow-sm' : 'border-red-100 opacity-60 bg-red-50/10'}`}>
               <div className="h-48 bg-gray-100 relative">
@@ -3244,8 +3252,6 @@ function LivreurOrdersModal({ livreur, onClose, onEdit }: { livreur: User; onClo
     guarantor_name: string;
     guarantor_address: string;
     guarantor_phone: string;
-    identity_document_path: string;
-    guarantor_identity_document_path: string;
   } | null>(null);
   const [verificationDocuments, setVerificationDocuments] = useState<{
     courier: { url: string; isPdf: boolean };
@@ -3261,20 +3267,16 @@ function LivreurOrdersModal({ livreur, onClose, onEdit }: { livreur: User; onClo
     const loadVerification = async () => {
       setVerificationLoading(true);
       setVerificationError('');
-      const supabase = getSupabase();
-      const { data, error } = await supabase
-        .from('livreur_verifications')
-        .select('guarantor_name, guarantor_address, guarantor_phone, identity_document_path, guarantor_identity_document_path')
-        .eq('courier_id', livreur.id)
-        .maybeSingle();
-
-      if (cancelled) return;
-      if (error) {
-        console.error('Unable to load authorized livreur verification data.', error.code);
+      let data;
+      try {
+        data = await apiGetLivreurVerification(livreur.id);
+      } catch {
+        if (cancelled) return;
         setVerificationError('Les informations de vérification ne sont pas disponibles.');
         setVerificationLoading(false);
         return;
       }
+      if (cancelled) return;
       if (!data) {
         setVerification(null);
         setVerificationDocuments(null);
@@ -3282,26 +3284,15 @@ function LivreurOrdersModal({ livreur, onClose, onEdit }: { livreur: User; onClo
         return;
       }
 
-      setVerification(data);
-      const [courierDocument, guarantorDocument] = await Promise.all([
-        supabase.storage.from('livreur-identities').createSignedUrl(data.identity_document_path, 300),
-        supabase.storage.from('livreur-identities').createSignedUrl(data.guarantor_identity_document_path, 300),
-      ]);
-      if (cancelled) return;
-      if (courierDocument.error || guarantorDocument.error || !courierDocument.data || !guarantorDocument.data) {
-        console.error('Unable to create temporary links for authorized identity documents.');
-        setVerificationError('Les justificatifs ne peuvent pas être ouverts pour le moment.');
+      setVerification({
+        guarantor_name: data.guarantorName,
+        guarantor_address: data.guarantorAddress,
+        guarantor_phone: data.guarantorPhone,
+      });
+      if (data.identityDocument && data.guarantorIdentityDocument) {
+        setVerificationDocuments({ courier: data.identityDocument, guarantor: data.guarantorIdentityDocument });
       } else {
-        setVerificationDocuments({
-          courier: {
-            url: courierDocument.data.signedUrl,
-            isPdf: data.identity_document_path.toLowerCase().endsWith('.pdf'),
-          },
-          guarantor: {
-            url: guarantorDocument.data.signedUrl,
-            isPdf: data.guarantor_identity_document_path.toLowerCase().endsWith('.pdf'),
-          },
-        });
+        setVerificationError('Les justificatifs ne peuvent pas être ouverts pour le moment.');
       }
       setVerificationLoading(false);
     };

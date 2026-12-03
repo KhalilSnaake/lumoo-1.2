@@ -2,7 +2,9 @@ import Constants from "expo-constants";
 
 const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, string>;
 
-export const SUPABASE_URL =
-  process.env.EXPO_PUBLIC_SUPABASE_URL ?? extra.supabaseUrl ?? "";
-export const SUPABASE_ANON_KEY =
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? extra.supabaseAnonKey ?? "";
+/**
+ * URL de l'API Laravel, sans /api/v1.
+ * En local sur téléphone : l'adresse IP du PC sur le Wi-Fi (ex. http://192.168.1.20:8080),
+ * pas « localhost », qui désigne le téléphone lui-même.
+ */
+export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? extra.apiUrl ?? "";

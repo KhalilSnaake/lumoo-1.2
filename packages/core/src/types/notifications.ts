@@ -17,6 +17,5 @@ export interface NotificationContextType {
   fetchNotifications: () => Promise<void>;
   markAsRead: (id: string) => Promise<void>;
   markAllAsRead: () => Promise<void>;
-  createNotification: (data: Omit<Notification, 'id' | 'createdAt' | 'read'>) => Promise<Notification | null>;
   deleteNotification: (id: string) => Promise<boolean>;
 }

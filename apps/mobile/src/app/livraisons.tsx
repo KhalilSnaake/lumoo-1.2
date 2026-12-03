@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, Linking, Pressable, RefreshControl, Text, 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { ChevronLeft, MapPin, Phone } from "lucide-react-native";
-import { apiGetLivreurOrders, apiConfirmDelivery, type Order, type OrderStatus } from "@lumoo/core";
+import { apiGetLivreurOrders, apiConfirmDelivery, errorMessage, type Order, type OrderStatus } from "@lumoo/core";
 
 function formatFCFA(n: number) {
   return `${n.toLocaleString("fr-FR")} FCFA`;
@@ -28,8 +28,8 @@ export default function LivraisonsScreen() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Lecture isolée : on passe par get_livreur_orders (sans le code de livraison),
-  // pas par la table orders (la RLS ne l'autorise plus au livreur).
+  // GET /deliveries : livraisons assignées, sans le code de livraison
+  // (c'est le client qui le donne à la remise ; l'API le vérifie).
   const reload = useCallback(() => {
     setLoading(true);
     apiGetLivreurOrders()
@@ -104,17 +104,17 @@ function DeliveryCard({ order, onValidated }: { order: Order; onValidated: () =>
     setSaving(true);
     setError(null);
     try {
-      // Validation côté serveur : le code est vérifié dans confirm_delivery,
-      // jamais comparé ici (l'app du livreur ne reçoit plus le code).
-      const ok = await apiConfirmDelivery(order.id, code, receivedBy);
-      if (ok) {
+      // Validation côté serveur : l'API vérifie le code (5 essais maximum),
+      // jamais comparé ici (l'app du livreur ne reçoit pas le code).
+      const result = await apiConfirmDelivery(order.id, code, receivedBy);
+      if (result.ok) {
         setOpen(false);
         onValidated();
       } else {
-        setError("Code incorrect. Demande le code à 4 chiffres au client.");
+        setError(result.message);
       }
-    } catch {
-      setError("Une erreur est survenue. Réessaie.");
+    } catch (err) {
+      setError(errorMessage(err, "Une erreur est survenue. Réessaie."));
     } finally {
       setSaving(false);
     }

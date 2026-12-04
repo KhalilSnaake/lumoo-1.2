@@ -71,7 +71,7 @@ export default function CartSidebar() {
                 <div key={item.product.id} className="flex gap-3 bg-gray-50 rounded-xl p-3 group hover:bg-green-50 transition-colors">
                   {/* Product image */}
                   <div className="w-14 h-14 rounded-lg bg-white border border-gray-100 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm">
-                    <ProductImage src={item.product.image_url} className="w-full h-full object-cover" />
+                    <ProductImage src={item.product.image_url} thumbSrc={item.product.image_thumb_url} sizes="80px" className="w-full h-full object-cover" />
                   </div>
 
                   {/* Info */}

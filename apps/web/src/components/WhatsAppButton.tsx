@@ -9,7 +9,7 @@ export default function WhatsAppButton() {
         href={catalogUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="flex items-center gap-2 bg-[#25D366] text-white pl-4 pr-5 py-3 rounded-full shadow-2xl shadow-green-900/30 hover:shadow-green-700/40 transition-all hover:scale-105 active:scale-95 animate-slide-up"
+        className="flex items-center gap-2 bg-[#25D366] text-gray-900 pl-4 pr-5 py-3 rounded-full shadow-2xl shadow-green-900/30 hover:shadow-green-700/40 transition-all hover:scale-105 active:scale-95 animate-slide-up"
         aria-label="Boutique WhatsApp Business"
       >
         <div className="relative">

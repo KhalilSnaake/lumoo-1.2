@@ -18,6 +18,13 @@ class PublicImage
 {
     public const MAX_SIZE = ['product' => 1200, 'ad' => 1600, 'avatar' => 512];
 
+    /**
+     * Miniatures : les cartes produits s'affichent sur ~180 px, la photo de 1 200 px y est 3 à 4 fois
+     * trop lourde. Une copie de 400 px (« nom-400.webp ») est enregistrée à côté ; le site la propose
+     * au navigateur via srcset (champ image_thumb_url).
+     */
+    public const THUMB_SIZE = ['product' => 400];
+
     public static function store(UploadedFile $file, string $kind): string
     {
         return self::storeContents((string) file_get_contents($file->getRealPath()), $kind);
@@ -31,7 +38,19 @@ class PublicImage
             throw ValidationException::withMessages(['file' => "Le fichier n'est pas une image lisible."]);
         }
 
-        $max = self::MAX_SIZE[$kind];
+        $path = "images/{$kind}/".Str::uuid().'.webp';
+        Storage::disk('public')->put($path, self::encode($source, self::MAX_SIZE[$kind]));
+        if (isset(self::THUMB_SIZE[$kind])) {
+            Storage::disk('public')->put(self::thumbPath($path), self::encode($source, self::THUMB_SIZE[$kind]));
+        }
+        imagedestroy($source);
+
+        return Storage::disk('public')->url($path);
+    }
+
+    /** Redimensionne (jamais agrandi) dans un carré de $max px et encode en WebP. */
+    private static function encode(\GdImage $source, int $max): string
+    {
         $width = imagesx($source);
         $height = imagesy($source);
         $ratio = min(1, $max / max($width, $height));
@@ -46,13 +65,61 @@ class PublicImage
         ob_start();
         imagewebp($target, null, 80);
         $webp = (string) ob_get_clean();
-        imagedestroy($source);
         imagedestroy($target);
 
-        $path = "images/{$kind}/".Str::uuid().'.webp';
-        Storage::disk('public')->put($path, $webp);
+        return $webp;
+    }
 
-        return Storage::disk('public')->url($path);
+    /** « images/product/abc.webp » → « images/product/abc-400.webp » */
+    private static function thumbPath(string $path): string
+    {
+        $kind = Str::between($path, 'images/', '/');
+
+        return Str::beforeLast($path, '.webp').'-'.self::THUMB_SIZE[$kind].'.webp';
+    }
+
+    /** Adresse (pour l'appareil qui fait la requête) de la miniature, si elle existe ; sinon null. */
+    public static function thumbForRequest(?string $url): ?string
+    {
+        $path = self::ourPath($url);
+        if ($path === null || ! preg_match('#^/storage/images/(product)/[A-Za-z0-9-]+\.webp$#', $path) || str_ends_with($path, '-400.webp')) {
+            return null;
+        }
+
+        $thumb = self::thumbPath(Str::after($path, '/storage/'));
+        if (! Storage::disk('public')->exists($thumb)) {
+            return null;
+        }
+
+        return self::forRequest(Str::beforeLast((string) $url, $path).'/storage/'.$thumb);
+    }
+
+    /**
+     * Crée la miniature d'une image déjà enregistrée (images antérieures à cette fonction).
+     * Vrai si elle a été créée, faux si elle existait déjà ou si l'image n'est pas des nôtres.
+     */
+    public static function ensureThumbnail(?string $url): bool
+    {
+        $path = self::ourPath($url);
+        if ($path === null || ! str_starts_with($path, '/storage/images/product/') || str_ends_with($path, '-400.webp')) {
+            return false;
+        }
+
+        $disk = Storage::disk('public');
+        $relative = Str::after($path, '/storage/');
+        $thumb = self::thumbPath($relative);
+        if ($disk->exists($thumb) || ! $disk->exists($relative)) {
+            return false;
+        }
+
+        $source = @imagecreatefromstring((string) $disk->get($relative));
+        if ($source === false) {
+            return false;
+        }
+        $disk->put($thumb, self::encode($source, self::THUMB_SIZE['product']));
+        imagedestroy($source);
+
+        return true;
     }
 
     /*

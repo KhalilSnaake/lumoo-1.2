@@ -3,7 +3,6 @@ import { getEffectiveProductPrice, hasPromoPrice } from '@lumoo/core';
 import type { Product } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
 import { useState } from 'react';
-import { optimizeImageUrl } from '../utils/images';
 import ProductImage from './ProductImage';
 
 interface ProductModalProps {
@@ -31,7 +30,7 @@ export default function ProductModal({ product, onClose }: ProductModalProps) {
       <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden animate-slide-up">
         {/* Image */}
         <div className="h-96 flex items-center justify-center relative bg-gray-50 overflow-hidden">
-          <ProductImage src={optimizeImageUrl(product.image_url, 'modal')} alt={product.name} fallbackSize="text-7xl" className="w-full h-full object-contain" />
+          <ProductImage src={product.image_url} alt={product.name} fallbackSize="text-7xl" className="w-full h-full object-contain" />
           <div className="absolute top-4 left-4 flex flex-col gap-2">
             {hasPromoPrice(product) && (
               <span className="rounded-xl bg-red-700 px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-white shadow-lg">
@@ -62,7 +61,8 @@ export default function ProductModal({ product, onClose }: ProductModalProps) {
           </div>
           <button
             onClick={onClose}
-            className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/80 backdrop-blur-sm flex items-center justify-center hover:bg-white transition-colors"
+            aria-label="Fermer"
+            className="after:absolute after:-inset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 absolute top-4 right-4 w-8 h-8 rounded-full bg-white/80 backdrop-blur-sm flex items-center justify-center hover:bg-white transition-colors"
           >
             <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

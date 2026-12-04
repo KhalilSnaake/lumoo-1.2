@@ -134,7 +134,7 @@ export default function PopularProducts() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h2 className="text-2xl font-extrabold text-gray-800">🔥 Produits populaires</h2>
-          <p className="text-sm text-gray-400">Les plus commandés par nos clients</p>
+          <p className="text-sm text-gray-500">Les plus commandés par nos clients</p>
         </div>
         {/* Navigation arrows */}
         <div className="flex gap-2">
@@ -182,40 +182,42 @@ export default function PopularProducts() {
             className="flex-shrink-0 w-52 bg-white rounded-2xl border border-gray-100 overflow-hidden hover:shadow-xl transition-all hover:-translate-y-1 snap-start cursor-pointer"
           >
             <div className="h-36 bg-gray-50 flex items-center justify-center relative overflow-hidden">
-              <ProductImage src={product.image_url} alt={product.name} fallbackSize="text-4xl" className="w-full h-full object-cover transition-transform duration-500 hover:scale-110" />
+              <ProductImage src={product.image_url} thumbSrc={product.image_thumb_url} alt={product.name} fallbackSize="text-4xl" className="w-full h-full object-cover transition-transform duration-500 hover:scale-110" />
               <div className="absolute top-2 left-2 flex flex-col items-start gap-1">
                 {product.category === 'legumes' && (
-                  <span className="rounded-full bg-green-500 px-2 py-0.5 text-[8px] font-bold uppercase text-white">
+                  <span className="rounded-full bg-green-700 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
                     Frais
                   </span>
                 )}
                 {hasPromoPrice(product) && (
-                  <span className="rounded-full bg-red-700 px-2 py-0.5 text-[8px] font-bold uppercase text-white">
+                  <span className="rounded-full bg-red-700 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
                     Promo
                   </span>
                 )}
               </div>
-              <span className="absolute top-2 right-2 bg-red-500 text-white text-[8px] font-bold px-2 py-0.5 rounded-full">
+              <span className="absolute top-2 right-2 bg-red-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
                 🔥 TOP
               </span>
             </div>
 
             <div className="p-3">
-              <h4 className="text-sm font-bold text-gray-800 truncate">{product.name}</h4>
+              <h3 className="text-sm font-bold text-gray-800 truncate">{product.name}</h3>
               <div className="flex items-center justify-between mt-2">
                 <div>
                   {hasPromoPrice(product) && (
-                    <span className="mr-1 text-[10px] font-semibold text-gray-400 line-through">{formatPrice(product.price)}</span>
+                    <span className="mr-1 text-[10px] font-semibold text-gray-500 line-through">{formatPrice(product.price)}</span>
                   )}
-                  <span className="text-base font-extrabold text-green-600">{formatPrice(getEffectiveProductPrice(product))}</span>
-                  <span className="text-[10px] text-gray-400 ml-0.5 font-bold">F</span>
+                  <span className="text-base font-extrabold text-green-700">{formatPrice(getEffectiveProductPrice(product))}</span>
+                  <span className="text-[10px] text-gray-500 ml-0.5 font-bold">F</span>
                 </div>
                 <button
                   onClick={(e) => handleQuickAdd(e, product.id)}
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all active:scale-90 ${
+                  aria-label={addedId === product.id ? `${product.name} ajouté au panier` : `Ajouter ${product.name} au panier`}
+                  // after:-inset-1.5 : zone de tap de 44 px sans changer le dessin du bouton (32 px).
+                  className={`relative after:absolute after:-inset-1.5 w-8 h-8 rounded-lg flex items-center justify-center transition-all active:scale-90 ${
                     addedId === product.id
-                      ? 'bg-green-100 text-green-600'
-                      : 'bg-green-500 text-white hover:bg-green-600'
+                      ? 'bg-green-100 text-green-700'
+                      : 'bg-green-600 text-white hover:bg-green-700'
                   }`}
                 >
                   {addedId === product.id ? (

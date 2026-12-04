@@ -42,7 +42,7 @@ export default function HeroSection() {
                 🛒
                 Créer mon panier
                 {totalItems > 0 && (
-                  <span className="ml-1 w-6 h-6 rounded-full bg-red-500 text-white text-xs flex items-center justify-center font-bold">
+                  <span className="ml-1 w-6 h-6 rounded-full bg-red-600 text-white text-xs flex items-center justify-center font-bold">
                     {totalItems}
                   </span>
                 )}

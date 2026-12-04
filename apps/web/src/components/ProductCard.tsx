@@ -3,7 +3,6 @@ import type { Product } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
 import { useState } from 'react';
 import ProductModal from './ProductModal';
-import { optimizeImageUrl } from '../utils/images';
 import ProductImage from './ProductImage';
 import { getEffectiveProductPrice, hasPromoPrice } from '@lumoo/core';
 import { Skeleton } from './Skeleton';
@@ -46,7 +45,8 @@ export default function ProductCard({ product }: ProductCardProps) {
             <Skeleton className="absolute inset-0" />
           )}
           <ProductImage
-            src={optimizeImageUrl(product.image_url, 'card')}
+            src={product.image_url}
+            thumbSrc={product.image_thumb_url}
             alt={product.name}
             fallbackSize="text-5xl"
             onLoad={() => setImgLoaded(true)}
@@ -64,7 +64,7 @@ export default function ProductCard({ product }: ProductCardProps) {
             {(typeof product.category === 'string'
               ? product.category === 'legumes'
               : product.category?.slug === 'legumes') && (
-              <span className="bg-emerald-500 text-white text-[9px] font-black px-2 py-1 rounded-lg uppercase tracking-wider shadow-sm flex items-center gap-1">
+              <span className="bg-emerald-700 text-white text-[9px] font-black px-2 py-1 rounded-lg uppercase tracking-wider shadow-sm flex items-center gap-1">
                 <span>🥬</span> FRAIS
               </span>
             )}
@@ -74,14 +74,14 @@ export default function ProductCard({ product }: ProductCardProps) {
               if (promoActive && text === 'promo') return null;
 
               // Styles par défaut
-              let config = { bg: 'bg-green-500', icon: '✨' };
+              let config = { bg: 'bg-green-700', icon: '✨' };
 
-              if (text === 'top') config = { bg: 'bg-orange-500', icon: '🔥' };
-              if (text === 'promo') config = { bg: 'bg-red-500', icon: '🏷️' };
-              if (text === 'bio') config = { bg: 'bg-lime-600', icon: '🌿' };
+              if (text === 'top') config = { bg: 'bg-orange-700', icon: '🔥' };
+              if (text === 'promo') config = { bg: 'bg-red-600', icon: '🏷️' };
+              if (text === 'bio') config = { bg: 'bg-lime-700', icon: '🌿' };
               if (text === 'nouveau') config = { bg: 'bg-blue-600', icon: '💎' };
-              if (text === 'saison') config = { bg: 'bg-amber-500', icon: '☀️' };
-              if (text === 'local') config = { bg: 'bg-teal-600', icon: '🇲🇱' };
+              if (text === 'saison') config = { bg: 'bg-amber-700', icon: '☀️' };
+              if (text === 'local') config = { bg: 'bg-teal-700', icon: '🇲🇱' };
 
               return (
                 <span key={idx} className={`${config.bg} text-white text-[9px] font-black px-2 py-1 rounded-lg uppercase tracking-wider shadow-sm flex items-center gap-1`}>
@@ -103,23 +103,25 @@ export default function ProductCard({ product }: ProductCardProps) {
           <h3 className="font-bold text-gray-800 text-sm leading-tight mb-1 truncate">
             {product.name}
           </h3>
-          <p className="text-xs text-gray-400 mb-3 line-clamp-2 flex-1 leading-relaxed">{product.description}</p>
+          <p className="text-xs text-gray-500 mb-3 line-clamp-2 flex-1 leading-relaxed">{product.description}</p>
           <div className="flex items-center justify-between">
             <div>
               {promoActive && (
-                <span className="mr-1 text-xs font-semibold text-gray-400 line-through">
+                <span className="mr-1 text-xs font-semibold text-gray-500 line-through">
                   {formatPrice(product.price)}
                 </span>
               )}
-              <span className="text-lg font-extrabold text-green-600">{formatPrice(effectivePrice)}</span>
-              <span className="text-[10px] text-gray-400 ml-1 font-bold">F / {product.unit}</span>
+              <span className="text-lg font-extrabold text-green-700">{formatPrice(effectivePrice)}</span>
+              <span className="text-[10px] text-gray-500 ml-1 font-bold">F / {product.unit}</span>
             </div>
             <button
               onClick={handleAdd}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all active:scale-90 ${
+              aria-label={added ? `${product.name} ajouté au panier` : `Ajouter ${product.name} au panier`}
+              // after:-inset-0.5 : zone de tap de 44 px sans changer le dessin du bouton (40 px).
+              className={`relative after:absolute after:-inset-0.5 w-10 h-10 rounded-xl flex items-center justify-center transition-all active:scale-90 ${
                 added
-                  ? 'bg-green-100 text-green-600 scale-110'
-                  : 'bg-green-500 text-white hover:bg-green-600 hover:shadow-lg hover:shadow-green-200 shadow-sm'
+                  ? 'bg-green-100 text-green-700 scale-110'
+                  : 'bg-green-600 text-white hover:bg-green-700 hover:shadow-lg hover:shadow-green-200 shadow-sm'
               }`}
             >
               {added ? (

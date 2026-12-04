@@ -19,7 +19,7 @@ export default function AboutPage({ onClose }: { onClose: () => void }) {
           <p className="text-gray-500">Page introuvable.</p>
           <button
             onClick={onClose}
-            className="mt-4 px-6 py-2 bg-green-600 hover:bg-green-500 text-white rounded-xl font-bold transition-colors"
+            className="mt-4 px-6 py-2 bg-green-700 hover:bg-green-600 text-white rounded-xl font-bold transition-colors"
           >
             Fermer
           </button>
@@ -214,7 +214,7 @@ export default function AboutPage({ onClose }: { onClose: () => void }) {
           <div className="flex gap-3 pt-4 border-t border-gray-200">
             <button
               onClick={onClose}
-              className="flex-1 px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-bold rounded-xl transition-all active:scale-95"
+              className="flex-1 px-6 py-3 bg-green-700 hover:bg-green-600 text-white font-bold rounded-xl transition-all active:scale-95"
             >
               Fermer
             </button>

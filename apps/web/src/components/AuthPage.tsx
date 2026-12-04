@@ -176,7 +176,7 @@ export default function AuthPage() {
               onClick={() => handleTabChange('login')}
               className={`flex-1 py-4 text-sm font-bold transition-all ${
                 mode === 'login'
-                  ? 'bg-green-500 text-white'
+                  ? 'bg-green-700 text-white'
                   : 'bg-gray-50 text-gray-500 hover:bg-gray-100'
               }`}
             >
@@ -186,7 +186,7 @@ export default function AuthPage() {
               onClick={() => handleTabChange('register')}
               className={`flex-1 py-4 text-sm font-bold transition-all ${
                 mode === 'register'
-                  ? 'bg-green-500 text-white'
+                  ? 'bg-green-700 text-white'
                   : 'bg-gray-50 text-gray-500 hover:bg-gray-100'
               }`}
             >

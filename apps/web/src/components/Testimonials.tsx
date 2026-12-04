@@ -37,7 +37,7 @@ export default function Testimonials() {
           <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-800 mb-2">
             Ce que disent nos clients
           </h2>
-          <p className="text-sm text-gray-400">Plus de 500 clients satisfaits au Mali</p>
+          <p className="text-sm text-gray-500">Plus de 500 clients satisfaits au Mali</p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -65,7 +65,7 @@ export default function Testimonials() {
                 </div>
                 <div>
                   <p className="text-sm font-bold text-gray-800">{review.name}</p>
-                  <p className="text-[10px] text-gray-400">📍 {review.city}</p>
+                  <p className="text-[10px] text-gray-500">📍 {review.city}</p>
                 </div>
               </div>
             </div>

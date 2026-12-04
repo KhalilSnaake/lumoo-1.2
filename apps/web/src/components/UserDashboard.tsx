@@ -189,7 +189,7 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
               <p className="text-xs text-gray-400 capitalize">{user.role} Lumoo</p>
             </div>
           </a>
-          <button onClick={onClose} className="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors">
+          <button onClick={onClose} aria-label="Fermer" className="relative after:absolute after:-inset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors">
             <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
@@ -593,7 +593,7 @@ function DeliveryValidationModal({ order, onValidate }: { order: any; onValidate
     <>
       <button 
         onClick={() => setIsOpen(true)}
-        className="px-4 py-2 bg-green-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-green-200 hover:bg-green-600 transition-all"
+        className="px-4 py-2 bg-green-700 text-white text-xs font-bold rounded-xl shadow-lg shadow-green-200 hover:bg-green-600 transition-all"
       >
         ✅ Valider Livraison
       </button>

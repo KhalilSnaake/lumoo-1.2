@@ -88,7 +88,8 @@ class SupabaseImportTest extends TestCase
         $this->artisan('supabase:import-images')->assertSuccessful();
 
         Http::assertSentCount(3 + 3 + 1); // 2 passages × 3 tables + 1 seul téléchargement
-        $this->assertCount(1, Storage::disk('public')->allFiles('images/product'));
+        // Une seule photo (sa miniature « -400.webp » à part) : rien n'a été retéléchargé.
+        $this->assertCount(1, array_filter(Storage::disk('public')->allFiles('images/product'), fn ($f) => ! str_ends_with($f, '-400.webp')));
     }
 
     public function test_la_cle_n_est_jamais_envoyee_a_un_autre_site(): void

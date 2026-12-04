@@ -41,6 +41,7 @@ export function toProduct(r: Row): Product {
     category_id: r.category_id ?? null,
     category: r.category ? toCategory(r.category) : null,
     image_url: r.image_url ?? '',
+    image_thumb_url: r.image_thumb_url ?? null,
     labels: r.labels ?? '',
     stock_quantity: r.stock_quantity ?? 0,
     bgColor: r.bg_color ?? '',

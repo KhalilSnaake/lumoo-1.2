@@ -21,6 +21,8 @@ class ProductResource extends JsonResource
             'category_id' => $this->category_id,
             'category' => new CategoryResource($this->whenLoaded('category')),
             'image_url' => PublicImage::forRequest($this->image_url),
+            // Copie de 400 px pour les cartes (null si absente) : le site la propose via srcset.
+            'image_thumb_url' => PublicImage::thumbForRequest($this->image_url),
             'labels' => $this->labels,
             'stock_quantity' => $this->stock_quantity,
             'bg_color' => $this->bg_color,

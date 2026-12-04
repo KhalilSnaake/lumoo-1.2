@@ -13,6 +13,8 @@ export interface Product {
   // `p.category === 'legumes'` dans les composants.
   category?: string | Category | null;
   image_url: string;
+  /** Copie de 400 px pour les vignettes (null si l'API n'en a pas). */
+  image_thumb_url?: string | null;
   labels?: string;
   stock_quantity: number;
   bgColor: string;

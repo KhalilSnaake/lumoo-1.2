@@ -6,6 +6,11 @@ type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> & {
   onFallback?: () => void;
   /** Taille de l'emoji de repli (classe Tailwind). */
   fallbackSize?: string;
+  /**
+   * Miniature 400 px fournie par l'API (`image_thumb_url`). Proposée au navigateur via srcset :
+   * il ne télécharge la photo 1 200 px que si l'affichage le demande (data chère).
+   */
+  thumbSrc?: string | null;
 };
 
 /**
@@ -13,7 +18,7 @@ type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> & {
  * (réseau lent, lien mort), on affiche une vignette propre au lieu du texte « alt » cassé.
  * La vignette occupe la place réservée par le parent : pas de saut de contenu.
  */
-export default function ProductImage({ src, alt = '', className = '', onFallback, fallbackSize = 'text-2xl', ...img }: Props) {
+export default function ProductImage({ src, alt = '', className = '', onFallback, fallbackSize = 'text-2xl', thumbSrc, ...img }: Props) {
   const [failed, setFailed] = useState(false);
 
   // Nouvelle image (produit modifié par l'admin) : on retente le chargement.
@@ -39,6 +44,9 @@ export default function ProductImage({ src, alt = '', className = '', onFallback
     <img
       {...img}
       src={src}
+      srcSet={thumbSrc ? `${thumbSrc} 400w, ${src} 1200w` : undefined}
+      // Sans indication du parent : vignette (≈ moitié d'écran sur mobile, 320 px au-delà).
+      sizes={thumbSrc ? (img.sizes ?? '(max-width: 640px) 50vw, 320px') : undefined}
       alt={alt}
       loading={img.loading ?? 'lazy'}
       decoding="async"

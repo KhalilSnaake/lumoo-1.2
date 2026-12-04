@@ -139,7 +139,8 @@ class CatalogTest extends TestCase
         ], ['Accept' => 'application/json'])->assertCreated()->json('url');
 
         $this->assertStringEndsWith('.webp', $url);
-        $files = Storage::disk('public')->allFiles('images/product');
+        // La photo et sa miniature 400 px (« -400.webp »).
+        $files = array_values(array_filter(Storage::disk('public')->allFiles('images/product'), fn ($f) => ! str_ends_with($f, '-400.webp')));
         $this->assertCount(1, $files);
         [$width] = getimagesizefromstring(Storage::disk('public')->get($files[0]));
         $this->assertSame(1200, $width); // redimensionnée

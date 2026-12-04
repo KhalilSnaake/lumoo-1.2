@@ -4,7 +4,7 @@
 > Demandez-lui « où en est-on ? », « comment je démarre le projet ? » ou « mets à jour l'état ».
 > Jamais de secret ici (mots de passe, clés, contenu des `.env`).
 
-**Dernière mise à jour : 2026-12-03**
+**Dernière mise à jour : 2026-12-04**
 
 ---
 
@@ -126,53 +126,93 @@ Le seed ne crée que des produits de démonstration, sans photo. Pour avoir le v
 
 ---
 
-## 3. Sprints prévus
+## 3. Sprints prévus (site web et appli mobile)
 
-Proposition à valider ensemble. Durée indicative : 1 à 2 semaines par sprint.
+Proposition à valider ensemble. Durée indicative : 1 à 2 semaines par sprint. Chaque tâche a son
+critère « fini quand ». Les sprints portent sur le **site** et le **mobile**. Le serveur (API) est
+déjà prêt, sauf la mise en ligne (voir « Côté serveur » plus bas).
 
-### Sprint 0 — Mise en commun (tout de suite)
+### Sprint 0 — Mise en commun (en cours)
 - [x] Commiter et pousser `feat/api-laravel` (2026-12-03).
-- [ ] Ouvrir la Pull Request `feat/api-laravel` → `main`, la relire à deux, puis fusionner.
-- [ ] Démarrage du projet chez le collègue (§ 2), test complet du site en local.
-- [ ] Corriger la faille du bucket `documents` sur le Supabase en production (§ 1).
-- [ ] Se répartir les sprints suivants.
+- [ ] Installation chez le collègue avec l'agent `lumoo-projet`. *Fini quand* le site s'ouvre chez
+  lui avec le vrai catalogue.
+- [ ] Corriger la faille du bucket `documents` sur le Supabase en ligne (§ 1).
 
-### Sprint 1 — Mobile sur l'API Laravel
-- [ ] Tester chaque écran mobile sur un vrai téléphone : catalogue, panier, commande invité et
-  connecté, suivi, compte, mot de passe, livraisons (livreur), notifications.
-- [ ] Build EAS `development` ou `preview`, puis test du push de bout en bout (changement de statut →
-  notification), y compris pour un invité.
-- [ ] Squelettes de chargement sur le mobile, comme sur le site.
+### Sprint 1 — Recette : tout tester et corriger
+Objectif : site et mobile sans bug bloquant sur la nouvelle API.
+- [ ] **Site, parcours client** : catalogue, recherche, filtres, panier, commande invité et connecté,
+  suivi par numéro, compte, mot de passe oublié, formulaire de contact.
+- [ ] **Site, admin** : tableau de bord, commandes (statut, assignation), produits avec photo,
+  publicités, utilisateurs, livreurs, preuves de paiement, messages.
+- [ ] **Site, livreur** : missions, validation par code à 4 chiffres.
+- [ ] **Mobile sur un vrai téléphone Android** (Expo Go) : accueil, catalogue, fiche produit,
+  panier, commande (les 3 étapes), suivi, « Mes commandes », compte, notifications, livraisons.
+- [ ] Le site testé sur petit écran (largeur 375 px) et sur un Android d'entrée de gamme.
+- [ ] Chaque problème est noté dans « Retours de test », puis corrigé. *Fini quand* tous les
+  retours sont cochés.
 
-### Sprint 2 — Vérification du téléphone par SMS
-- [ ] Choisir le fournisseur SMS (couverture Mali, prix, API).
-- [ ] API : `POST /phone/send-code` et `POST /phone/verify` (limite de 3 codes par heure et par
-  numéro), avec tests.
-- [ ] Site et mobile : écrans de saisie du code.
+### Sprint 2 — Site rapide sur les réseaux du Mali
+Objectif : un site léger, qui s'ouvre vite en 3G, et propre côté accessibilité.
+- [ ] **Arrêter le « fichier unique »** : aujourd'hui `vite-plugin-singlefile` met tout le site dans
+  une seule page HTML. Le navigateur ne garde donc rien en cache, et chaque visiteur télécharge
+  aussi tout l'espace admin. Il faut repasser au découpage normal de Vite.
+- [ ] **Charger l'admin à part** (`React.lazy`) : `AdminPanel` et la bibliothèque Excel ne doivent
+  être téléchargés que par les admins.
+- [ ] **Découper `AdminPanel.tsx`** (3 400 lignes) : un fichier par onglet (tableau de bord,
+  commandes, produits, utilisateurs, livreurs, paiements, messages, publicités).
+- [ ] **Icônes** : remplacer les 7 boutons d'action qui utilisent un emoji (✏️, 🗑️…) par des
+  icônes Lucide avec un texte (règle du `CLAUDE.md`).
+- [ ] **Accessibilité** : contraste 4,5:1, focus visible au clavier, `aria-label` sur les boutons
+  à icône seule, taille des zones cliquables ≥ 44 px.
+- [ ] Vérifier l'import et l'export Excel du catalogue avec l'API.
+- *Fini quand* : Lighthouse mobile ≥ 80 en Performance et ≥ 90 en Accessibilité sur l'accueil.
 
-### Sprint 3 — Migration des données et mise en production
-- [ ] Choisir l'hébergement de l'API : serveur avec Docker, domaine du type `api.lumoo.ml`, HTTPS.
-- [ ] Migrer les données de Supabase : comptes clients et livreurs, historique des commandes,
-  messages. Le catalogue et les images sont déjà gérés par `supabase:import-images`.
-- [ ] Configuration de production : `APP_URL`, CORS et Sanctum pour le domaine du site, e-mails
-  réels, `EXPO_ACCESS_TOKEN`, sauvegarde automatique de PostgreSQL, file d'attente surveillée.
-- [ ] Site (Vercel) : `VITE_API_URL` vers l'API de production.
-- [ ] Mobile : build EAS `production` avec l'adresse de l'API de production, publication sur le
-  Play Store.
-- [ ] Bascule, puis arrêt de Supabase.
+### Sprint 3 — Mobile au niveau du site
+Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un réseau faible.
+- [ ] **Squelettes de chargement** sur l'accueil, le catalogue, « Mes commandes » et les
+  livraisons, comme sur le site.
+- [ ] **Tirer pour actualiser** sur les listes (commandes, livraisons, notifications).
+- [ ] **Hors connexion** : garder le dernier catalogue en mémoire (AsyncStorage). Sans réseau, on
+  le montre avec le message « Pas de connexion ». On ne perd pas le panier.
+- [ ] **Paiement en ligne** (moyen de type « lien » dans `checkout.tsx`) : tester l'aller-retour vers
+  la page de paiement, et vérifier que le statut vient bien du serveur, pas du retour de l'appli.
+- [ ] **Build EAS `preview`** (fichier APK), installé sur un vrai téléphone.
+- [ ] **Notifications push de bout en bout** :
+  - client : changement de statut de sa commande ;
+  - invité : sa commande, retrouvée grâce au `device_id` ;
+  - livreur : nouvelle mission ;
+  - admin : nouvelle commande.
+- *Fini quand* : les 4 notifications arrivent sur le téléphone, appli fermée.
 
-### Sprint 4 — Nettoyage et qualité
-- [ ] Supprimer les restes de Supabase : fichiers `*.sql` à la racine, dossier `supabase/`, et
-  fichiers parasites (`out_index.html`, `tatus`, `tsc_errors.txt`).
-- [ ] Remplacer le catalogue de démonstration du seeder.
-- [ ] CI GitHub Actions : tests de l'API, typecheck web et mobile, tests de `packages/core` à chaque
-  Pull Request.
-- [ ] Vérifier l'import/export Excel du catalogue avec l'API.
+### Sprint 4 — Vérification du téléphone par SMS (site et mobile)
+- [ ] ⚠️ **Décision d'abord** : choisir le fournisseur SMS (couverture Orange et Moov au Mali, prix,
+  API).
+- [ ] API : `POST /phone/send-code` et `POST /phone/verify` (3 codes par heure et par numéro).
+- [ ] Les fonctions existent déjà côté front (`packages/core/src/services/phone.ts`) mais aucun écran
+  ne les utilise. Ajouter la saisie du code à l'inscription et à la première commande, sur le site
+  et sur le mobile (réutiliser `MaliPhoneInput`).
+- *Fini quand* : un nouveau client ne peut pas commander sans avoir validé son numéro.
+
+### Sprint 5 — Mise en ligne du site et de l'appli
+- [ ] Site (Vercel) : `VITE_API_URL` vers l'API de production, test complet sur le vrai domaine.
+- [ ] Mobile : build EAS `production` avec l'adresse de l'API de production, fiche Play Store
+  (captures, description, politique de confidentialité déjà dans `legal/`), publication en test
+  interne, puis en production.
+- [ ] Recette finale sur la production (parcours du Sprint 1, en accéléré).
+- [ ] Arrêt de Supabase, une fois que tout tourne.
+
+### Côté serveur (prérequis du Sprint 5, hors site et mobile)
+- Héberger l'API (serveur Docker, domaine du type `api.lumoo.ml`, HTTPS), avec sauvegarde de la base
+  et file d'attente surveillée.
+- Migrer les comptes et l'historique des commandes depuis Supabase.
+- CI GitHub Actions : tests de l'API, vérification des types du site et du mobile à chaque envoi.
+- Nettoyage : fichiers SQL Supabase, dossier `supabase/`, fichiers parasites à la racine
+  (`out_index.html`, `tatus`, `tsc_errors.txt`).
 
 ### Plus tard (backlog)
-- Paiement mobile automatisé (Orange Money, Moov Money, Wave) à la place des preuves envoyées à la
+- Paiement mobile automatique (Orange Money, Moov Money, Wave) à la place des preuves envoyées à la
   main.
-- Mode hors ligne du mobile (catalogue en cache).
+- Espace admin dans l'appli mobile, si l'équipe en a besoin sur le terrain.
 
 ---
 
@@ -199,3 +239,4 @@ _(aucun retour pour l'instant)_
 - **2026-12-03** — Création du fichier. API Laravel complète en local, site branché, import des
   images Supabase, adresses d'images adaptées au mobile. Branche `feat/api-laravel` poussée
   (3 commits) ; Pull Request vers `main` à ouvrir.
+- **2026-12-04** — Sprints recentrés sur le site et le mobile, avec un critère « fini quand » par sprint.

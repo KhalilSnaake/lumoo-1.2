@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Support\StorageOwnership;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -22,6 +23,12 @@ class AppServiceProvider extends ServiceProvider
 
         $this->configureRateLimits();
         // Mail de mot de passe oublié : voir App\Notifications\ResetPasswordLink.
+
+        // Commande artisan lancée en root : storage/app est rendu à www-data à la fin
+        // (sinon l'API ne peut plus créer de dossier d'images ; voir StorageOwnership).
+        if ($this->app->runningInConsole() && ! $this->app->runningUnitTests()) {
+            $this->app->terminating(fn () => StorageOwnership::restoreIfRoot());
+        }
     }
 
     private function configureRateLimits(): void

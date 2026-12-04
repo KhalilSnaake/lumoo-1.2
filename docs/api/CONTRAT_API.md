@@ -78,10 +78,15 @@ par l'utilisateur lui-même ; seul un admin les change (`PATCH /admin/users/{id}
 ```json
 { "id": 3, "name": "Riz 25kg", "price": 15000, "promo_price": 14000, "unit": "sac",
   "category_id": 1, "category": { "id": 1, "name": "Alimentaire", "slug": "alimentaire" },
-  "image_url": "…", "labels": ["Top"], "stock_quantity": 40, "bg_color": "#F0FDF4",
-  "in_stock": true, "published": true, "is_popular": true, "description": "…",
+  "image_url": "…", "image_thumb_url": "…-400.webp", "labels": ["Top"], "stock_quantity": 40,
+  "bg_color": "#F0FDF4", "in_stock": true, "published": true, "is_popular": true, "description": "…",
   "created_at": "…" }
 ```
+
+> **`image_thumb_url`** (lecture seule) : copie WebP de 400 px de la photo, pour les vignettes
+> (cartes, panier). `null` si la photo est externe (Unsplash…) ou si la copie n'existe pas encore.
+> Créée à chaque envoi de photo ; pour les photos déjà en place :
+> `php artisan images:thumbnails`. Le client garde `image_url` pour la grande image.
 
 ### Category · Ad · PaymentMethod
 ```json
@@ -219,8 +224,8 @@ Qui est prévenu (`App\Support\Notifier`, déclenché par les événements du mo
 | ✅ | GET · POST · PATCH · DELETE | `/admin/ads[/{id}]` | |
 | ✅ | PATCH | `/admin/payment-methods/{id}` | `label?, description?, enabled?, sort_order?, pay_url?` (https) |
 | ✅ | GET | `/admin/users` | `per_page` (≤ 500), `role?` |
-| ✅ | POST | `/admin/users` | `name, email, phone, password, role, address?` |
-| ✅ | PATCH | `/admin/users/{id}` | `name?, phone?, role?, blocked?, avatar?, address?, city?`. Un admin ne peut pas se bloquer ni se retirer son rôle. Jetons révoqués si `role` ou `blocked` change. |
+| ✅ | POST | `/admin/users` | `name, email, phone, password, role, address?`. `role` : `client` ou `admin` seulement (422 pour `livreur` : passer par `POST /admin/couriers`). |
+| ✅ | PATCH | `/admin/users/{id}` | `name?, phone?, role?, blocked?, avatar?, address?, city?`. Un admin ne peut pas se bloquer ni se retirer son rôle. Passer un compte en `livreur` est refusé (422) : un livreur se crée par `POST /admin/couriers` avec son dossier. Jetons révoqués si `role` ou `blocked` change. |
 | ✅ | DELETE | `/admin/users/{id}` | Refusé pour un admin |
 | ✅ | POST | `/admin/couriers` | multipart : `name, email, phone, password, address?, guarantor_name, guarantor_phone, guarantor_address, guarantor_consent (=1), identity_document, guarantor_identity_document, profile_photo?` → 201 `{data: User}`. Pièces : JPEG/PNG/WebP/PDF, 5 Mo, type vérifié sur le contenu, disque **privé**. La photo devient l'avatar (public). |
 | ✅ | POST | `/admin/couriers/{id}` | Même corps + `_method=PATCH` (PHP ne lit pas les fichiers d'un vrai PATCH multipart). `password?` (si fourni : jetons du livreur révoqués). Pièces facultatives si déjà présentes ; une pièce remplacée est effacée. 404 si le compte n'est pas un livreur. |

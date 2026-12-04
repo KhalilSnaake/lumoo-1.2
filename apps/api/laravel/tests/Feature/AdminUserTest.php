@@ -50,13 +50,54 @@ class AdminUserTest extends TestCase
         $this->assertModelExists($other);
     }
 
-    public function test_l_admin_cree_un_livreur(): void
+    public function test_un_livreur_ne_se_cree_pas_par_la_route_utilisateurs(): void
+    {
+        Sanctum::actingAs(User::factory()->admin()->create());
+
+        // Le livreur passe obligatoirement par /admin/couriers (pièce d'identité + garant).
+        $this->postJson('/api/v1/admin/users', [
+            'name' => 'Moussa Keita', 'email' => 'moussa@example.com', 'phone' => '+223 76 00 00 00',
+            'password' => 'Livreur2026', 'role' => 'livreur',
+        ])->assertUnprocessable()->assertJsonValidationErrors('role');
+        $this->assertDatabaseMissing('users', ['email' => 'moussa@example.com']);
+    }
+
+    public function test_l_admin_cree_toujours_un_client_ou_un_admin(): void
     {
         Sanctum::actingAs(User::factory()->admin()->create());
 
         $this->postJson('/api/v1/admin/users', [
-            'name' => 'Moussa Keita', 'email' => 'moussa@example.com', 'phone' => '+223 76 00 00 00',
-            'password' => 'Livreur2026', 'role' => 'livreur',
-        ])->assertCreated()->assertJsonPath('data.role', 'livreur');
+            'name' => 'Awa Traoré', 'email' => 'awa@example.com', 'phone' => '+223 76 00 00 01',
+            'password' => 'Client2026', 'role' => 'client',
+        ])->assertCreated()->assertJsonPath('data.role', 'client');
+    }
+
+    public function test_un_client_ne_devient_pas_livreur_sans_dossier(): void
+    {
+        $client = User::factory()->create();
+        Sanctum::actingAs(User::factory()->admin()->create());
+
+        $this->patchJson("/api/v1/admin/users/{$client->id}", ['role' => 'livreur'])
+            ->assertUnprocessable()->assertJsonValidationErrors('role');
+        $this->assertSame(User::ROLE_CLIENT, $client->fresh()->role);
+    }
+
+    public function test_un_livreur_existant_reste_modifiable(): void
+    {
+        $livreur = User::factory()->courier()->create();
+        Sanctum::actingAs(User::factory()->admin()->create());
+
+        // Renvoyer son rôle actuel (formulaire de modification) ne doit pas être refusé.
+        $this->patchJson("/api/v1/admin/users/{$livreur->id}", ['role' => 'livreur', 'blocked' => true])
+            ->assertOk()->assertJsonPath('data.blocked', true);
+    }
+
+    public function test_seul_un_admin_peut_creer_un_livreur(): void
+    {
+        foreach ([User::factory()->create(), User::factory()->courier()->create()] as $notAdmin) {
+            Sanctum::actingAs($notAdmin);
+            $this->postJson('/api/v1/admin/couriers', [])->assertForbidden();
+        }
+        // L'inscription publique qui ignore le rôle demandé est couverte par AuthTest.
     }
 }

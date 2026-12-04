@@ -15,6 +15,11 @@ use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
+    /** Message quand on tente de créer un livreur (ou d'y passer un compte) hors du formulaire dédié. */
+    private const COURIER_MESSAGE = [
+        'role.in' => 'Un livreur se crée uniquement depuis l\'onglet Livreurs du tableau de bord, avec sa pièce d\'identité et son garant.',
+    ];
+
     public function index(Request $request): AnonymousResourceCollection
     {
         $request->validate([
@@ -38,9 +43,11 @@ class UserController extends Controller
             'email' => ['required', 'string', 'email', 'max:254', 'unique:users,email'],
             'phone' => ['required', 'string', 'regex:/^\+?[0-9 ]{8,16}$/'],
             'password' => ['required', AuthController::passwordRule()],
-            'role' => ['required', Rule::in(User::ROLES)],
+            // Un livreur se crée uniquement par le formulaire « Nouveau livreur » du tableau de bord
+            // (POST /admin/couriers), avec sa pièce d'identité et son garant.
+            'role' => ['required', Rule::in([User::ROLE_CLIENT, User::ROLE_ADMIN])],
             'address' => ['nullable', 'string', 'max:500'],
-        ]);
+        ], self::COURIER_MESSAGE);
 
         // `role` n'est pas remplissable en masse : il est affecté à part, après validation.
         $user = new User([
@@ -59,12 +66,13 @@ class UserController extends Controller
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'min:2', 'max:120'],
             'phone' => ['sometimes', 'string', 'regex:/^\+?[0-9 ]{8,16}$/'],
-            'role' => ['sometimes', Rule::in(User::ROLES)],
+            // Devenir livreur exige un dossier d'identité : pas de changement de rôle vers « livreur » ici.
+            'role' => ['sometimes', Rule::in($user->role === User::ROLE_COURIER ? User::ROLES : [User::ROLE_CLIENT, User::ROLE_ADMIN])],
             'blocked' => ['sometimes', 'boolean'],
             'avatar' => ['sometimes', 'nullable', 'string', 'max:500', PublicImage::rule()],
             'address' => ['sometimes', 'nullable', 'string', 'max:500'],
             'city' => ['sometimes', 'nullable', 'string', 'max:100'],
-        ]);
+        ], self::COURIER_MESSAGE);
 
         // Garde-fou : un admin ne peut ni se bloquer ni se retirer son propre rôle (perte d'accès).
         $self = $request->user()->is($user);

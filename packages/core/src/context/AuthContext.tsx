@@ -57,6 +57,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Admin : création d'un compte. Un livreur est créé avec son dossier d'identité en une requête.
   const createUser = useCallback(async (input: RegisterInput, livreur?: LivreurDetails): Promise<User | null> => {
+    // Un livreur n'existe qu'avec son dossier (formulaire « Nouveau livreur » du tableau de bord).
+    if (input.role === 'livreur' && !livreur) {
+      throw new Error("Un livreur se crée depuis l'onglet Livreurs, avec sa pièce d'identité et son garant.");
+    }
     const created = input.role === 'livreur' && livreur
       ? await apiCreateCourier(input, livreur)
       : await apiCreateUserAsAdmin(input);

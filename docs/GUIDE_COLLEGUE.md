@@ -2,7 +2,7 @@
 
 Tu n'as pas de commande à taper : tu écris des phrases à Claude Code, dans VS Code.
 
-- **L'agent `lumoo-projet`** installe, lance et fait tester le projet. Il suit aussi l'avancement.
+- **Darlie** (l'agent `darlie`) installe, lance et fait tester le projet. Elle suit aussi l'avancement.
   Il ne modifie jamais le code.
 - **Claude Code** (la conversation normale) fait les tâches des sprints : il modifie le code.
 
@@ -26,7 +26,7 @@ Ensuite, **ferme puis rouvre VS Code**, pour que l'assistant Lumoo à jour soit 
 | Tu écris | Ce qui se passe |
 |---|---|
 | **Relance le projet** | L'agent récupère les derniers envois, redémarre tout et te dit ce qui est nouveau. Ouvre d'abord Docker Desktop. |
-| **Utilise l'agent lumoo-projet : où en est-on ?** | Résumé : ce qui est fait, le sprint en cours, ce qui attend une décision. |
+| **Utilise l'agent darlie : où en est-on ?** | Résumé : ce qui est fait, le sprint en cours, ce qui attend une décision. |
 | **Explique-moi le Sprint 1** | Les tâches du sprint, en mots simples. |
 
 ### Tester

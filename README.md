@@ -43,7 +43,7 @@ Le front ne parle qu'à l'API : routes et formats dans [`docs/api/CONTRAT_API.md
 ## 📍 État du projet
 
 Où on en est, démarrage pas à pas et sprints prévus : [`docs/ETAT_PROJET.md`](docs/ETAT_PROJET.md).
-Avec Claude Code, demander à l'agent `lumoo-projet` : « où en est-on ? », « comment je démarre le projet ? ».
+Avec Claude Code, demander à l'agent `darlie` : « où en est-on ? », « comment je démarre le projet ? ».
 
 ## ⚙️ Installation Locale
 
@@ -68,6 +68,10 @@ dans `laravel/.env` avant le `--seed`.
 | E-mails de test (Mailpit) | http://localhost:8026 |
 | PostgreSQL | localhost:5434 |
 | Redis | localhost:6381 |
+
+Seule l'API (8091) est joignable depuis le réseau local (le téléphone de test en a besoin).
+PostgreSQL, Redis et Mailpit n'écoutent que sur la machine elle-même (127.0.0.1) : voir
+`apps/api/docker-compose.override.yml`.
 
 Tests de l'API : `docker compose exec php php artisan test`
 

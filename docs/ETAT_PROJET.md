@@ -4,7 +4,7 @@
 > Demandez-lui « où en est-on ? », « comment je démarre le projet ? » ou « mets à jour l'état ».
 > Jamais de secret ici (mots de passe, clés, contenu des `.env`).
 
-**Dernière mise à jour : 2026-12-04**
+**Dernière mise à jour : 2026-12-05**
 
 ---
 
@@ -309,6 +309,27 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
 - Paiement mobile automatique (Orange Money, Moov Money, Wave) à la place des preuves envoyées à la
   main. Piste NG Pay étudiée le 2026-12-04, en attente des réponses de NG System (§ 1).
 - Espace admin dans l'appli mobile, si l'équipe en a besoin sur le terrain.
+- **Historique des commandes sans compte** (version actuelle) — *proposé, pas encore lancé* : un
+  ticket secret par commande gardé sur l'appareil ; rattachement de ces commandes au compte à
+  l'inscription ; puis retrouver ses commandes par numéro de téléphone vérifié par code WhatsApp.
+
+### Version 2.0 — Diaspora (reportée)
+Décision du propriétaire (2026-12-05) : « Commander pour un proche » (un client à l'étranger commande
+pour sa famille à Bamako) est reporté à la **version 2.0**. Audit en lecture seule, ce qui manque :
+- une table des **bénéficiaires** distincts du payeur (commande liée à un payeur **et** à un bénéficiaire) ;
+  le code de remise doit partir au bénéficiaire, pas au payeur ;
+- les **numéros internationaux** : seul le +223 est normalisé (`App\Support\PhoneNumber`) ;
+  décision (2026-12-05) : l'indicatif +223 reste imposé à l'inscription jusqu'à la v2.0. Les numéros
+  sont déjà stockés au format international (+223XXXXXXXX) : il suffira d'ajouter un choix du pays ;
+- le **paiement en ligne** : Orange Money, Wave et Moov sont manuels (preuve déposée par l'admin), pas
+  de table `payments` ni de webhook ; pas de **frais de livraison** dans le code ;
+- les notifications : seulement in-app + push Expo, rien en WhatsApp/SMS vers un bénéficiaire sans
+  compte ; aucun parcours rupture / remplacement / remboursement.
+- Risques : fraude carte depuis l'étranger (3-D Secure, validation seulement après webhook signé),
+  RGPD probable pour les payeurs dans l'UE, le livreur ne doit voir que le bénéficiaire.
+- Questions ouvertes : prestataires de paiement (cartes + Mobile Money), frais de livraison,
+  fournisseur SMS.
+- Source : brief « Lumoo_Brief_Claude_Code.md » fourni par le propriétaire (non versionné dans le dépôt).
 
 ---
 
@@ -370,3 +391,6 @@ de l'appli pour un visiteur ; `GET /auth/me` répond 401 à un visiteur.
   (commit `1cb5cee`) et correctif des droits du dossier de stockage (`StorageOwnership`). Premiers
   tests du site corrigés (liens, cartes de commande admin, création de livreur). Ces 2 commits ne
   sont pas encore poussés. Sprint 3 (mobile) est le prochain.
+- **2026-12-05** — Décision du propriétaire : « Commander pour un proche » (diaspora) reporté à la
+  **version 2.0** ; constats de l'audit notés au § 3. Nouvelle piste proposée (non lancée) :
+  historique des commandes sans compte.

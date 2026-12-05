@@ -6,6 +6,7 @@ import {
   useProducts,
   useCategories,
   apiGetPaymentMethods,
+  usePhoneVerification,
 } from '@lumoo/core';
 import type { PaymentMethod, PaymentMethodConfig, Product } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
@@ -13,6 +14,7 @@ import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from './PaymentLog
 import ProductModal from './ProductModal';
 import { getEffectiveProductPrice, hasPromoPrice } from '@lumoo/core';
 import MaliPhoneInput from './MaliPhoneInput';
+import PhoneVerificationBox from './PhoneVerificationBox';
 import LocationPicker from './LocationPicker';
 import ProductImage from './ProductImage';
 import { SkeletonGroup, ProductRowSkeleton, repeat } from './Skeleton';
@@ -114,7 +116,9 @@ export default function CartBuilder() {
     setStep('livraison');
   };
 
-  const canProceedToPayment = name && phone && address && city;
+  const phoneVerification = usePhoneVerification(phone);
+  const phoneReady = phone.replace(/\D/g, '').length >= 11;
+  const canProceedToPayment = name && phone && address && city && phoneVerification.canOrder;
 
   const handlePayment = async () => {
     if (!paymentMethod) return;
@@ -202,7 +206,8 @@ export default function CartBuilder() {
             {step !== 'compose' ? (
               <button
                 onClick={() => setStep(step === 'paiement' ? 'livraison' : 'compose')}
-                className="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors"
+                aria-label="Étape précédente"
+                className="relative after:absolute after:-inset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors"
               >
                 <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -248,11 +253,13 @@ export default function CartBuilder() {
               })}
             </div>
 
-            {/* Close button moved to far right */}
-            {step === 'compose' && (
+            {/* Croix de fermeture, à toutes les étapes. Après la commande, elle fait comme
+                « Retour à la boutique » (le formulaire de la commande passée est vidé). */}
+            {(
               <button
-                onClick={handleClose}
+                onClick={step === 'confirmation' ? handleFinish : handleClose}
                 aria-label="Fermer"
+                title="Fermer"
                 className="relative after:absolute after:-inset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors"
               >
                 <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -373,6 +380,7 @@ export default function CartBuilder() {
               <h3 className="font-bold text-gray-800 underline underline-offset-4 decoration-green-500">📍 Informations de livraison</h3>
               <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Nom complet *" className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl outline-none" />
               <MaliPhoneInput value={phone} onChange={setPhone} required />
+              <PhoneVerificationBox verification={phoneVerification} phoneReady={phoneReady} />
               <textarea value={address} onChange={e => setAddress(e.target.value)} placeholder="Adresse exacte (Ex: Badalabougou...) *" className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl outline-none h-24 resize-none" />
               <select value={city} onChange={e => setCity(e.target.value)} className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl outline-none">
                 <option value="">-- Choisir la ville --</option>

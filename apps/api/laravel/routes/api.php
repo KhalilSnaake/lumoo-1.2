@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\PrivateFileController;
 use App\Http\Controllers\Api\V1\PasswordResetController;
+use App\Http\Controllers\Api\V1\PhoneVerificationController;
 use App\Http\Controllers\Api\V1\UploadController;
 use Illuminate\Support\Facades\Route;
 
@@ -32,6 +33,14 @@ Route::post('/orders/track', [OrderController::class, 'track'])->middleware('thr
 // Formulaire de contact et jetons push : ouverts aux invités, fréquence limitée.
 Route::post('/contact', [ContactController::class, 'store'])->middleware('throttle:contact');
 Route::post('/devices', [DeviceController::class, 'store'])->middleware('throttle:devices');
+
+// Vérification du numéro de téléphone (code par WhatsApp), ouverte aux invités.
+Route::prefix('phone')->group(function () {
+    Route::get('/requirements', [PhoneVerificationController::class, 'requirements']);
+    Route::post('/send-code', [PhoneVerificationController::class, 'sendCode'])->middleware('throttle:phone-send');
+    Route::post('/verify', [PhoneVerificationController::class, 'verify'])->middleware('throttle:phone-verify');
+    Route::post('/status', [PhoneVerificationController::class, 'status'])->middleware('throttle:phone-verify');
+});
 
 // Documents privés (pièces d'identité, preuves de paiement) : uniquement par lien signé
 // de quelques minutes, généré par une route admin.

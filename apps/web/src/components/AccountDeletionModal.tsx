@@ -27,8 +27,12 @@ export default function AccountDeletionModal({ onClose }: { onClose: () => void 
             <li>Dans l'application Lumoo : <b>Compte</b> → <b>Supprimer mon compte</b>.</li>
             <li>Sur le site lumoo.ml : ouvrez <b>Mon compte</b>, puis <b>Supprimer mon compte</b>.</li>
             <li>
-              Ou écrivez à <a href="mailto:contact@lumoo.ml" className="text-green-600 font-semibold hover:underline">contact@lumoo.ml</a>{' '}
+              Ou écrivez à <a href="mailto:contact@lumoo.ml" className="text-green-700 font-semibold underline-offset-2 hover:underline">contact@lumoo.ml</a>{' '}
               depuis l'adresse e-mail de votre compte. Votre demande est traitée sous 30 jours.
+            </li>
+            <li>
+              <b>Compte livreur :</b> la suppression se fait uniquement par Lumoo. Écrivez à{' '}
+              <a href="mailto:contact@lumoo.ml" className="text-green-700 font-semibold hover:underline">contact@lumoo.ml</a>.
             </li>
           </ul>
 

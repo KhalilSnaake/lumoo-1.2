@@ -59,6 +59,7 @@ export default function PanierScreen() {
                 <Pressable
                   onPress={() => updateQuantity(item.product.id, item.quantity - 1)}
                   hitSlop={8}
+                  accessibilityRole="button"
                   accessibilityLabel="Diminuer la quantité"
                   className="h-9 w-9 items-center justify-center rounded-full bg-gray-100 active:opacity-70"
                 >
@@ -70,6 +71,7 @@ export default function PanierScreen() {
                 <Pressable
                   onPress={() => updateQuantity(item.product.id, item.quantity + 1)}
                   hitSlop={8}
+                  accessibilityRole="button"
                   accessibilityLabel="Augmenter la quantité"
                   className="h-9 w-9 items-center justify-center rounded-full bg-gray-100 active:opacity-70"
                 >

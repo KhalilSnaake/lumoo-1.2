@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { apiTrackOrder } from '@lumoo/core';
+import { apiTrackOrder, errorMessage } from '@lumoo/core';
 import type { OrderStatus, PaymentMethod } from '@lumoo/core';
 import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from './PaymentLogos';
 
@@ -33,7 +33,6 @@ type TrackedOrder = {
   id: string;
   status: OrderStatus;
   limited?: boolean;
-  deliveryCode?: string;
   customerName?: string;
   address?: string;
   city: string;
@@ -68,13 +67,19 @@ export default function OrderTracker({ onClose }: { onClose: () => void }) {
     setOrder(null);
 
     // Lecture sécurisée : numéro seul → vue limitée (sans données personnelles ni code de livraison).
-    const data = await apiTrackOrder(orderId);
-    if (!data) {
-      setError('Commande introuvable. Vérifiez le numéro de commande.');
-    } else {
-      setOrder(data as TrackedOrder);
+    try {
+      const data = await apiTrackOrder(orderId);
+      if (!data) {
+        setError('Commande introuvable. Vérifiez le numéro de commande.');
+      } else {
+        setOrder(data as TrackedOrder);
+      }
+    } catch (err) {
+      // Trop de recherches (429) ou réseau : message de l'API, en français.
+      setError(errorMessage(err, 'Une erreur est survenue. Réessayez dans un instant.'));
+    } finally {
+      setSearching(false);
     }
-    setSearching(false);
   };
 
   const currentStepIndex = order ? statusOrder.indexOf(order.status) : -1;
@@ -109,10 +114,12 @@ export default function OrderTracker({ onClose }: { onClose: () => void }) {
             <input
               type="text"
               value={orderId}
-              onChange={e => setOrderId(e.target.value)}
+              onChange={e => { setOrderId(e.target.value); if (error) setError(''); }}
               onKeyDown={e => e.key === 'Enter' && handleSearch()}
               placeholder="N° commande — Ex: LUM-M5X7KQ-A2B4"
               aria-label="Numéro de commande"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'order-tracker-error' : undefined}
               className="flex-1 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
             />
             <button
@@ -130,7 +137,7 @@ export default function OrderTracker({ onClose }: { onClose: () => void }) {
           </div>
 
           {error && (
-            <div className="mt-3 bg-red-50 border border-red-200 rounded-xl p-3 text-xs text-red-600 font-medium">
+            <div id="order-tracker-error" role="alert" className="mt-3 bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700 font-medium">
               {error}
             </div>
           )}
@@ -168,14 +175,6 @@ export default function OrderTracker({ onClose }: { onClose: () => void }) {
 
             {/* Order details */}
             <div className="bg-gray-50 rounded-2xl p-4 space-y-3 relative overflow-hidden">
-              {order.deliveryCode && (
-                <div className="absolute top-0 right-0">
-                  <div className="bg-green-600 text-white px-3 py-1.5 rounded-bl-2xl shadow-lg animate-pulse">
-                    <p className="text-[8px] font-black uppercase tracking-tighter opacity-80">Code Livraison</p>
-                    <p className="text-lg font-black font-mono leading-none tracking-widest">{order.deliveryCode}</p>
-                  </div>
-                </div>
-              )}
               <div className="flex justify-between text-xs">
                 <span className="text-gray-400">N° Commande</span>
                 <span className="font-mono font-bold text-gray-700">{order.id}</span>

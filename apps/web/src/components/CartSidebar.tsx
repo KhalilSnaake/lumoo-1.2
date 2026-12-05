@@ -1,9 +1,10 @@
-import { useCart, useOrders, useAuth, apiGetPaymentMethods } from '@lumoo/core';
+import { useCart, useOrders, useAuth, apiGetPaymentMethods, usePhoneVerification } from '@lumoo/core';
 import type { PaymentMethod, PaymentMethodConfig } from '@lumoo/core';
 import { getEffectiveProductPrice } from '@lumoo/core';
 import { useState, useEffect, type JSX } from 'react';
 import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from './PaymentLogos';
 import MaliPhoneInput from './MaliPhoneInput';
+import PhoneVerificationBox from './PhoneVerificationBox';
 import LocationPicker from './LocationPicker';
 import ProductImage from './ProductImage';
 
@@ -196,7 +197,9 @@ function CheckoutOverlay({ onClose }: { onClose: () => void }) {
   const paymentMethods = (pmConfig.length ? pmConfig.filter(m => m.enabled).map(m => ({ id: m.id, name: m.label })) : PM_DEFAULT)
     .map(m => ({ ...m, icon: PM_LOGOS[m.id] }));
 
-  const canProceedToPayment = name && phone && address && city;
+  const phoneVerification = usePhoneVerification(phone);
+  const phoneReady = phone.replace(/\D/g, '').length >= 11;
+  const canProceedToPayment = name && phone && address && city && phoneVerification.canOrder;
   const canPay = paymentMethod && (paymentMethod === 'livraison' || paymentPhone);
 
   const handlePayment = async () => {
@@ -263,6 +266,7 @@ function CheckoutOverlay({ onClose }: { onClose: () => void }) {
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">Téléphone *</label>
               <MaliPhoneInput value={phone} onChange={setPhone} required />
+              <PhoneVerificationBox verification={phoneVerification} phoneReady={phoneReady} />
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">Adresse de livraison *</label>

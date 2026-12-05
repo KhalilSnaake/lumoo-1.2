@@ -3,7 +3,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, Text, TextInput, Vie
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { ChevronLeft, MapPin, Phone, Search } from "lucide-react-native";
-import { apiTrackOrder, type OrderStatus, type PaymentMethod } from "@lumoo/core";
+import { apiTrackOrder, errorMessage, type OrderStatus, type PaymentMethod } from "@lumoo/core";
 
 function formatFCFA(n: number) {
   return `${n.toLocaleString("fr-FR")} FCFA`;
@@ -32,7 +32,6 @@ type TrackedOrder = {
   id: string;
   status: OrderStatus;
   limited?: boolean;
-  deliveryCode?: string;
   customerName?: string;
   address?: string;
   city: string;
@@ -67,8 +66,9 @@ export default function SuiviScreen() {
             : "Commande introuvable. Vérifie le numéro de commande.",
         );
       } else setOrder(data as TrackedOrder);
-    } catch {
-      setError("Une erreur est survenue. Réessaie.");
+    } catch (err) {
+      // Trop de recherches ou de codes faux (429), réseau… : message de l'API, en français.
+      setError(errorMessage(err, "Une erreur est survenue. Réessaie."));
     } finally {
       setSearching(false);
     }
@@ -118,7 +118,7 @@ export default function SuiviScreen() {
               {searching ? <ActivityIndicator color="#ffffff" /> : <Search size={20} color="#ffffff" />}
             </Pressable>
           </View>
-          {error ? <Text className="mt-1 font-body text-sm text-red-600">{error}</Text> : null}
+          {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="mt-1 font-body text-sm text-red-600">{error}</Text> : null}
         </View>
 
         {/* Résultat */}
@@ -178,17 +178,9 @@ export default function SuiviScreen() {
                 </Pressable>
               ) : null}
               <Detail label="Paiement" value={PAYMENT_NAMES[order.paymentMethod]} />
-              {order.deliveryCode ? (
-                <>
-                  <Detail label="Code livraison" value={order.deliveryCode} mono />
-                  <Text className="mb-2 font-body text-[11px] text-amber-700">
-                    ⚠️ À donner au livreur uniquement à la réception du colis.
-                  </Text>
-                </>
-              ) : null}
               {order.limited ? (
                 <Text className="mb-2 font-body text-[11px] text-gray-500">
-                  Pour voir l'adresse, le livreur et le code de livraison, saisis aussi le code de livraison.
+                  Pour voir l'adresse et le livreur, connecte-toi et ouvre la commande depuis l'onglet Commandes.
                 </Text>
               ) : null}
 

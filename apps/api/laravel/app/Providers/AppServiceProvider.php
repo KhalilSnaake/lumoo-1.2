@@ -2,18 +2,30 @@
 
 namespace App\Providers;
 
+use App\Support\PhoneCode\CodeSender;
+use App\Support\PhoneCode\LogCodeSender;
+use App\Support\PhoneCode\WhatsAppCodeSender;
 use App\Support\StorageOwnership;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use RuntimeException;
 
 class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        $this->app->bind(CodeSender::class, function () {
+            return match (config('lumoo.phone.driver')) {
+                'whatsapp' => new WhatsAppCodeSender(),
+                // Le mode « log » n'envoie rien : en production, on refuse plutôt que de faire croire que le code part.
+                default => $this->app->isProduction()
+                    ? throw new RuntimeException('PHONE_VERIFICATION_DRIVER=whatsapp est obligatoire en production.')
+                    : new LogCodeSender(),
+            };
+        });
     }
 
     public function boot(): void
@@ -39,7 +51,7 @@ class AppServiceProvider extends ServiceProvider
         // Connexion / inscription / mot de passe : 5 essais par minute pour un même email,
         // 20 par minute pour une même adresse IP (anti force brute).
         RateLimiter::for('auth', fn (Request $request) => [
-            Limit::perMinute(5)->by('email:'.strtolower((string) $request->input('email')).'|'.$request->ip()),
+            Limit::perMinute(5)->by('email:'.strtolower(self::stringInput($request, 'email')).'|'.$request->ip()),
             Limit::perMinute(20)->by('ip:'.$request->ip()),
         ]);
 
@@ -50,7 +62,16 @@ class AppServiceProvider extends ServiceProvider
         ]);
 
         // Suivi par numéro : 10 essais par minute par IP (empêche de balayer les numéros ou les codes).
-        RateLimiter::for('track', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
+        // Les essais AVEC un code sont en plus limités à 30 par heure pour un même numéro de commande,
+        // quelle que soit l'IP (attaque répartie). Les consultations sans code n'y comptent pas :
+        // sinon quelqu'un qui connaît le numéro pourrait bloquer le suivi du client pendant une heure.
+        // Les codes faux sont aussi comptés par commande (OrderController::track : 5, puis 24 h).
+        RateLimiter::for('track', fn (Request $request) => array_filter([
+            Limit::perMinute(10)->by('ip:'.$request->ip()),
+            $request->filled('delivery_code')
+                ? Limit::perHour(30)->by('order:'.strtoupper(trim(self::stringInput($request, 'order_id'))))
+                : null,
+        ]));
 
         // Validation de livraison par le livreur (en plus des 5 essais maximum par commande).
         RateLimiter::for('deliveries', fn (Request $request) => Limit::perMinute(20)->by($request->user()?->id ?: $request->ip()));
@@ -68,5 +89,24 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('devices', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
 
         RateLimiter::for('uploads', fn (Request $request) => Limit::perMinute(30)->by($request->user()?->id ?: $request->ip()));
+
+        // Code de vérification du téléphone : chaque envoi coûte un message WhatsApp.
+        RateLimiter::for('phone-send', fn (Request $request) => [
+            Limit::perMinute(2)->by('m:'.$request->ip()),
+            Limit::perHour(10)->by('h:'.$request->ip()),
+        ]);
+        RateLimiter::for('phone-verify', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
+    }
+
+    /**
+     * Champ de la requête lu comme texte pour une clé de limite. Un tableau ou un objet
+     * (ex. {"order_id": ["x"]}) donne une chaîne vide : la validation répond ensuite 422,
+     * au lieu d'une erreur 500 « Array to string conversion ».
+     */
+    private static function stringInput(Request $request, string $key): string
+    {
+        $value = $request->input($key);
+
+        return is_string($value) ? $value : '';
     }
 }

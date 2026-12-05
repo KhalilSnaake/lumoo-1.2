@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { ChevronLeft, MapPin, Phone } from "lucide-react-native";
 import { apiGetLivreurOrders, apiConfirmDelivery, errorMessage, type Order, type OrderStatus } from "@lumoo/core";
+import { CardListSkeleton } from "@/components/skeleton";
 
 function formatFCFA(n: number) {
   return `${n.toLocaleString("fr-FR")} FCFA`;
@@ -27,13 +28,19 @@ export default function LivraisonsScreen() {
   const insets = useSafeAreaInsets();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   // GET /deliveries : livraisons assignées, sans le code de livraison
   // (c'est le client qui le donne à la remise ; l'API le vérifie).
   const reload = useCallback(() => {
     setLoading(true);
+    setError(null);
     apiGetLivreurOrders()
       .then(setOrders)
+      .catch((e) => {
+        setOrders([]);
+        setError(errorMessage(e));
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -68,13 +75,13 @@ export default function LivraisonsScreen() {
         refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} tintColor="#16a34a" colors={["#16a34a"]} />}
         ListEmptyComponent={
           loading ? (
-            <View className="mt-16 items-center">
-              <ActivityIndicator color="#16a34a" />
-            </View>
+            <CardListSkeleton count={3} label="Chargement des livraisons" />
           ) : (
             <View className="mt-16 items-center">
-              <Text className="text-5xl">📭</Text>
-              <Text className="mt-3 font-body text-gray-400">Aucune livraison assignée pour le moment.</Text>
+              <Text className="text-5xl">{error ? "⚠️" : "📭"}</Text>
+              <Text className="mt-3 px-6 text-center font-body text-gray-400">
+                {error ?? "Aucune livraison assignée pour le moment."}
+              </Text>
             </View>
           )
         }
@@ -133,7 +140,7 @@ function DeliveryCard({ order, onValidated }: { order: Order; onValidated: () =>
       </View>
 
       <View className="mt-3 gap-1">
-        <Text className="font-body text-sm text-gray-600">{order.address}, {order.city}</Text>
+        <Text className="font-body text-sm text-gray-600">{[order.address, order.city].filter(Boolean).join(", ")}</Text>
         {order.gps_lat && order.gps_lng ? (
           <Pressable
             onPress={() => Linking.openURL(`https://www.google.com/maps?q=${order.gps_lat},${order.gps_lng}`)}

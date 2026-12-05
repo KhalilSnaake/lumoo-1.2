@@ -27,8 +27,10 @@ export async function apiCreateOrder(input: CreateOrderInput): Promise<Order> {
 
 /**
  * Suivi d'une commande par son numéro (invité compris).
- * Numéro seul → vue limitée (statut, articles, total) ; numéro + code → vue complète.
- * Renvoie null si introuvable ou si le code est faux.
+ * Numéro seul → vue limitée (statut, articles, total) ; numéro + code → vue complète
+ * (nom, adresse, GPS, livreur). L'API ne renvoie jamais le code de livraison ici.
+ * Renvoie null si introuvable ou si le code est faux. Trop de codes faux pour cette
+ * commande, ou trop de recherches → ApiError 429 (message en français : errorMessage()).
  */
 export async function apiTrackOrder(orderId: string, deliveryCode?: string): Promise<any | null> {
   try {
@@ -45,7 +47,6 @@ export async function apiTrackOrder(orderId: string, deliveryCode?: string): Pro
       totalPrice: d.total_price,
       createdAt: d.created_at,
       limited: !!d.limited,
-      deliveryCode: d.delivery_code,
       customerName: d.customer_name,
       address: d.address,
       gps_lat: d.gps_lat,
@@ -81,7 +82,11 @@ export async function apiGetOrder(orderId: string): Promise<Order | undefined> {
 
 // ─── Livreur ───
 
-/** Livraisons assignées au livreur connecté (sans le code de livraison). */
+/**
+ * Livraisons assignées au livreur connecté. L'API (DeliveryResource) ne renvoie que l'utile :
+ * ni code de livraison, ni numéro ou preuve de paiement. Commande livrée ou annulée :
+ * téléphone, adresse et GPS du client arrivent vides.
+ */
 export async function apiGetLivreurOrders(): Promise<Order[]> {
   const res = await http.get<{ data: any[] }>('/deliveries');
   return res.data.map(toOrder);

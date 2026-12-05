@@ -1,8 +1,9 @@
-import { type ReactNode, useCallback } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { type ReactNode, useCallback, useState } from "react";
+import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import { Stack, router, useFocusEffect } from "expo-router";
 import { Bell, Bike, MessageCircle, Package, RefreshCw, Trash2 } from "lucide-react-native";
 import { useAuth, useNotifications, type Notification, type NotificationType } from "@lumoo/core";
+import { CardListSkeleton } from "@/components/skeleton";
 
 const ICONS: Record<NotificationType, (color: string) => ReactNode> = {
   new_order: (c) => <Package size={20} color={c} />,
@@ -27,11 +28,19 @@ export default function NotificationsScreen() {
   const { notifications, unreadCount, markAsRead, markAllAsRead, deleteNotification, fetchNotifications } =
     useNotifications();
 
+  const [loaded, setLoaded] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
   useFocusEffect(
     useCallback(() => {
-      fetchNotifications();
+      fetchNotifications().finally(() => setLoaded(true));
     }, [fetchNotifications]),
   );
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    fetchNotifications().finally(() => setRefreshing(false));
+  }, [fetchNotifications]);
 
   function onPressNotif(n: Notification) {
     if (!n.read) void markAsRead(n.id);
@@ -67,6 +76,14 @@ export default function NotificationsScreen() {
     );
   }
 
+  if (!loaded && notifications.length === 0) {
+    return (
+      <View className="flex-1 bg-gray-50">
+        <CardListSkeleton count={5} label="Chargement des notifications" />
+      </View>
+    );
+  }
+
   return (
     <View className="flex-1 bg-gray-50">
       <Stack.Screen
@@ -89,6 +106,9 @@ export default function NotificationsScreen() {
         keyExtractor={(n) => n.id}
         contentContainerClassName="p-3"
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#16a34a" colors={["#16a34a"]} />
+        }
         renderItem={({ item }) => (
           <Pressable
             onPress={() => onPressNotif(item)}

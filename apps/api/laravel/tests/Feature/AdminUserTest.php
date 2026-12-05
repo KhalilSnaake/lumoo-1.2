@@ -20,6 +20,25 @@ class AdminUserTest extends TestCase
         $this->getJson('/api/v1/admin/users')->assertOk()->assertJsonCount(2, 'data');
     }
 
+    public function test_un_non_admin_recoit_403_meme_sur_un_identifiant_inexistant(): void
+    {
+        // Le rôle est vérifié avant la recherche du modèle : pas de 404 qui confirmerait un identifiant.
+        Sanctum::actingAs(User::factory()->create());
+        $this->deleteJson('/api/v1/admin/users/999999')->assertForbidden();
+        $this->patchJson('/api/v1/admin/products/999999', ['name' => 'x'])->assertForbidden();
+
+        Sanctum::actingAs(User::factory()->courier()->create());
+        $this->deleteJson('/api/v1/admin/users/999999')->assertForbidden();
+
+        // Un compte bloqué : 423 avant toute recherche.
+        Sanctum::actingAs(User::factory()->admin()->blocked()->create());
+        $this->deleteJson('/api/v1/admin/users/999999')->assertStatus(423);
+
+        // L'admin, lui, reçoit bien 404.
+        Sanctum::actingAs(User::factory()->admin()->create());
+        $this->deleteJson('/api/v1/admin/users/999999')->assertNotFound();
+    }
+
     public function test_l_admin_bloque_un_compte_et_revoque_ses_jetons(): void
     {
         $client = User::factory()->create();

@@ -35,7 +35,7 @@ Légende : ✅ implémentée et testée · 🔲 à faire (le front l'appelle dé
 | Code | Signification | Réaction du front |
 |---|---|---|
 | 401 | Non connecté / jeton expiré | Le core vide l'utilisateur (`onUnauthorized`) |
-| 403 | Rôle insuffisant | Message `message` |
+| 403 | Rôle insuffisant (vérifié avant la recherche de l'élément : un non-admin reçoit 403, jamais 404, sur `/admin/…/{id}`) | Message `message` |
 | 404 | Introuvable — `{"message":"Élément introuvable."}` | Selon l'écran |
 | 419 | Jeton CSRF expiré (web) | Le core recharge le cookie et rejoue la requête une fois |
 | 422 | Validation — `{"message", "errors": {"champ": ["…"]}}` | Message affiché sous le champ (`ApiError.field()`) |
@@ -51,7 +51,7 @@ Légende : ✅ implémentée et testée · 🔲 à faire (le front l'appelle dé
 | `auth` | 5 / min par e-mail+IP, 20 / min par IP | connexion, inscription, mot de passe |
 | `uploads` | 30 / min | envoi d'images |
 | `orders` | 10 / min et 60 / h par compte ou IP | passage de commande |
-| `track` | 10 / min par IP | suivi par numéro |
+| `track` | 10 / min par IP ; essais **avec code** : 30 / h par numéro de commande (toutes IP) — les consultations sans code n'y comptent pas | suivi par numéro (en plus : 5 codes faux par commande, voir `/orders/track`) |
 | `deliveries` | 20 / min par livreur | validation de livraison |
 | `contact` | 3 / min et 10 / h par IP | formulaire de contact |
 | `contact-reply` | 10 / min par admin | réponse par e-mail |
@@ -141,13 +141,13 @@ par l'utilisateur lui-même ; seul un admin les change (`PATCH /admin/users/{id}
 | | Méthode | Route | Corps → Réponse |
 |---|---|---|---|
 | ✅ | POST | `/auth/register` | `name, email, phone, password, password_confirmation, address?, device_name?` → 201 `{user, token?}`. Rôle toujours `client`. |
-| ✅ | POST | `/auth/login` | `email, password, device_name?` → `{user, token?}`. 422 sur `email` si identifiants faux (même message dans tous les cas), 423 si bloqué. |
+| ✅ | POST | `/auth/login` | `email, password, device_name?` → `{user, token?}`. 422 sur `email` si identifiants faux (même message dans tous les cas, et même temps de réponse : un hachage factice est vérifié quand l'email est inconnu ; un compte dont le hash a un coût inférieur au coût configuré — comptes importés de Supabase, coût 10 — voit sa réponse complétée jusqu'au temps d'une vérification au coût configuré), 423 si bloqué. Connexion réussie avec un hash d'un autre coût : il est réenregistré au coût configuré (migration progressive, transparente pour le client). |
 | ✅ | POST | `/auth/logout` | 204. Supprime le jeton courant ou ferme la session. |
 | ✅ | GET | `/auth/me` | `{data: User}` |
 | ✅ | PATCH | `/auth/me` | `name?, phone?, avatar?, address?, city?, gps_lat?, gps_lng?`. `avatar` doit être une image de notre stockage. |
-| ✅ | DELETE | `/auth/me` | 204. Refusé aux admins. |
+| ✅ | DELETE | `/auth/me` | 204. Refusé (403) aux admins et aux **livreurs** (« Pour supprimer un compte livreur, contactez Lumoo. ») : leur dossier (pièces d'identité, garant) ne se supprime que par un admin. |
 | ✅ | PUT | `/auth/password` | `current_password, password, password_confirmation` → 204. Révoque les autres appareils. |
-| ✅ | POST | `/auth/forgot-password` | `email, platform: web\|mobile` → 200, même réponse que le compte existe ou non. Lien web : `{FRONTEND_URL}/?reset_token=…&email=…` ; mobile : `lumoo://reset-password?token=…&email=…` |
+| ✅ | POST | `/auth/forgot-password` | `email, platform: web\|mobile` → 200, même réponse que le compte existe ou non. Lien web : `{FRONTEND_URL}/?reset_token=…&email=…` ; mobile : `lumoo://reset-password?token=…&email=…`. Tout le traitement (recherche du compte, création du jeton, mail) se fait dans la file d'attente (job `SendPasswordResetLink`, payload chiffré) : la réponse est immédiate et identique que le compte existe ou non. Demandes rapprochées absorbées, jeton à usage unique, mail envoyé par la file (jeton chiffré). |
 | ✅ | POST | `/auth/reset-password` | `token, email, password, password_confirmation` → 200. Révoque tous les jetons. |
 
 Mot de passe : 8 caractères minimum, au moins une lettre et un chiffre.
@@ -170,7 +170,7 @@ Mot de passe : 8 caractères minimum, au moins une lettre et un chiffre.
 | | Méthode | Route | Notes |
 |---|---|---|---|
 | ✅ | POST | `/orders` | Invité autorisé (si connecté, la commande est rattachée au compte ; 423 si bloqué). `device_id?, items: [{product_id, quantity}] (1 à 50 lignes, quantité 1 à 999), customer_name, customer_phone, address, city, gps_lat?, gps_lng?, payment_method (moyen activé), payment_phone?` → 201 `{data: Order}` avec le code. Produits regroupés ; 422 sur `items` si un produit est masqué ou en rupture. Tout autre champ (prix, total, statut…) est ignoré. Limite : 10/min et 60/h. |
-| ✅ | POST | `/orders/track` | `order_id` (casse indifférente), `delivery_code?` (4 chiffres) → numéro seul : `{data: {id, status, city, payment_method, total_price, created_at, items, limited: true}}` ; avec le bon code : `limited: false` + `delivery_code, customer_name, address, gps_*, livreur {name, phone}`. Numéro inconnu **ou** code faux : même 404. Limite : 10/min par IP. |
+| ✅ | POST | `/orders/track` | `order_id` (casse indifférente), `delivery_code?` (4 chiffres) → numéro seul : `{data: {id, status, city, payment_method, total_price, created_at, items, limited: true}}` ; avec le bon code : `limited: false` + `customer_name, address, gps_*, livreur {name, phone}`. **`delivery_code` n'est jamais renvoyé.** La vue limitée ne contient ni nom, ni adresse, ni GPS, ni téléphone. Numéro inconnu **ou** code faux : même 404. Codes faux comptés **par commande** (compteur dédié, distinct de celui du livreur) : après 5 échecs, 429 « Trop de codes incorrects… » pendant 24 h, même avec le bon code (la vue par numéro seul reste ouverte) ; le compteur repart à zéro ensuite. Limites : 10/min par IP ; 30/h par numéro pour les essais avec code (le numéro seul n'est jamais bloqué par cette limite, pour qu'un tiers ne puisse pas couper le suivi du client). Un champ envoyé sous forme de tableau → 422. |
 | ✅ | GET | `/orders` | Commandes de l'utilisateur connecté, plus récentes d'abord. `per_page` (≤ 200, défaut 50). |
 | ✅ | GET | `/orders/{id}` | 404 si la commande n'est pas à lui. |
 
@@ -178,7 +178,7 @@ Mot de passe : 8 caractères minimum, au moins une lettre et un chiffre.
 
 | | Méthode | Route | Notes |
 |---|---|---|---|
-| ✅ | GET | `/deliveries` | Commandes assignées au livreur connecté (tous statuts, plus récentes d'abord), `delivery_code: null`. `per_page` (≤ 200, défaut 100). Refusé (403) aux clients et aux admins. |
+| ✅ | GET | `/deliveries` | Commandes assignées au livreur connecté (tous statuts, plus récentes d'abord), au format **Delivery** : `{id, status, items, customer_name, customer_phone, address, city, gps_lat, gps_lng, payment_method, total_price, received_by, delivered_at, created_at}`. Ni code de livraison, ni `payment_phone`, ni preuve de paiement, ni `user_id`/`livreur_id`. Commande `livree` ou `annulee` : `customer_phone`, `address`, `gps_*` à `null`. `per_page` (≤ 200, défaut 100). Refusé (403) aux clients et aux admins. |
 | ✅ | POST | `/deliveries/{id}/confirm` | `delivery_code` (4 chiffres), `received_by` → 204, la commande passe `livree` (`received_by`, `delivered_at`). Code faux → 422 sur `delivery_code` avec les essais restants. Après 5 codes faux → 429, seul l'admin peut clôturer. Commande pas en livraison ou déjà livrée → 409. Commande d'un autre livreur → 404. |
 
 ### Notifications (connecté)
@@ -211,8 +211,12 @@ Qui est prévenu (`App\Support\Notifier`, déclenché par les événements du mo
 | | Méthode | Route | Notes |
 |---|---|---|---|
 | ✅ | POST | `/contact` | `name, email, phone?, subject?, message` (5 à 5000 caractères), `captcha_token?` (ignoré tant que le captcha n'est pas activé) → 201. Les admins reçoivent une notification. Limite : 3/min et 10/h par IP. |
-| 🔲 | POST | `/phone/send-code` | `phone` (+223…) → 204. SMS via un fournisseur local ; limiter à 3/heure par numéro. |
-| 🔲 | POST | `/phone/verify` | `phone, code` → `{verified: bool}` |
+| ✅ | GET | `/phone/requirements` | `{required: bool}` : faut-il vérifier le numéro avant de commander (réglage `PHONE_VERIFICATION_REQUIRED`). |
+| ✅ | POST | `/phone/send-code` | `phone` (numéro malien, 8 chiffres ou +223…) → 204. Code à 6 chiffres envoyé par **WhatsApp**, valable 10 min. 3 codes/heure par numéro (429 ensuite), 2/min et 10/h par IP. 503 si l'envoi échoue. |
+| ✅ | POST | `/phone/verify` | `phone, code` → `{verified: true}` ; code faux → `{verified: false, attempts_left}` (5 essais) ; code expiré ou trop d'essais → 422 sur `code`. Le code ne sert qu'une fois. |
+| ✅ | POST | `/phone/status` | `phone` → `{verified: bool}` : un numéro vérifié le reste 90 jours (inutile de redemander un code). |
+
+Quand `PHONE_VERIFICATION_REQUIRED=true`, `POST /orders` refuse (422 sur `customer_phone`) un numéro non vérifié.
 
 ### Administration (`role:admin`)
 
@@ -252,6 +256,6 @@ Qui est prévenu (`App\Support\Notifier`, déclenché par les événements du mo
 2. ~~Livreurs~~ — fait.
 3. ~~Notifications (dans l'application et push Expo), préférences, jetons d'appareil~~ — fait.
 4. ~~Contact, preuves de paiement, statistiques~~ — fait.
-5. Vérification du téléphone (dépend du choix du fournisseur SMS).
+5. ~~Vérification du téléphone~~ — fait (code par WhatsApp ; envoi réel à brancher, voir ETAT_PROJET).
 
 Pour chaque lot : migration → modèle → Resource → contrôleur → tests Feature → mise à jour de ce fichier.

@@ -471,11 +471,18 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                 Déconnexion
               </button>
 
-              {user.role !== 'admin' && (
+              {/* Compte livreur : l'API refuse la suppression (dossier d'identité conservé par Lumoo). */}
+              {user.role === 'livreur' && (
+                <p className="text-center text-sm text-gray-600">
+                  Pour supprimer un compte livreur, contactez Lumoo :{' '}
+                  <a href="mailto:contact@lumoo.ml" className="font-semibold text-green-700 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 rounded">contact@lumoo.ml</a>
+                </p>
+              )}
+              {user.role === 'client' && (
                 <button
                   onClick={handleDeleteAccount}
                   disabled={deleting}
-                  className="w-full py-3 text-gray-400 text-sm font-semibold hover:text-red-600 transition-colors disabled:opacity-50"
+                  className="w-full py-3 text-gray-600 text-sm font-semibold hover:text-red-600 transition-colors disabled:opacity-50 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                 >
                   {deleting ? 'Suppression…' : 'Supprimer mon compte'}
                 </button>
@@ -510,7 +517,8 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
 
                     <div className="space-y-1">
                       <p className="text-sm font-bold text-gray-800">{order.customerName}</p>
-                      <p className="text-xs text-gray-500 italic">{order.address}, {order.city}</p>
+                      {/* Livraison terminée : l'API ne renvoie plus l'adresse au livreur. */}
+                      <p className="text-xs text-gray-500 italic">{[order.address, order.city].filter(Boolean).join(', ')}</p>
                     </div>
 
                     {user.role !== 'livreur' && order.deliveryCode && (

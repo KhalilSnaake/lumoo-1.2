@@ -3,6 +3,9 @@
 namespace App\Notifications;
 
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 
 /**
@@ -12,9 +15,14 @@ use Illuminate\Notifications\Messages\MailMessage;
  * de la demande, pas au moment de l'écriture du mail : le lien reste juste même si
  * l'envoi passe un jour par une file d'attente. Les deux adresses viennent de la
  * configuration serveur, jamais de la requête (pas de redirection vers un site tiers).
+ *
+ * Envoi par la file d'attente (conteneur queue) : la réponse de « mot de passe oublié » met le
+ * même temps que le compte existe ou non. Le jeton est chiffré dans la file (ShouldBeEncrypted).
  */
-class ResetPasswordLink extends ResetPassword
+class ResetPasswordLink extends ResetPassword implements ShouldQueue, ShouldBeEncrypted
 {
+    use Queueable;
+
     public function __construct(#[\SensitiveParameter] string $token, public readonly string $platform = 'web')
     {
         parent::__construct($token);

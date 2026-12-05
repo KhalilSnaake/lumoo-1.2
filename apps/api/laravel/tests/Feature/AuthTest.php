@@ -2,10 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendPasswordResetLink;
 use App\Models\User;
 use App\Notifications\ResetPasswordLink;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -190,6 +197,151 @@ class AuthTest extends TestCase
 
         $this->deleteJson('/api/v1/auth/me')->assertNoContent();
         $this->assertDatabaseMissing('users', ['id' => $user->id]);
+    }
+
+    public function test_un_livreur_ne_peut_pas_supprimer_son_compte(): void
+    {
+        $livreur = User::factory()->courier()->create();
+        Sanctum::actingAs($livreur);
+
+        $this->deleteJson('/api/v1/auth/me')
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Pour supprimer un compte livreur, contactez Lumoo.');
+        $this->assertDatabaseHas('users', ['id' => $livreur->id]);
+    }
+
+    public function test_connexion_avec_email_inconnu_calcule_quand_meme_un_hachage(): void
+    {
+        // Le hachage factice est calculé une fois puis gardé en cache ; la vérification, elle,
+        // a lieu à chaque essai (même coût qu'un vrai compte avec un mauvais mot de passe).
+        Hash::shouldReceive('make')->once()->andReturn('hachage-factice');
+        Hash::shouldReceive('check')->twice()->with('Faux12345', 'hachage-factice')->andReturnFalse();
+
+        for ($i = 0; $i < 2; $i++) {
+            $this->postJson('/api/v1/auth/login', ['email' => 'inconnu@example.com', 'password' => 'Faux12345'])
+                ->assertUnprocessable()
+                ->assertJsonPath('errors.email.0', 'Email ou mot de passe incorrect.');
+        }
+    }
+
+    public function test_le_mail_de_mot_de_passe_oublie_part_par_la_file_chiffree(): void
+    {
+        $this->assertInstanceOf(ShouldQueue::class, new ResetPasswordLink('jeton'));
+        $this->assertInstanceOf(ShouldBeEncrypted::class, new ResetPasswordLink('jeton'));
+    }
+
+    /** Compte importé de Supabase : hash bcrypt de coût 10, écrit tel quel (comme l'import). */
+    private function importedUser(string $password = 'Motdepasse1'): User
+    {
+        $user = User::factory()->create();
+        DB::table('users')->where('id', $user->id)
+            ->update(['password' => password_hash($password, PASSWORD_BCRYPT, ['cost' => 10])]);
+
+        return $user->fresh();
+    }
+
+    private static function cost(User $user): int
+    {
+        return password_get_info(DB::table('users')->where('id', $user->id)->value('password'))['options']['cost'];
+    }
+
+    public function test_connexion_reussie_rehache_un_ancien_hash_au_cout_configure(): void
+    {
+        $user = $this->importedUser();
+        $updatedAt = $user->updated_at;
+        $this->assertSame(10, self::cost($user));
+
+        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'Motdepasse1', 'device_name' => 'x'])
+            ->assertOk();
+
+        $this->assertSame((int) config('hashing.bcrypt.rounds'), self::cost($user));
+        $this->assertFalse(Hash::needsRehash($user->fresh()->password));
+        $this->assertEquals($updatedAt, $user->fresh()->updated_at);
+
+        // Le mot de passe reste valide après la migration ; un faux reste refusé.
+        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'Motdepasse1', 'device_name' => 'x'])
+            ->assertOk();
+        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'Faux12345'])
+            ->assertUnprocessable();
+    }
+
+    public function test_mauvais_mot_de_passe_ne_rehache_pas(): void
+    {
+        $user = $this->importedUser();
+
+        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'Faux12345'])->assertUnprocessable();
+
+        $this->assertSame(10, self::cost($user));
+    }
+
+    public function test_mauvais_mot_de_passe_sur_un_hash_moins_couteux_complete_le_temps_de_reponse(): void
+    {
+        // Coût configuré plus élevé que le hash enregistré (cas réel : 12 contre 10 pour les comptes Supabase).
+        config(['hashing.bcrypt.rounds' => 12]);
+        Sleep::fake();
+        $user = $this->importedUser();
+
+        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'Faux12345'])->assertUnprocessable();
+
+        // Pause ≈ 3 fois la vérification au coût 10 (2^(12-10) − 1) : le total vaut une vérification au coût 12.
+        Sleep::assertSleptTimes(1);
+        Sleep::assertSlept(fn ($duration) => $duration->totalMicroseconds > 0, 1);
+    }
+
+    public function test_mauvais_mot_de_passe_au_cout_configure_sans_pause(): void
+    {
+        Sleep::fake();
+        $user = User::factory()->create(['password' => 'Motdepasse1']);
+
+        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'Faux12345'])->assertUnprocessable();
+
+        Sleep::assertNeverSlept();
+    }
+
+    public function test_mot_de_passe_oublie_tout_le_travail_part_dans_la_file(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+
+        $known = $this->postJson('/api/v1/auth/forgot-password', ['email' => strtoupper($user->email)])->assertOk();
+        $unknown = $this->postJson('/api/v1/auth/forgot-password', ['email' => 'inconnu@example.com'])->assertOk();
+
+        // Même réponse, même travail pendant la requête : une mise en file, aucun jeton créé.
+        $this->assertSame($known->json(), $unknown->json());
+        Queue::assertPushed(SendPasswordResetLink::class, 2);
+        Queue::assertPushed(SendPasswordResetLink::class, fn ($job) => $job->email === strtolower($user->email));
+        $this->assertSame(0, DB::table('password_reset_tokens')->count());
+        $this->assertInstanceOf(ShouldBeEncrypted::class, new SendPasswordResetLink('a@b.c'));
+    }
+
+    public function test_mot_de_passe_oublie_demandes_en_double_absorbees_et_jeton_a_usage_unique(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create();
+
+        $this->postJson('/api/v1/auth/forgot-password', ['email' => $user->email])->assertOk();
+        $this->postJson('/api/v1/auth/forgot-password', ['email' => $user->email])->assertOk();
+
+        Notification::assertSentToTimes($user, ResetPasswordLink::class, 1);
+
+        $token = null;
+        Notification::assertSentTo($user, ResetPasswordLink::class, function (ResetPasswordLink $n) use (&$token) {
+            $token = $n->token;
+
+            return true;
+        });
+        $payload = ['token' => $token, 'email' => $user->email, 'password' => 'Nouveau123', 'password_confirmation' => 'Nouveau123'];
+        $this->postJson('/api/v1/auth/reset-password', $payload)->assertOk();
+        $this->postJson('/api/v1/auth/reset-password', [...$payload, 'password' => 'Autre1234', 'password_confirmation' => 'Autre1234'])
+            ->assertUnprocessable();
+    }
+
+    public function test_un_tableau_a_la_place_de_l_email_renvoie_422(): void
+    {
+        $this->postJson('/api/v1/auth/login', ['email' => ['x'], 'password' => 'Faux12345'])
+            ->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->postJson('/api/v1/auth/forgot-password', ['email' => ['a' => 'b']])
+            ->assertUnprocessable()->assertJsonValidationErrors('email');
     }
 
     public function test_route_protegee_sans_connexion_renvoie_401(): void

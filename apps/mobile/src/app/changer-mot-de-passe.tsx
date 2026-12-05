@@ -43,7 +43,8 @@ export default function ChangePasswordScreen() {
     try {
       await updateOwnPassword(currentPassword, password);
       show("Mot de passe modifié");
-      router.back();
+      if (router.canGoBack()) router.back();
+      else router.replace("/compte");
     } catch (e: unknown) {
       setError(errorMessage(e, "Une erreur est survenue. Réessaie."));
     } finally {

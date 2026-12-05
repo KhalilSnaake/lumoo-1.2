@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SendPasswordResetLink;
 use App\Models\User;
-use App\Notifications\ResetPasswordLink;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
@@ -24,12 +24,11 @@ class PasswordResetController extends Controller
             'platform' => ['nullable', 'in:web,mobile'],
         ]);
 
-        $platform = $request->input('platform') === 'mobile' ? 'mobile' : 'web';
-        Password::sendResetLink(
-            ['email' => strtolower($request->string('email'))],
-            function (User $user, string $token) use ($platform) {
-                $user->notify(new ResetPasswordLink($token, $platform));
-            },
+        // Tout le travail (recherche du compte, jeton, mail) se fait dans la file : la réponse est
+        // immédiate et la même que le compte existe ou non (pas de différence de temps).
+        SendPasswordResetLink::dispatch(
+            strtolower($request->string('email')),
+            $request->input('platform') === 'mobile' ? 'mobile' : 'web',
         );
 
         return response()->json([

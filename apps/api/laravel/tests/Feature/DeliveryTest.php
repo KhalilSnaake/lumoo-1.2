@@ -51,6 +51,44 @@ class DeliveryTest extends TestCase
             ->assertJsonCount(1, 'data.0.items');
     }
 
+    public function test_le_livreur_ne_recoit_que_les_champs_utiles_a_la_livraison(): void
+    {
+        $moi = User::factory()->courier()->create();
+        $client = User::factory()->create();
+        $enCours = $this->order($moi);
+        $enCours->user_id = $client->id;
+        $enCours->payment_phone = '+22376000000';
+        $enCours->gps_lat = 12.6;
+        $enCours->gps_lng = -8.0;
+        $enCours->save();
+        $livree = $this->order($moi, Order::STATUS_DELIVERED);
+        $annulee = $this->order($moi, Order::STATUS_CANCELLED);
+        Sanctum::actingAs($moi);
+
+        $rows = collect($this->getJson('/api/v1/deliveries')->assertOk()->json('data'))->keyBy('id');
+
+        $open = $rows[$enCours->id];
+        foreach (['payment_phone', 'payment_proof_file_name', 'has_payment_proof', 'payment_proof_uploaded_at', 'user_id', 'livreur_id', 'delivery_code', 'updated_at'] as $hidden) {
+            $this->assertArrayNotHasKey($hidden, $open, $hidden);
+        }
+        $this->assertSame('+22370000000', $open['customer_phone']);
+        $this->assertSame('Adresse test', $open['address']);
+        $this->assertSame(12.6, $open['gps_lat']);
+        $this->assertSame('livraison', $open['payment_method']);
+        $this->assertSame(5000, $open['total_price']);
+        $this->assertCount(1, $open['items']);
+
+        // Commande terminée : plus de téléphone, d'adresse ni de GPS du client.
+        foreach ([$livree, $annulee] as $done) {
+            $row = $rows[$done->id];
+            $this->assertNull($row['customer_phone']);
+            $this->assertNull($row['address']);
+            $this->assertNull($row['gps_lat']);
+            $this->assertNull($row['gps_lng']);
+            $this->assertSame('Client', $row['customer_name']);
+        }
+    }
+
     public function test_un_client_ou_un_admin_n_a_pas_d_espace_livreur(): void
     {
         Sanctum::actingAs(User::factory()->create());

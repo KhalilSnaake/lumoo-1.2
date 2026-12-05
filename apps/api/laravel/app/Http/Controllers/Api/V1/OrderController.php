@@ -7,12 +7,15 @@ use App\Http\Resources\OrderItemResource;
 use App\Http\Resources\OrderResource;
 use App\Models\Order;
 use App\Models\PaymentMethod;
+use App\Models\PhoneVerification;
 use App\Support\OrderCart;
+use App\Support\PhoneNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
@@ -49,6 +52,16 @@ class OrderController extends Controller
             'payment_method.exists' => "Ce moyen de paiement n'est pas disponible.",
         ]);
 
+        // Réglage PHONE_VERIFICATION_REQUIRED : le numéro du client doit avoir été vérifié (code WhatsApp).
+        if (config('lumoo.phone.required')) {
+            $phone = PhoneNumber::normalizeMali($data['customer_phone']);
+            if (! $phone || ! PhoneVerification::isVerified($phone)) {
+                throw ValidationException::withMessages([
+                    'customer_phone' => 'Vérifiez votre numéro avec le code reçu par WhatsApp avant de commander.',
+                ]);
+            }
+        }
+
         ['lines' => $lines, 'total' => $total] = OrderCart::price($data['items']);
 
         $order = DB::transaction(function () use ($data, $lines, $total, $user) {
@@ -74,8 +87,15 @@ class OrderController extends Controller
 
     /**
      * Suivi par numéro (invité compris).
-     * Numéro seul → vue limitée (statut, articles, total, ville) ; numéro + bon code → vue complète.
+     * Numéro seul → vue limitée (statut, articles, total, ville) ; numéro + bon code → vue complète
+     * (nom, adresse, GPS, livreur). Le code de livraison n'est JAMAIS renvoyé ici.
      * Numéro inconnu ou code faux : même réponse 404, pour ne rien révéler.
+     *
+     * Codes faux comptés PAR COMMANDE, dans un compteur dédié (track_code_attempts), distinct
+     * de celui du livreur : un inconnu ne peut ni deviner le code par cette route, ni bloquer
+     * la remise du colis. Après Order::MAX_TRACK_CODE_ATTEMPTS échecs, la vue complète est
+     * refusée (429, même avec le bon code) pendant Order::TRACK_LOCK_HOURS heures ;
+     * la vue limitée (numéro seul) reste disponible.
      */
     public function track(Request $request): JsonResponse
     {
@@ -84,16 +104,71 @@ class OrderController extends Controller
             'delivery_code' => ['nullable', 'string', 'regex:/^\d{4}$/'],
         ]);
 
-        $order = Order::with(['items', 'livreur'])
-            ->whereKey(strtoupper(trim($data['order_id'])))
-            ->first();
-
+        $id = strtoupper(trim($data['order_id']));
         $code = $data['delivery_code'] ?? null;
-        if (! $order || ($code !== null && ! hash_equals($order->delivery_code, $code))) {
-            return response()->json(['message' => 'Commande introuvable. Vérifiez le numéro et le code.'], 404);
+        $notFound = fn () => response()->json(['message' => 'Commande introuvable. Vérifiez le numéro et le code.'], 404);
+
+        if ($code === null) {
+            $order = Order::with('items')->find($id);
+
+            return $order
+                ? response()->json(['data' => [...$this->trackBase($order), 'limited' => true]])
+                : $notFound();
         }
 
-        $base = [
+        return DB::transaction(function () use ($id, $code, $notFound) {
+            // Verrou de ligne : des essais simultanés ne peuvent pas dépasser la limite.
+            $order = Order::whereKey($id)->lockForUpdate()->first();
+            if (! $order) {
+                return $notFound();
+            }
+
+            if ($order->track_locked_until?->isFuture()) {
+                return response()->json([
+                    'message' => 'Trop de codes incorrects pour cette commande. Le suivi détaillé est bloqué pendant '
+                        .Order::TRACK_LOCK_HOURS.' heures. Le suivi par numéro seul reste disponible.',
+                ], 429);
+            }
+
+            $attempts = $order->track_locked_until !== null ? 0 : $order->track_code_attempts; // blocage expiré : nouvelle série
+            $counter = ['track_code_attempts' => $attempts, 'track_locked_until' => null];
+
+            $codeOk = hash_equals($order->delivery_code, $code);
+            if (! $codeOk) {
+                $counter['track_code_attempts'] = $attempts + 1;
+                if ($counter['track_code_attempts'] >= Order::MAX_TRACK_CODE_ATTEMPTS) {
+                    $counter['track_locked_until'] = now()->addHours(Order::TRACK_LOCK_HOURS);
+                }
+            }
+
+            // Compteur technique : mise à jour directe, sans toucher updated_at ni déclencher
+            // les notifications « commande modifiée ».
+            if ($counter['track_code_attempts'] !== $order->track_code_attempts || $order->track_locked_until !== null) {
+                Order::whereKey($order->id)->toBase()->update($counter);
+            }
+
+            if (! $codeOk) {
+                return $notFound();
+            }
+
+            $order->load(['items', 'livreur']);
+
+            return response()->json(['data' => [
+                ...$this->trackBase($order),
+                'limited' => false,
+                'customer_name' => $order->customer_name,
+                'address' => $order->address,
+                'gps_lat' => $order->gps_lat,
+                'gps_lng' => $order->gps_lng,
+                'livreur' => $order->livreur ? ['name' => $order->livreur->name, 'phone' => $order->livreur->phone] : null,
+            ]]);
+        });
+    }
+
+    /** Champs du suivi sans aucune donnée personnelle (ni nom, ni adresse, ni GPS, ni téléphone). */
+    private function trackBase(Order $order): array
+    {
+        return [
             'id' => $order->id,
             'status' => $order->status,
             'city' => $order->city,
@@ -102,21 +177,6 @@ class OrderController extends Controller
             'created_at' => $order->created_at?->toIso8601String(),
             'items' => OrderItemResource::collection($order->items),
         ];
-
-        if ($code === null) {
-            return response()->json(['data' => [...$base, 'limited' => true]]);
-        }
-
-        return response()->json(['data' => [
-            ...$base,
-            'limited' => false,
-            'delivery_code' => $order->delivery_code,
-            'customer_name' => $order->customer_name,
-            'address' => $order->address,
-            'gps_lat' => $order->gps_lat,
-            'gps_lng' => $order->gps_lng,
-            'livreur' => $order->livreur ? ['name' => $order->livreur->name, 'phone' => $order->livreur->phone] : null,
-        ]]);
     }
 
     /** Commandes du client connecté. */

@@ -6,9 +6,6 @@
     "runtimeVersion": {
       "policy": "appVersion"
     },
-    "updates": {
-      "url": "https://u.expo.dev/fc31e4b2-89be-4aa9-84b0-866a6e8df670"
-    },
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "lumoo",
@@ -68,9 +65,12 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "fc31e4b2-89be-4aa9-84b0-866a6e8df670"
+        "projectId": "45d9b314-3c0e-4266-976b-dab12bbe22fb"
       }
     },
-    "owner": "pymalien"
+    "owner": "lumoo-mobile",
+    "updates": {
+      "url": "https://u.expo.dev/45d9b314-3c0e-4266-976b-dab12bbe22fb"
+    }
   }
 }

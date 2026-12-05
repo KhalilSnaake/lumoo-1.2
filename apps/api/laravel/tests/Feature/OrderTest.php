@@ -167,7 +167,7 @@ class OrderTest extends TestCase
         $this->assertTrue($data['limited']);
         $this->assertSame('en_attente', $data['status']);
         $this->assertCount(1, $data['items']);
-        foreach (['customer_name', 'address', 'delivery_code', 'gps_lat', 'livreur', 'customer_phone'] as $private) {
+        foreach (['customer_name', 'address', 'delivery_code', 'gps_lat', 'gps_lng', 'livreur', 'customer_phone'] as $private) {
             $this->assertArrayNotHasKey($private, $data);
         }
     }
@@ -183,7 +183,8 @@ class OrderTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.limited', false)
             ->assertJsonPath('data.customer_name', 'Client')
-            ->assertJsonPath('data.livreur.name', 'Moussa');
+            ->assertJsonPath('data.livreur.name', 'Moussa')
+            ->assertJsonMissingPath('data.delivery_code');
     }
 
     public function test_suivi_code_faux_ou_numero_inconnu_meme_reponse(): void
@@ -204,6 +205,137 @@ class OrderTest extends TestCase
             $this->postJson('/api/v1/orders/track', ['order_id' => 'LUM-X-'.$i]);
         }
         $this->postJson('/api/v1/orders/track', ['order_id' => 'LUM-X-11'])->assertStatus(429);
+    }
+
+    public function test_suivi_ne_renvoie_jamais_le_code_de_livraison(): void
+    {
+        $order = $this->makeOrder();
+
+        $full = $this->postJson('/api/v1/orders/track', ['order_id' => $order->id, 'delivery_code' => '4821'])
+            ->assertOk()->json('data');
+
+        $this->assertFalse($full['limited']);
+        $this->assertArrayNotHasKey('delivery_code', $full);
+        $this->assertArrayNotHasKey('customer_phone', $full);
+        $this->assertStringNotContainsString('4821', json_encode($full));
+    }
+
+    public function test_suivi_codes_faux_bloquent_la_commande_meme_avec_le_bon_code(): void
+    {
+        $order = $this->makeOrder();
+
+        for ($i = 0; $i < Order::MAX_TRACK_CODE_ATTEMPTS; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.$i"]) // IP différente à chaque essai
+                ->postJson('/api/v1/orders/track', ['order_id' => $order->id, 'delivery_code' => sprintf('%04d', 1000 + $i)])
+                ->assertNotFound();
+        }
+
+        // Bon code, autre IP : refusé, sans rien révéler.
+        $locked = $this->withServerVariables(['REMOTE_ADDR' => '10.0.1.1'])
+            ->postJson('/api/v1/orders/track', ['order_id' => $order->id, 'delivery_code' => '4821'])
+            ->assertStatus(429);
+        $this->assertStringContainsString('Trop de codes incorrects', $locked->json('message'));
+        $this->assertNull($locked->json('data'));
+
+        // La vue limitée reste disponible, et le compteur du livreur n'a pas bougé.
+        $this->postJson('/api/v1/orders/track', ['order_id' => $order->id])->assertOk()->assertJsonPath('data.limited', true);
+        $this->assertSame(0, $order->fresh()->delivery_code_attempts);
+        $this->assertSame(Order::MAX_TRACK_CODE_ATTEMPTS, $order->fresh()->track_code_attempts);
+
+        // Le blocage expire : nouvelle série d'essais.
+        $this->travel(Order::TRACK_LOCK_HOURS)->hours();
+        $this->travel(1)->minutes();
+        $this->postJson('/api/v1/orders/track', ['order_id' => $order->id, 'delivery_code' => '4821'])
+            ->assertOk()->assertJsonPath('data.limited', false);
+        $this->assertSame(0, $order->fresh()->track_code_attempts);
+    }
+
+    public function test_suivi_avec_code_limite_par_numero_de_commande_quelle_que_soit_l_ip(): void
+    {
+        $order = $this->makeOrder();
+
+        for ($i = 0; $i < 30; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '10.1.0.'.$i])
+                ->postJson('/api/v1/orders/track', ['order_id' => $order->id, 'delivery_code' => '4821'])->assertOk();
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => '10.2.0.1'])
+            ->postJson('/api/v1/orders/track', ['order_id' => strtolower($order->id), 'delivery_code' => '4821'])
+            ->assertStatus(429);
+
+        // Le suivi par numéro seul reste ouvert (seule la limite par IP s'applique).
+        $this->withServerVariables(['REMOTE_ADDR' => '10.2.0.2'])
+            ->postJson('/api/v1/orders/track', ['order_id' => $order->id])->assertOk();
+    }
+
+    public function test_suivi_sans_code_ne_compte_pas_dans_la_limite_par_commande(): void
+    {
+        $order = $this->makeOrder();
+
+        // Quelqu'un qui connaît le numéro consulte en boucle depuis plusieurs IP…
+        for ($i = 0; $i < 40; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '10.3.0.'.$i])
+                ->postJson('/api/v1/orders/track', ['order_id' => $order->id])->assertOk();
+        }
+
+        // …le client garde son suivi détaillé.
+        $this->withServerVariables(['REMOTE_ADDR' => '10.4.0.1'])
+            ->postJson('/api/v1/orders/track', ['order_id' => $order->id, 'delivery_code' => '4821'])
+            ->assertOk()->assertJsonPath('data.limited', false);
+    }
+
+    public function test_suivi_avec_un_tableau_renvoie_422_et_non_500(): void
+    {
+        $this->postJson('/api/v1/orders/track', ['order_id' => ['x']])
+            ->assertUnprocessable()->assertJsonValidationErrors('order_id');
+        $this->postJson('/api/v1/orders/track', ['order_id' => ['x'], 'delivery_code' => '4821'])
+            ->assertUnprocessable()->assertJsonValidationErrors('order_id');
+        $this->postJson('/api/v1/orders/track', ['order_id' => 'LUM-X', 'delivery_code' => ['1234']])
+            ->assertUnprocessable()->assertJsonValidationErrors('delivery_code');
+    }
+
+    public function test_les_essais_du_suivi_ne_contournent_pas_la_limite_du_livreur(): void
+    {
+        $livreur = User::factory()->courier()->create();
+        $order = $this->makeOrder(status: Order::STATUS_DELIVERING);
+        $order->livreur_id = $livreur->id;
+        $order->save();
+
+        // Le livreur épuise ses 5 essais…
+        Sanctum::actingAs($livreur);
+        for ($i = 0; $i < Order::MAX_DELIVERY_CODE_ATTEMPTS; $i++) {
+            $this->postJson("/api/v1/deliveries/{$order->id}/confirm", ['delivery_code' => '0000', 'received_by' => 'Awa'])
+                ->assertUnprocessable();
+        }
+
+        // …le suivi public ne sert pas d'oracle : 5 essais au plus, puis blocage, et le code n'est jamais renvoyé.
+        $this->app['auth']->forgetGuards();
+        for ($i = 0; $i < Order::MAX_TRACK_CODE_ATTEMPTS; $i++) {
+            $this->postJson('/api/v1/orders/track', ['order_id' => $order->id, 'delivery_code' => sprintf('%04d', 1000 + $i)])
+                ->assertNotFound();
+        }
+        $this->postJson('/api/v1/orders/track', ['order_id' => $order->id, 'delivery_code' => '4821'])->assertStatus(429);
+
+        // La validation du livreur reste bloquée (seul l'admin clôture).
+        Sanctum::actingAs($livreur);
+        $this->postJson("/api/v1/deliveries/{$order->id}/confirm", ['delivery_code' => '4821', 'received_by' => 'Awa'])
+            ->assertStatus(429);
+        $this->assertSame(Order::STATUS_DELIVERING, $order->fresh()->status);
+    }
+
+    public function test_un_inconnu_ne_bloque_pas_la_validation_du_livreur(): void
+    {
+        $livreur = User::factory()->courier()->create();
+        $order = $this->makeOrder(status: Order::STATUS_DELIVERING);
+        $order->livreur_id = $livreur->id;
+        $order->save();
+
+        for ($i = 0; $i < Order::MAX_TRACK_CODE_ATTEMPTS + 1; $i++) {
+            $this->postJson('/api/v1/orders/track', ['order_id' => $order->id, 'delivery_code' => '0000']);
+        }
+
+        Sanctum::actingAs($livreur);
+        $this->postJson("/api/v1/deliveries/{$order->id}/confirm", ['delivery_code' => '4821', 'received_by' => 'Awa'])
+            ->assertNoContent();
     }
 
     // ─── Commandes du client ────────────────────────────────────────────────────

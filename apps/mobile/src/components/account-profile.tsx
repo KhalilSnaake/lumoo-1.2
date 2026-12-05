@@ -241,7 +241,13 @@ export function AccountProfile() {
       </Pressable>
 
       {/* Suppression de compte (exigence Google Play / RGPD) */}
-      {user.role !== "admin" ? (
+      {/* Compte livreur : l'API refuse la suppression (dossier d'identité conservé par Lumoo). */}
+      {user.role === "livreur" ? (
+        <Text className="mt-4 text-center font-body text-sm text-gray-600">
+          Pour supprimer un compte livreur, contactez Lumoo (contact@lumoo.ml).
+        </Text>
+      ) : null}
+      {user.role === "client" ? (
         <Pressable
           onPress={confirmDelete}
           disabled={deleting}

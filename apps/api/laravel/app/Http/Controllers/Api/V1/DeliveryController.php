@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Http\Resources\OrderResource;
+use App\Http\Resources\DeliveryResource;
 use App\Models\Order;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,8 +22,8 @@ class DeliveryController extends Controller
     {
         $request->validate(['per_page' => ['nullable', 'integer', 'min:1', 'max:200']]);
 
-        // OrderResource masque delivery_code : le livreur n'est ni admin ni propriétaire.
-        return OrderResource::collection(
+        // DeliveryResource : champs utiles à la livraison seulement (ni code, ni paiement, ni compte client).
+        return DeliveryResource::collection(
             $request->user()->deliveries()
                 ->with('items')
                 ->orderByDesc('created_at')

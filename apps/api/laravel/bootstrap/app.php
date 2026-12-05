@@ -7,6 +7,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -26,6 +27,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureRole::class,
             'not_blocked' => EnsureUserIsNotBlocked::class,
         ]);
+        // Compte bloqué et rôle vérifiés AVANT la liaison des modèles ({user}, {product}…) :
+        // sinon un non-admin recevrait 404 au lieu de 403 et pourrait sonder les identifiants existants.
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureUserIsNotBlocked::class);
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureRole::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

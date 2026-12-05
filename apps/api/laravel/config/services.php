@@ -44,6 +44,16 @@ return [
         'key' => env('SUPABASE_KEY'),
     ],
 
+    // Code de vérification du téléphone envoyé par WhatsApp (API Cloud de Meta), avec un modèle de
+    // message « Authentification » approuvé. Voir App\Support\PhoneCode\WhatsAppCodeSender.
+    'whatsapp' => [
+        'token' => env('WHATSAPP_TOKEN'),
+        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+        'template' => env('WHATSAPP_TEMPLATE', 'lumoo_code'),
+        'template_language' => env('WHATSAPP_TEMPLATE_LANGUAGE', 'fr'),
+        'api_version' => env('WHATSAPP_API_VERSION', 'v21.0'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

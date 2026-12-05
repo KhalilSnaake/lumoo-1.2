@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'device_id', 'customer_name', 'customer_phone', 'address', 'city',
     'gps_lat', 'gps_lng', 'payment_method', 'payment_phone',
 ])]
-#[Hidden(['delivery_code', 'delivery_code_attempts', 'payment_proof_path'])]
+#[Hidden(['delivery_code', 'delivery_code_attempts', 'track_code_attempts', 'track_locked_until', 'payment_proof_path'])]
 class Order extends Model
 {
     public const STATUS_PENDING = 'en_attente';
@@ -40,6 +40,13 @@ class Order extends Model
     /** Nombre d'essais de code de livraison autorisés. */
     public const MAX_DELIVERY_CODE_ATTEMPTS = 5;
 
+    /**
+     * Suivi public : codes faux tolérés par commande avant de bloquer la vue complète,
+     * et durée du blocage (le compteur repart de zéro à son expiration).
+     */
+    public const MAX_TRACK_CODE_ATTEMPTS = 5;
+    public const TRACK_LOCK_HOURS = 24;
+
     public $incrementing = false;
 
     protected $keyType = 'string';
@@ -51,6 +58,8 @@ class Order extends Model
             'gps_lat' => 'float',
             'gps_lng' => 'float',
             'delivery_code_attempts' => 'integer',
+            'track_code_attempts' => 'integer',
+            'track_locked_until' => 'datetime',
             'delivered_at' => 'datetime',
             'payment_proof_uploaded_at' => 'datetime',
         ];

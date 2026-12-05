@@ -4,7 +4,7 @@
 > Demandez-lui « où en est-on ? », « comment je démarre le projet ? » ou « mets à jour l'état ».
 > Jamais de secret ici (mots de passe, clés, contenu des `.env`).
 
-**Dernière mise à jour : 2026-12-04**
+**Dernière mise à jour : 2026-12-05**
 
 ---
 
@@ -58,8 +58,8 @@ Contrat de toutes les routes : [`docs/api/CONTRAT_API.md`](api/CONTRAT_API.md).
 - 🟠 **Import des commandes Supabase** : pas encore écrit. Il s'appuiera sur la correspondance des
   comptes gardée par `supabase:import-users`.
 - 🟡 Appli mobile pas encore configurée chez Khalil (`apps/mobile/.env` absent).
-- 🟡 Le site compilé fait ~1 Mo en un seul fichier (409 Ko compressé, `vite-plugin-singlefile`). À
-  revoir pour les réseaux lents avant la mise en ligne (Sprint 2).
+- ✅ Poids du site réglé (2026-12-05, Sprint 2) : un visiteur télécharge ~144 Ko compressés au lieu
+  de 409 Ko. Voir le journal.
 - ⚪ **Paiement NG Pay** (NG System, xtransfert.net) : étudié, **rien intégré** (décision du
   2026-12-04 : ne rien intégrer pour l'instant). 2 adresses (`/ngpay/payLink`,
   `/ngpay/check/status`) ; Orange Money, Moov, Sama Money, Wave, carte. Limites : pas d'environnement
@@ -192,10 +192,10 @@ Objectif : site et mobile sans bug bloquant sur la nouvelle API.
 
 ### Sprint 2 — Site rapide sur les réseaux du Mali
 Objectif : un site léger, qui s'ouvre vite en 3G, et propre côté accessibilité.
-- [ ] **Arrêter le « fichier unique »** : aujourd'hui `vite-plugin-singlefile` met tout le site dans
+- [x] **Arrêter le « fichier unique »** (2026-12-05) : aujourd'hui `vite-plugin-singlefile` met tout le site dans
   une seule page HTML. Le navigateur ne garde donc rien en cache, et chaque visiteur télécharge
   aussi tout l'espace admin. Il faut repasser au découpage normal de Vite.
-- [ ] **Charger l'admin à part** (`React.lazy`) : `AdminPanel` et la bibliothèque Excel ne doivent
+- [x] **Charger l'admin à part** (2026-12-05) (`React.lazy`) : `AdminPanel` et la bibliothèque Excel ne doivent
   être téléchargés que par les admins.
 - [ ] **Découper `AdminPanel.tsx`** (3 400 lignes) : un fichier par onglet (tableau de bord,
   commandes, produits, utilisateurs, livreurs, paiements, messages, publicités).
@@ -285,3 +285,9 @@ _(aucun retour pour l'instant)_
   Nouvelle commande `supabase:import-users` (commit `42d7fd8`, non poussé, 116 tests verts) ;
   8 comptes importés en local. Mot de passe de la base Supabase à réinitialiser (urgent). NG Pay
   étudié, rien intégré.
+- **2026-12-05** — Sprint 2 commencé (Khalil prend la recette et le mobile). Fichier unique retiré,
+  fenêtres chargées à la demande (admin, compte, connexion, suivi, pages légales…), React dans un
+  fichier à part, cache d'un an sur `/assets/` (`vercel.json`), logo sorti du code (image base64 de
+  300 Ko → `public/logo-lumoo.webp`, 33 Ko). Premier chargement : 144 Ko compressés au lieu de
+  409 Ko ; l'admin (55 Ko) n'est chargé que par les admins. Après une mise en ligne, une page restée
+  ouverte se recharge une fois au lieu de bloquer. Testé dans Chromium (accueil, suivi de commande).

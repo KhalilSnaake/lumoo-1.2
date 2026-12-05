@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import {
   CartProvider, useCart,
   OrderProvider,
@@ -19,21 +19,26 @@ import ProductGrid from './components/ProductGrid';
 import CartSidebar from './components/CartSidebar';
 import CartBuilder from './components/CartBuilder';
 import FloatingCartButton from './components/FloatingCartButton';
-import AdminPanel from './components/AdminPanel';
-import UserManagement from './components/UserManagement';
-import UserDashboard from './components/UserDashboard';
 import WhatsAppButton from './components/WhatsAppButton';
 import PopularProducts from './components/PopularProducts';
 import Testimonials from './components/Testimonials';
-import AuthPage from './components/AuthPage';
 import Footer from './components/Footer';
-import OrderTracker from './components/OrderTracker';
 import AdBanner from './components/AdBanner';
-import LegalModal from './components/LegalModal';
-import AboutPage from './components/AboutPage';
-import AccountDeletionModal from './components/AccountDeletionModal';
-import ContactForm from './components/ContactForm';
-import ResetPasswordModal from './components/ResetPasswordModal';
+import LazyFallback from './components/LazyFallback';
+import { lazyWithReload } from './utils/lazy';
+
+// Fenêtres ouvertes à la demande : téléchargées seulement quand on les ouvre.
+// L'admin (et la bibliothèque Excel) n'est ainsi jamais chargé par les clients.
+const AdminPanel = lazyWithReload(() => import('./components/AdminPanel'));
+const UserManagement = lazyWithReload(() => import('./components/UserManagement'));
+const UserDashboard = lazyWithReload(() => import('./components/UserDashboard'));
+const AuthPage = lazyWithReload(() => import('./components/AuthPage'));
+const OrderTracker = lazyWithReload(() => import('./components/OrderTracker'));
+const LegalModal = lazyWithReload(() => import('./components/LegalModal'));
+const AboutPage = lazyWithReload(() => import('./components/AboutPage'));
+const AccountDeletionModal = lazyWithReload(() => import('./components/AccountDeletionModal'));
+const ContactForm = lazyWithReload(() => import('./components/ContactForm'));
+const ResetPasswordModal = lazyWithReload(() => import('./components/ResetPasswordModal'));
 
 export default function App() {
   return (
@@ -179,13 +184,16 @@ function MainApp() {
         categories={categories}
       />
 
-      {showTracker && <OrderTracker onClose={() => setShowTracker(false)} />}
+      <Suspense fallback={<LazyFallback />}>
+        {showTracker && <OrderTracker onClose={() => setShowTracker(false)} />}
+      </Suspense>
 
       <CartSidebar />
       <CartBuilder />
       <FloatingCartButton />
       <WhatsAppButton />
 
+      <Suspense fallback={<LazyFallback />}>
       {showAdmin && <AdminPanel initialOrderId={typeof showAdmin === 'string' ? showAdmin : undefined} onClose={() => setShowAdmin(false)} />}
       {showUsers && <UserManagement onClose={() => setShowUsers(false)} />}
       {showDashboard && <UserDashboard initialOrderId={typeof showDashboard === 'string' ? showDashboard : undefined} onClose={() => setShowDashboard(false)} />}
@@ -217,6 +225,7 @@ function MainApp() {
           </div>
         </div>
       )}
+      </Suspense>
     </div>
   );
 }

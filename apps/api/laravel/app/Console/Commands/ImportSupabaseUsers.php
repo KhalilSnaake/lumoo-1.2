@@ -58,7 +58,7 @@ class ImportSupabaseUsers extends Command
 
         $this->info(count($rows).' compte(s) dans Supabase.');
         $map = $this->loadMap();
-        $local = User::query()->get(['id', 'email'])->mapWithKeys(fn (User $u) => [Str::lower($u->email) => $u->id]);
+        $local = User::query()->whereNotNull('email')->get(['id', 'email'])->mapWithKeys(fn (User $u) => [Str::lower($u->email) => $u->id]);
 
         foreach ($rows as $row) {
             $id = (string) $row['id'];

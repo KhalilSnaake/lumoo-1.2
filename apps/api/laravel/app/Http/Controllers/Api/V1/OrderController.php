@@ -52,10 +52,16 @@ class OrderController extends Controller
             'payment_method.exists' => "Ce moyen de paiement n'est pas disponible.",
         ]);
 
-        // Réglage PHONE_VERIFICATION_REQUIRED : le numéro du client doit avoir été vérifié (code WhatsApp).
-        if (config('lumoo.phone.required')) {
+        // Sans connexion : le numéro doit TOUJOURS avoir été vérifié par code WhatsApp (le site et
+        // l'application connectent d'ailleurs le client juste après le code : la commande est alors
+        // rattachée à son compte). Connecté : seulement si PHONE_VERIFICATION_REQUIRED est activé ;
+        // le numéro vérifié du compte suffit alors.
+        if (! $user || config('lumoo.phone.required')) {
             $phone = PhoneNumber::normalizeMali($data['customer_phone']);
-            if (! $phone || ! PhoneVerification::isVerified($phone)) {
+            $verified = $phone && (
+                ($user?->hasVerifiedPhone() && $user->phone === $phone) || PhoneVerification::isVerified($phone)
+            );
+            if (! $verified) {
                 throw ValidationException::withMessages([
                     'customer_phone' => 'Vérifiez votre numéro avec le code reçu par WhatsApp avant de commander.',
                 ]);

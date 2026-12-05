@@ -16,6 +16,10 @@ class UserResource extends JsonResource
             'name' => $this->name,
             'email' => $this->email,
             'phone' => $this->phone,
+            // Numéro prouvé par un code WhatsApp (connexion par code possible).
+            'phone_verified' => $this->phone_verified_at !== null,
+            // Faux pour un compte créé par code : il peut définir un mot de passe sans l'actuel.
+            'has_password' => (bool) $this->has_password,
             'role' => $this->role,
             'avatar' => PublicImage::forRequest($this->avatar),
             'blocked' => $this->blocked,

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\PaymentMethod;
+use App\Models\PhoneVerification;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -31,6 +32,9 @@ class OrderTest extends TestCase
             $method->id = $id;
             $method->save();
         }
+
+        // Sans connexion, une commande exige un numéro vérifié par code WhatsApp.
+        PhoneVerification::create(['phone' => '+22370112233', 'verified_at' => now()]);
     }
 
     private function payload(array $overrides = []): array

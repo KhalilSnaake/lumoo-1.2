@@ -326,7 +326,14 @@ export default function UtilisateursTab() {
               </div>
               <div>
                 <dt className="text-xs font-bold uppercase tracking-wide text-gray-700">Téléphone</dt>
-                <dd className="mt-1 text-base font-semibold text-gray-900">{selectedUserDetail.phone || 'Non renseigné'}</dd>
+                <dd className="mt-1 text-base font-semibold text-gray-900">
+                  {selectedUserDetail.phone || 'Non renseigné'}
+                  {selectedUserDetail.phone ? (
+                    <span className="ml-2 text-sm font-medium text-gray-700">
+                      {selectedUserDetail.phoneVerified ? '(vérifié par code WhatsApp)' : '(non vérifié)'}
+                    </span>
+                  ) : null}
+                </dd>
               </div>
               <div>
                 <dt className="text-xs font-bold uppercase tracking-wide text-gray-700">Statut du compte</dt>

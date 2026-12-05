@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Controllers\Api\V1\AuthController;
 use App\Support\PhoneCode\CodeSender;
 use App\Support\PhoneCode\LogCodeSender;
 use App\Support\PhoneCode\WhatsAppCodeSender;
@@ -48,10 +49,13 @@ class AppServiceProvider extends ServiceProvider
         // Toutes les routes de l'API.
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?: $request->ip()));
 
-        // Connexion / inscription / mot de passe : 5 essais par minute pour un même email,
+        // Connexion / inscription / mot de passe : 5 essais par minute pour un même identifiant
+        // (e-mail ou numéro, normalisé : « 70 11 22 33 » et « +22370112233 » comptent ensemble),
         // 20 par minute pour une même adresse IP (anti force brute).
         RateLimiter::for('auth', fn (Request $request) => [
-            Limit::perMinute(5)->by('email:'.strtolower(self::stringInput($request, 'email')).'|'.$request->ip()),
+            Limit::perMinute(5)->by('login:'.AuthController::normalizeLogin(
+                self::stringInput($request, 'login') ?: self::stringInput($request, 'email'),
+            ).'|'.$request->ip()),
             Limit::perMinute(20)->by('ip:'.$request->ip()),
         ]);
 

@@ -220,7 +220,7 @@ class AuthTest extends TestCase
         for ($i = 0; $i < 2; $i++) {
             $this->postJson('/api/v1/auth/login', ['email' => 'inconnu@example.com', 'password' => 'Faux12345'])
                 ->assertUnprocessable()
-                ->assertJsonPath('errors.email.0', 'Email ou mot de passe incorrect.');
+                ->assertJsonPath('errors.email.0', 'Identifiant ou mot de passe incorrect.');
         }
     }
 

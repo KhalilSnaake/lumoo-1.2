@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Support\PhoneAccounts;
+use App\Support\PhoneNumber;
 use App\Support\PublicImage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,6 +16,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Sleep;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -53,25 +56,33 @@ class AuthController extends Controller
         return $this->startSession($request, $user, 201);
     }
 
+    /**
+     * Identifiant + mot de passe. `login` accepte l'e-mail OU le numéro de téléphone ; l'ancien champ
+     * `email` reste accepté le temps que les clients soient à jour. Un numéro ne connecte qu'au compte
+     * dont il est le numéro VÉRIFIÉ ; sinon même échec générique qu'un mauvais mot de passe.
+     */
     public function login(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'email' => ['required', 'string', 'email'],
+            'login' => ['required_without:email', 'nullable', 'string', 'max:254'],
+            'email' => ['required_without:login', 'nullable', 'string', 'max:254'],
             'password' => ['required', 'string'],
             'device_name' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $user = User::where('email', strtolower($data['email']))->first();
+        // L'erreur est rendue sur le champ que le client a envoyé.
+        $field = filled($data['login'] ?? null) ? 'login' : 'email';
+        $user = self::findByLogin((string) $data[$field]);
 
-        // Email inconnu : on calcule quand même un hachage (factice), pour que le temps de réponse
-        // ne révèle pas quels comptes existent.
+        // Identifiant inconnu : on calcule quand même un hachage (factice), pour que le temps de
+        // réponse ne révèle pas quels comptes existent.
         if (! $user) {
             Hash::check($data['password'], self::dummyHash());
         }
 
-        // Même message, que l'email existe ou non : on ne révèle pas quels comptes existent.
+        // Même message dans tous les cas : on ne révèle pas quels comptes existent.
         if (! $user || ! self::checkPassword($data['password'], $user)) {
-            throw ValidationException::withMessages(['email' => 'Email ou mot de passe incorrect.']);
+            throw ValidationException::withMessages([$field => 'Identifiant ou mot de passe incorrect.']);
         }
 
         if ($user->blocked) {
@@ -79,6 +90,84 @@ class AuthController extends Controller
         }
 
         return $this->startSession($request, $user);
+    }
+
+    /** E-mail (contient « @ ») ou numéro malien vérifié. Utilisé aussi pour la clé de limite `auth`. */
+    public static function normalizeLogin(string $login): string
+    {
+        $login = trim($login);
+        if (str_contains($login, '@')) {
+            return strtolower($login);
+        }
+
+        return PhoneNumber::normalizeMali($login) ?? strtolower($login);
+    }
+
+    private static function findByLogin(string $login): ?User
+    {
+        $login = self::normalizeLogin($login);
+
+        if (str_contains($login, '@')) {
+            return User::where('email', $login)->first();
+        }
+
+        return str_starts_with($login, '+223') ? User::findByVerifiedPhone($login) : null;
+    }
+
+    /**
+     * Connexion par code WhatsApp (sans mot de passe). Le code prouve le numéro : on ouvre le compte
+     * dont c'est le numéro VÉRIFIÉ, sinon on crée un compte client lié au numéro (`name` facultatif,
+     * utilisé seulement à la création). Réservée aux clients : un admin ou un livreur se connecte
+     * avec son identifiant et son mot de passe.
+     */
+    public function phoneLogin(Request $request): JsonResponse
+    {
+        $phone = PhoneVerificationController::phone($request);
+        $data = $request->validate([
+            'code' => ['required', 'string', 'digits:6'],
+            'name' => ['nullable', 'string', 'min:2', 'max:120'],
+            'device_name' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $result = PhoneAccounts::consumeCode($phone, $data['code']);
+        if (! $result['verified']) {
+            return response()->json([
+                'message' => PhoneAccounts::wrongCodeMessage($result['attempts_left']),
+                'errors' => ['code' => [PhoneAccounts::wrongCodeMessage($result['attempts_left'])]],
+                'attempts_left' => $result['attempts_left'],
+            ], 422);
+        }
+
+        $user = PhoneAccounts::findOrCreate($phone, isset($data['name']) ? trim($data['name']) : null);
+
+        if ($user->role !== User::ROLE_CLIENT) {
+            return response()->json([
+                'message' => 'La connexion par code est réservée aux clients. Connectez-vous avec votre identifiant et votre mot de passe.',
+            ], 403);
+        }
+
+        if ($user->blocked) {
+            return response()->json(['message' => 'Votre compte est bloqué. Contactez un administrateur.'], 423);
+        }
+
+        return $this->startSession($request, $user);
+    }
+
+    /**
+     * Un utilisateur connecté prouve son numéro par code (profil). Si un compte créé par code possède
+     * déjà ce numéro, ses commandes sont rattachées à ce compte-ci (voir PhoneAccounts::attachToUser).
+     */
+    public function verifyPhone(Request $request): UserResource
+    {
+        $phone = PhoneVerificationController::phone($request);
+        $code = $request->validate(['code' => ['required', 'string', 'digits:6']])['code'];
+
+        $result = PhoneAccounts::consumeCode($phone, $code);
+        if (! $result['verified']) {
+            throw ValidationException::withMessages(['code' => PhoneAccounts::wrongCodeMessage($result['attempts_left'])]);
+        }
+
+        return new UserResource(PhoneAccounts::attachToUser($request->user(), $phone));
     }
 
     public function logout(Request $request): Response
@@ -103,8 +192,11 @@ class AuthController extends Controller
 
     public function updateMe(Request $request): UserResource
     {
+        $user = $request->user();
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'min:2', 'max:120'],
+            // Un compte sans e-mail (créé par code) peut en ajouter un ; il ne se change pas ensuite ici.
+            'email' => ['sometimes', 'nullable', 'string', 'email', 'max:254', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => ['sometimes', 'string', 'regex:/^\+?[0-9 ]{8,16}$/'],
             // Avatar : uniquement une image envoyée à l'API (pas d'URL externe arbitraire).
             'avatar' => ['sometimes', 'nullable', 'string', 'max:500', PublicImage::rule()],
@@ -114,7 +206,26 @@ class AuthController extends Controller
             'gps_lng' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
         ]);
 
-        $user = $request->user();
+        if (array_key_exists('email', $data)) {
+            $email = $data['email'] === null || $data['email'] === '' ? null : strtolower($data['email']);
+            unset($data['email']);
+            if ($email !== $user->email) {
+                if ($user->email !== null) {
+                    throw ValidationException::withMessages(['email' => "Pour changer d'adresse e-mail, contactez Lumoo."]);
+                }
+                $user->email = $email;
+            }
+        }
+
+        // Numéro vérifié : il ne se remplace que par un nouveau code (POST /auth/me/phone), sinon le
+        // compte perdrait sa connexion par code. Le même numéro, écrit autrement, est ignoré.
+        if (array_key_exists('phone', $data) && $user->hasVerifiedPhone()) {
+            if (PhoneNumber::normalizeMali($data['phone']) !== $user->phone) {
+                throw ValidationException::withMessages(['phone' => 'Pour changer de numéro, vérifiez le nouveau numéro avec le code reçu sur WhatsApp.']);
+            }
+            unset($data['phone']);
+        }
+
         $user->fill(array_map(fn ($v) => $v ?? '', array_diff_key($data, ['gps_lat' => 1, 'gps_lng' => 1])));
         if (array_key_exists('gps_lat', $data)) $user->gps_lat = $data['gps_lat'];
         if (array_key_exists('gps_lng', $data)) $user->gps_lng = $data['gps_lng'];
@@ -125,17 +236,19 @@ class AuthController extends Controller
 
     public function updatePassword(Request $request): Response
     {
+        $user = $request->user();
+        // Compte créé par code : pas de mot de passe actuel à donner, il en définit un.
         $data = $request->validate([
-            'current_password' => ['required', 'string'],
+            'current_password' => [$user->has_password ? 'required' : 'nullable', 'string'],
             'password' => ['required', 'confirmed', self::passwordRule()],
         ]);
 
-        $user = $request->user();
-        if (! Hash::check($data['current_password'], $user->password)) {
+        if ($user->has_password && ! Hash::check($data['current_password'], $user->password)) {
             throw ValidationException::withMessages(['current_password' => 'Le mot de passe actuel est incorrect.']);
         }
 
         $user->password = $data['password'];
+        $user->has_password = true;
         $user->save();
 
         // Les autres appareils connectés sont déconnectés.

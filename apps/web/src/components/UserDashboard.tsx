@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext';
 import Logo from './Logo';
 import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from './PaymentLogos';
 import MaliPhoneInput from './MaliPhoneInput';
+import OwnPhoneVerification from './OwnPhoneVerification';
 import LocationPicker from './LocationPicker';
 import { SkeletonGroup, OrderCardSkeleton, repeat } from './Skeleton';
 
@@ -37,6 +38,7 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
   // Profile edit form state
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
+  const [editEmail, setEditEmail] = useState('');
   const [editPassword, setEditPassword] = useState('');
   const [editCurrentPassword, setEditCurrentPassword] = useState('');
   const [editAvatar, setEditAvatar] = useState('');
@@ -68,6 +70,7 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
     if (user) {
       setEditName(user.name);
       setEditPhone(user.phone);
+      setEditEmail(user.email);
       setEditAvatar(user.avatar);
       setEditAddress(user.address || '');
       setEditCity(user.city || '');
@@ -132,7 +135,8 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
       showToast('Le mot de passe doit faire au moins 8 caractères', 'error');
       return;
     }
-    if (editPassword && !editCurrentPassword) {
+    // Compte créé par code WhatsApp : il définit son premier mot de passe sans « mot de passe actuel ».
+    if (editPassword && user.hasPassword && !editCurrentPassword) {
       showToast('Saisissez votre mot de passe actuel pour le changer', 'error');
       return;
     }
@@ -141,7 +145,10 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
     try {
       const result = await updateUser(user.id, {
         name: editName.trim(),
-        phone: editPhone,
+        // Un compte sans e-mail peut en ajouter un (il ne se change plus ensuite).
+        email: !user.email && editEmail.trim() ? editEmail.trim() : undefined,
+        // Un numéro vérifié ne change que par un nouveau code (section « Changer de numéro »).
+        phone: user.phoneVerified ? undefined : editPhone,
         avatar: editAvatar,
         address: editAddress.trim(),
         city: editCity,
@@ -221,8 +228,10 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                     </div>
                     <div>
                       <h2 className="text-2xl font-black text-gray-800">{user.name}</h2>
-                      <p className="mt-1 break-all text-sm font-medium text-gray-700">{user.email}</p>
-                      <p className="mt-1 text-sm font-medium text-gray-700">{user.phone}</p>
+                      {user.email ? <p className="mt-1 break-all text-sm font-medium text-gray-700">{user.email}</p> : null}
+                      <p className="mt-1 text-sm font-medium text-gray-700">
+                        {user.phone}{user.phoneVerified ? <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-900">vérifié</span> : null}
+                      </p>
                       <div className="mt-2 flex gap-2">
                         <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-900">{user.role === 'admin' ? 'Administrateur' : user.role === 'livreur' ? 'Livreur' : 'Client'}</span>
                         <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-gray-700">Inscrit le {new Date(user.createdAt).toLocaleDateString('fr-FR')}</span>
@@ -258,6 +267,8 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                       </dd>
                     </div>
                   </dl>
+
+                  <OwnPhoneVerification />
 
                   <button
                     type="button"
@@ -318,24 +329,57 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                       />
                     </div>
                     <div>
-                      <label htmlFor="profile-email" className="mb-1 block text-sm font-semibold text-gray-800">Adresse e-mail (non modifiable)</label>
-                      <input 
-                        id="profile-email"
-                        type="email" 
-                        value={user.email}
-                        readOnly
-                        autoComplete="email"
-                        className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-100 px-4 py-3 text-base text-gray-700"
-                      />
+                      {user.email ? (
+                        <>
+                          <label htmlFor="profile-email" className="mb-1 block text-sm font-semibold text-gray-800">Adresse e-mail (non modifiable)</label>
+                          <input
+                            id="profile-email"
+                            type="email"
+                            value={user.email}
+                            readOnly
+                            autoComplete="email"
+                            className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-100 px-4 py-3 text-base text-gray-700"
+                          />
+                        </>
+                      ) : (
+                        <>
+                          <label htmlFor="profile-email" className="mb-1 block text-sm font-semibold text-gray-800">Adresse e-mail (facultatif)</label>
+                          <input
+                            id="profile-email"
+                            type="email"
+                            value={editEmail}
+                            onChange={e => setEditEmail(e.target.value)}
+                            autoComplete="email"
+                            maxLength={254}
+                            aria-describedby="profile-email-help"
+                            className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100"
+                          />
+                          <p id="profile-email-help" className="mt-1 text-sm text-gray-600">Utile pour vous connecter par e-mail et recevoir un lien si vous oubliez votre mot de passe.</p>
+                        </>
+                      )}
                     </div>
                     <div>
                       <label htmlFor="profile-phone" className="mb-1 block text-sm font-semibold text-gray-800">Téléphone</label>
-                      <MaliPhoneInput 
-                        id="profile-phone"
-                        value={editPhone} 
-                        onChange={setEditPhone} 
-                        required 
-                      />
+                      {user.phoneVerified ? (
+                        <>
+                          <input
+                            id="profile-phone"
+                            type="tel"
+                            value={user.phone}
+                            readOnly
+                            aria-describedby="profile-phone-help"
+                            className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-100 px-4 py-3 text-base text-gray-700"
+                          />
+                          <p id="profile-phone-help" className="mt-1 text-sm text-gray-600">Numéro vérifié : pour en changer, utilisez « Changer de numéro » sur votre profil.</p>
+                        </>
+                      ) : (
+                        <MaliPhoneInput
+                          id="profile-phone"
+                          value={editPhone}
+                          onChange={setEditPhone}
+                          required
+                        />
+                      )}
                     </div>
 
                     <div>
@@ -394,14 +438,14 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                     </section>
 
                     <div className="pt-2">
-                      <label htmlFor="profile-password" className="mb-1 block text-sm font-semibold text-gray-800">Nouveau mot de passe (facultatif)</label>
+                      <label htmlFor="profile-password" className="mb-1 block text-sm font-semibold text-gray-800">{user.hasPassword ? 'Nouveau mot de passe (facultatif)' : 'Définir un mot de passe (facultatif)'}</label>
                       <div className="relative">
                         <input 
                           id="profile-password"
                           type={showPassword ? "text" : "password"} 
                           value={editPassword} 
                           onChange={e => setEditPassword(e.target.value)} 
-                          placeholder="Laisser vide pour garder l'actuel"
+                          placeholder={user.hasPassword ? "Laisser vide pour garder l'actuel" : '8 caractères, lettres et chiffres'}
                           autoComplete="new-password"
                           minLength={8}
                           maxLength={128}
@@ -422,7 +466,7 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                       </div>
                     </div>
 
-                    {editPassword && (
+                    {editPassword && user.hasPassword && (
                       <div>
                         <label htmlFor="profile-current-password" className="mb-1 block text-sm font-semibold text-gray-800">Mot de passe actuel</label>
                         <input

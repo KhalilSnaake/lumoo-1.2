@@ -11,7 +11,8 @@ export function MaliPhoneInput({
   label?: string;
   placeholder?: string;
 }) {
-  const digits = value.replace("+223 ", "").replace(/\s/g, "").slice(0, 8);
+  // Accepte « +223 70112233 », « +22370112233 » (numéro vérifié) ou 8 chiffres.
+  const digits = value.replace(/^\+223\s*/, "").replace(/\D/g, "").slice(0, 8);
   const handle = (t: string) => {
     const d = t.replace(/\D/g, "").slice(0, 8);
     onChange(d ? `+223 ${d}` : "");

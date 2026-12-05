@@ -2,7 +2,7 @@ import { useState, useEffect, type ReactNode } from "react";
 import { View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Check, ChevronLeft, Copy } from "lucide-react-native";
+import { Check, ChevronLeft, Copy, Smartphone } from "lucide-react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
@@ -101,7 +101,8 @@ export default function CheckoutScreen() {
   ).map((m) => ({ ...m, logo: PM_LOGOS[m.id] }));
   const selected = payments.find((p) => p.id === paymentMethod);
 
-  const phoneVerification = usePhoneVerification(phone);
+  // Sans compte : code WhatsApp obligatoire ; il connecte le client (commande rattachée à son compte).
+  const phoneVerification = usePhoneVerification(phone, { name });
   const phoneReady = phone.replace(/\D/g, "").length >= 11;
 
   const canProceed = !!(name && phone && address && city) && phoneVerification.canOrder;
@@ -208,7 +209,7 @@ export default function CheckoutScreen() {
               <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Nom complet *</Text>
               <TextInput value={name} onChangeText={setName} placeholder="Ex : Aïssata Traoré" placeholderTextColor="#9CA3AF" accessibilityLabel="Nom complet" className="min-h-12 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 font-body text-gray-900" />
             </View>
-            <MaliPhoneInput value={phone} onChange={setPhone} label="Téléphone *" />
+            <MaliPhoneInput value={phone} onChange={setPhone} label="Téléphone (WhatsApp) *" />
             <PhoneVerificationBox verification={phoneVerification} phoneReady={phoneReady} />
             <View>
               <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Adresse de livraison *</Text>
@@ -268,6 +269,13 @@ export default function CheckoutScreen() {
               <Text className="font-body text-[11px] uppercase tracking-widest text-white opacity-80">🔒 Code de livraison</Text>
               <Text className="mt-1 font-display text-3xl text-white" style={{ letterSpacing: 6 }}>{deliveryCode}</Text>
               <Text className="mt-1 text-center font-body text-[11px] text-white opacity-80">Gardez ce code : il sert au suivi et à la remise au livreur.</Text>
+            </View>
+            <View accessibilityRole="text" className="w-full flex-row items-start gap-2 rounded-2xl border border-green-100 bg-white p-4">
+              <Smartphone size={20} color="#15803d" />
+              <Text className="flex-1 font-body text-sm text-gray-700">
+                <Text className="font-display-semibold text-gray-900">Retrouve tes commandes à tout moment avec ton numéro.</Text>{" "}
+                Onglet Commandes ou Compte : connexion par « Code WhatsApp », sans mot de passe.
+              </Text>
             </View>
             <Pressable
               onPress={copyInfos}

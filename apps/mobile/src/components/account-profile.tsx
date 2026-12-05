@@ -6,6 +6,7 @@ import { useAuth, apiDeleteOwnAccount } from "@lumoo/core";
 import { MaliPhoneInput } from "@/components/MaliPhoneInput";
 import { CityPicker } from "@/components/CityPicker";
 import { NotificationPreferences } from "@/components/notification-preferences";
+import { OwnPhoneVerification } from "@/components/own-phone-verification";
 
 const ROLE_LABELS: Record<string, string> = {
   client: "Client",
@@ -27,6 +28,7 @@ export function AccountProfile() {
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState("");
   const [editPhone, setEditPhone] = useState("");
+  const [editEmail, setEditEmail] = useState("");
   const [editAddress, setEditAddress] = useState("");
   const [editCity, setEditCity] = useState("");
   const [saving, setSaving] = useState(false);
@@ -69,6 +71,7 @@ export function AccountProfile() {
   const startEdit = () => {
     setEditName(user.name || "");
     setEditPhone(user.phone || "");
+    setEditEmail(user.email || "");
     setEditAddress(user.address || "");
     setEditCity(user.city || "");
     setError(null);
@@ -80,7 +83,15 @@ export function AccountProfile() {
     setSaving(true);
     setError(null);
     try {
-      const res = await updateUser(user.id, { name: editName.trim(), phone: editPhone.trim(), address: editAddress.trim(), city: editCity });
+      const res = await updateUser(user.id, {
+        name: editName.trim(),
+        // Un compte sans e-mail (créé par code) peut en ajouter un ; il ne se change plus ensuite.
+        email: !user.email && editEmail.trim() ? editEmail.trim() : undefined,
+        // Un numéro vérifié ne change que par un nouveau code (carte « Changer de numéro »).
+        phone: user.phoneVerified ? undefined : editPhone.trim(),
+        address: editAddress.trim(),
+        city: editCity,
+      });
       if (res) setEditing(false);
       else setError("La mise à jour a échoué. Réessaie.");
     } catch (e) {
@@ -102,12 +113,14 @@ export function AccountProfile() {
           <Text numberOfLines={1} className="font-display text-lg text-gray-900">
             {user.name || "Mon compte"}
           </Text>
-          <Text numberOfLines={1} className="mt-0.5 text-gray-500">
-            {user.email}
-          </Text>
+          {!!user.email && (
+            <Text numberOfLines={1} className="mt-0.5 text-gray-600">
+              {user.email}
+            </Text>
+          )}
           {!!user.phone && (
-            <Text numberOfLines={1} className="text-gray-500">
-              {user.phone}
+            <Text numberOfLines={1} className="text-gray-600">
+              {user.phone}{user.phoneVerified ? " · vérifié" : ""}
             </Text>
           )}
         </View>
@@ -131,8 +144,33 @@ export function AccountProfile() {
             accessibilityLabel="Nom complet"
             className="min-h-12 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 font-body text-gray-900"
           />
+          {!user.email ? (
+            <>
+              <Text className="mb-1 ml-1 mt-3 font-body-semibold text-xs text-muted">E-mail (facultatif)</Text>
+              <TextInput
+                value={editEmail}
+                onChangeText={setEditEmail}
+                placeholder="ton@email.com"
+                placeholderTextColor="#6B7280"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoComplete="email"
+                accessibilityLabel="E-mail (facultatif)"
+                className="min-h-12 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 font-body text-gray-900"
+              />
+              <Text className="ml-1 mt-1 font-body text-xs text-gray-600">Pour te connecter aussi par e-mail.</Text>
+            </>
+          ) : null}
           <View className="mt-3">
-            <MaliPhoneInput value={editPhone} onChange={setEditPhone} label="Téléphone" />
+            {user.phoneVerified ? (
+              <>
+                <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Téléphone (vérifié)</Text>
+                <Text className="min-h-12 rounded-2xl border border-gray-200 bg-gray-100 px-4 py-3 font-body text-gray-700">{user.phone}</Text>
+                <Text className="ml-1 mt-1 font-body text-xs text-gray-600">Pour en changer, utilise « Changer de numéro » ci-dessous.</Text>
+              </>
+            ) : (
+              <MaliPhoneInput value={editPhone} onChange={setEditPhone} label="Téléphone" />
+            )}
           </View>
           <Text className="mb-1 ml-1 mt-3 font-body-semibold text-xs text-muted">Adresse de livraison</Text>
           <TextInput
@@ -178,6 +216,8 @@ export function AccountProfile() {
         </Pressable>
       )}
 
+      <OwnPhoneVerification />
+
       {/* Section activité */}
       <Text className="mb-2 ml-1 mt-8 text-xs font-bold uppercase tracking-wider text-gray-400">
         Mon activité
@@ -193,7 +233,7 @@ export function AccountProfile() {
         <View className="ml-16 h-px bg-gray-100" />
         <Row
           icon={<KeyRound size={20} color="#16a34a" />}
-          label="Changer mon mot de passe"
+          label={user.hasPassword ? "Changer mon mot de passe" : "Définir un mot de passe"}
           onPress={() => router.push("/changer-mot-de-passe")}
         />
       </View>

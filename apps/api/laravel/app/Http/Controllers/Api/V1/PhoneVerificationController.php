@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\PhoneVerification;
+use App\Support\PhoneAccounts;
 use App\Support\PhoneCode\CodeSender;
 use App\Support\PhoneNumber;
 use Illuminate\Http\JsonResponse;
@@ -28,7 +29,7 @@ class PhoneVerificationController extends Controller
 
     public function sendCode(Request $request, CodeSender $sender): Response|JsonResponse
     {
-        $phone = $this->phone($request);
+        $phone = self::phone($request);
 
         // Limite par numéro (en plus de la limite par IP de la route) : on ne peut pas inonder un client.
         $key = 'phone-send:'.$phone;
@@ -59,44 +60,15 @@ class PhoneVerificationController extends Controller
         return response()->noContent();
     }
 
-    /** Le numéro est-il déjà vérifié ? Évite de redemander un code à un client qui revient. */
-    public function status(Request $request): JsonResponse
-    {
-        return response()->json(['verified' => PhoneVerification::isVerified($this->phone($request))]);
-    }
-
     public function verify(Request $request): JsonResponse
     {
-        $phone = $this->phone($request);
+        $phone = self::phone($request);
         $code = $request->validate(['code' => ['required', 'string', 'digits:6']])['code'];
 
-        $record = PhoneVerification::where('phone', $phone)->first();
-
-        if (! $record?->code_hash || ! $record->code_expires_at || $record->code_expires_at->isPast()) {
-            throw ValidationException::withMessages(['code' => 'Code expiré. Demandez un nouveau code.']);
-        }
-
-        if ($record->attempts >= PhoneVerification::MAX_ATTEMPTS) {
-            $record->update(['code_hash' => null, 'code_expires_at' => null]);
-            throw ValidationException::withMessages(['code' => 'Trop d\'essais. Demandez un nouveau code.']);
-        }
-
-        if (! hash_equals($record->code_hash, PhoneVerification::hashCode($phone, $code))) {
-            $record->increment('attempts');
-
-            return response()->json([
-                'verified' => false,
-                'attempts_left' => max(0, PhoneVerification::MAX_ATTEMPTS - $record->attempts),
-            ]);
-        }
-
-        // Le code ne sert qu'une fois.
-        $record->update(['verified_at' => now(), 'code_hash' => null, 'code_expires_at' => null, 'attempts' => 0]);
-
-        return response()->json(['verified' => true]);
+        return response()->json(PhoneAccounts::consumeCode($phone, $code));
     }
 
-    private function phone(Request $request): string
+    public static function phone(Request $request): string
     {
         $raw = $request->validate(['phone' => ['required', 'string', 'max:30']])['phone'];
 

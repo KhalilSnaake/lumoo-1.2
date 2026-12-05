@@ -1,76 +1,146 @@
-import { useState } from 'react';
-import { BadgeCheck, Loader2 } from 'lucide-react';
-import type { usePhoneVerification } from '@lumoo/core';
+import { useEffect, useRef, useState } from 'react';
+import { BadgeCheck, Loader2, MessageCircle, ShieldCheck } from 'lucide-react';
+import type { PhoneVerificationStatus, usePhoneVerification } from '@lumoo/core';
 
-type Verification = ReturnType<typeof usePhoneVerification>;
+/** Ce dont la boîte a besoin : fourni par `usePhoneCode` ou `usePhoneVerification` (@lumoo/core). */
+export interface PhoneCodeState {
+  status: PhoneVerificationStatus;
+  error: string | null;
+  cooldown: number;
+  sendCode: () => Promise<void>;
+  verify: (code: string) => Promise<void>;
+}
 
-// Étape « vérifier mon numéro » : visible seulement si l'API l'exige (PHONE_VERIFICATION_REQUIRED).
-// Le code à 6 chiffres arrive par WhatsApp.
-export default function PhoneVerificationBox({ verification, phoneReady }: { verification: Verification; phoneReady: boolean }) {
-  const { required, status, error, cooldown, sendCode, verify } = verification;
+interface PhoneCodeBoxProps {
+  code: PhoneCodeState;
+  /** Le numéro saisi est complet (8 chiffres). */
+  phoneReady: boolean;
+  title?: string;
+  description?: string;
+  verifyLabel?: string;
+  verifiedText?: string;
+  /** Identifiant unique du champ du code (plusieurs boîtes peuvent coexister). */
+  inputId?: string;
+}
+
+/**
+ * Envoi d'un code à 6 chiffres sur WhatsApp puis saisie du code. Bouton d'envoi au vert WhatsApp
+ * (#25D366, texte foncé pour le contraste) ; le collage et le remplissage automatique sont permis.
+ */
+export function PhoneCodeBox({
+  code: state,
+  phoneReady,
+  title = 'Vérifiez votre numéro',
+  description = 'Nous vous envoyons un code à 6 chiffres sur WhatsApp, au numéro saisi ci-dessus.',
+  verifyLabel = 'Vérifier le code',
+  verifiedText = 'Numéro vérifié',
+  inputId = 'phone-code',
+}: PhoneCodeBoxProps) {
+  const { status, error, cooldown, sendCode, verify } = state;
   const [code, setCode] = useState('');
-
-  if (!required) return null;
-
-  if (status === 'verified') {
-    return (
-      <div role="status" className="flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-800">
-        <BadgeCheck size={20} aria-hidden="true" /> Numéro vérifié
-      </div>
-    );
-  }
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const sending = status === 'sending';
   const verifying = status === 'verifying';
   const codeSent = status === 'sent' || verifying;
 
+  // Le code vient d'être envoyé : on place le curseur dans le champ.
+  useEffect(() => {
+    if (status === 'sent') inputRef.current?.focus();
+  }, [status]);
+
+  if (status === 'verified') {
+    return (
+      <div role="status" className="flex items-center gap-2 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-800">
+        <BadgeCheck size={20} aria-hidden="true" /> {verifiedText}
+      </div>
+    );
+  }
+
+  const errorId = `${inputId}-error`;
+
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-4">
-      <p className="font-bold text-gray-900">Vérifiez votre numéro</p>
-      <p className="mt-1 text-sm text-gray-600">Nous vous envoyons un code à 6 chiffres sur WhatsApp, au numéro saisi ci-dessus.</p>
+    <div className="rounded-2xl border border-gray-200 bg-white p-4">
+      <p className="flex items-center gap-2 font-bold text-gray-900">
+        <ShieldCheck size={20} className="text-green-700" aria-hidden="true" /> {title}
+      </p>
+      <p className="mt-1 text-sm text-gray-600">{description}</p>
 
       {codeSent ? (
-        <div className="mt-3">
-          <label htmlFor="phone-code" className="mb-1 block text-xs font-medium text-gray-600">Code reçu par WhatsApp</label>
+        <form
+          className="mt-3"
+          onSubmit={(e) => { e.preventDefault(); if (code.length === 6) void verify(code); }}
+        >
+          <label htmlFor={inputId} className="mb-1 block text-sm font-semibold text-gray-700">Code reçu sur WhatsApp</label>
           <input
-            id="phone-code"
+            ref={inputRef}
+            id={inputId}
             value={code}
             onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
             placeholder="123456"
-            className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-center text-xl font-bold tracking-widest outline-none focus:ring-2 focus:ring-green-500"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
+            className="w-full min-h-11 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-center text-xl font-bold tracking-widest text-gray-900 outline-none focus:bg-white focus:ring-2 focus:ring-green-600"
           />
+          {error ? <p id={errorId} role="alert" className="mt-2 text-sm font-medium text-red-700">{error}</p> : null}
           <button
-            type="button"
-            onClick={() => verify(code)}
+            type="submit"
             disabled={code.length !== 6 || verifying}
-            className="mt-3 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3 font-bold text-white transition-opacity disabled:opacity-40"
+            className="mt-3 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-green-700 px-4 py-3 font-bold text-white transition-[opacity,transform] duration-150 active:scale-95 disabled:cursor-default disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 focus-visible:ring-offset-2 motion-reduce:transform-none"
           >
-            {verifying ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : null} Vérifier le code
+            {verifying ? <Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null} {verifyLabel}
           </button>
           <button
             type="button"
             onClick={() => { setCode(''); void sendCode(); }}
             disabled={cooldown > 0 || sending}
-            className="mt-2 min-h-11 w-full cursor-pointer text-sm font-semibold text-green-700 disabled:cursor-default disabled:text-gray-500"
+            className="mt-2 min-h-11 w-full cursor-pointer rounded-xl text-sm font-semibold text-green-800 disabled:cursor-default disabled:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600"
           >
             {cooldown > 0 ? `Renvoyer le code (${cooldown} s)` : 'Renvoyer le code'}
           </button>
-        </div>
+        </form>
       ) : (
-        <button
-          type="button"
-          onClick={() => void sendCode()}
-          disabled={!phoneReady || sending}
-          className="mt-3 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3 font-bold text-white transition-opacity disabled:opacity-40"
-        >
-          {sending ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : null} Recevoir le code par WhatsApp
-        </button>
+        <>
+          <button
+            type="button"
+            onClick={() => void sendCode()}
+            disabled={!phoneReady || sending}
+            className="mt-3 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3 font-bold text-gray-900 transition-[opacity,transform] duration-150 active:scale-95 disabled:cursor-default disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-700 focus-visible:ring-offset-2 motion-reduce:transform-none"
+          >
+            {sending
+              ? <Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              : <MessageCircle size={18} aria-hidden="true" />}
+            Recevoir le code sur WhatsApp
+          </button>
+          {error ? <p role="alert" className="mt-2 text-sm font-medium text-red-700">{error}</p> : null}
+        </>
       )}
-
-      {error ? <p role="alert" className="mt-2 text-sm text-red-600">{error}</p> : null}
     </div>
+  );
+}
+
+type Verification = ReturnType<typeof usePhoneVerification>;
+
+/**
+ * Étape « vérifier mon numéro » du passage de commande. Toujours affichée sans compte : le code
+ * connecte le client (compte lié à son numéro). Connecté : seulement si l'API l'exige.
+ */
+export default function PhoneVerificationBox({ verification, phoneReady }: { verification: Verification; phoneReady: boolean }) {
+  if (!verification.required) return null;
+
+  return (
+    <PhoneCodeBox
+      code={verification}
+      phoneReady={phoneReady}
+      title="Vérifiez votre numéro"
+      description={verification.willSignIn
+        ? 'Obligatoire pour commander : nous vous envoyons un code à 6 chiffres sur WhatsApp. Votre numéro devient votre compte Lumoo, pour suivre vos commandes.'
+        : 'Nous vous envoyons un code à 6 chiffres sur WhatsApp, au numéro saisi ci-dessus.'}
+      verifyLabel={verification.willSignIn ? 'Vérifier et continuer' : 'Vérifier le code'}
+      verifiedText="Numéro vérifié"
+    />
   );
 }

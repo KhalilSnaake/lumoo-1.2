@@ -39,7 +39,6 @@ Route::prefix('phone')->group(function () {
     Route::get('/requirements', [PhoneVerificationController::class, 'requirements']);
     Route::post('/send-code', [PhoneVerificationController::class, 'sendCode'])->middleware('throttle:phone-send');
     Route::post('/verify', [PhoneVerificationController::class, 'verify'])->middleware('throttle:phone-verify');
-    Route::post('/status', [PhoneVerificationController::class, 'status'])->middleware('throttle:phone-verify');
 });
 
 // Documents privés (pièces d'identité, preuves de paiement) : uniquement par lien signé
@@ -57,6 +56,10 @@ Route::middleware('throttle:auth')->prefix('auth')->group(function () {
     Route::post('/reset-password', [PasswordResetController::class, 'reset']);
 });
 
+// Connexion par code WhatsApp (sans mot de passe) : le code est limité à 5 essais et à usage unique,
+// la route à 10 essais par minute par IP. Le code se demande par POST /phone/send-code.
+Route::post('/auth/phone/login', [AuthController::class, 'phoneLogin'])->middleware('throttle:phone-verify');
+
 // ─── Connecté (session web ou jeton mobile) ──────────────────────────────────
 Route::middleware(['auth:sanctum', 'not_blocked'])->group(function () {
     Route::prefix('auth')->group(function () {
@@ -64,6 +67,8 @@ Route::middleware(['auth:sanctum', 'not_blocked'])->group(function () {
         Route::patch('/me', [AuthController::class, 'updateMe']);
         Route::delete('/me', [AuthController::class, 'destroyMe']);
         Route::put('/password', [AuthController::class, 'updatePassword'])->middleware('throttle:auth');
+        // Vérifier (ou changer) le numéro du compte avec le code reçu sur WhatsApp.
+        Route::post('/me/phone', [AuthController::class, 'verifyPhone'])->middleware('throttle:phone-verify');
         Route::post('/logout', [AuthController::class, 'logout']);
     });
 

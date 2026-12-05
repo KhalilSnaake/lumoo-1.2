@@ -19,12 +19,6 @@ export async function apiGetPhoneVerificationRequired(): Promise<boolean> {
   }
 }
 
-/** Ce numéro a-t-il déjà été vérifié (il y a moins de 90 jours) ? */
-export async function apiIsPhoneVerified(phone: string): Promise<boolean> {
-  const res = await http.post<{ verified: boolean }>('/phone/status', { phone: normalizeMaliPhone(phone) });
-  return res.verified === true;
-}
-
 /** Envoie le code de vérification par WhatsApp (limité en fréquence par l'API). */
 export async function apiSendPhoneVerificationCode(phone: string): Promise<void> {
   await http.post('/phone/send-code', { phone: normalizeMaliPhone(phone) });

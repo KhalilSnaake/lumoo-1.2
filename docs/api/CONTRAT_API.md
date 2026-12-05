@@ -48,7 +48,7 @@ Légende : ✅ implémentée et testée · 🔲 à faire (le front l'appelle dé
 | Nom | Limite | Routes |
 |---|---|---|
 | `api` | 120 / min par utilisateur ou IP | toutes |
-| `auth` | 5 / min par e-mail+IP, 20 / min par IP | connexion, inscription, mot de passe |
+| `auth` | 5 / min par identifiant normalisé (e-mail en minuscules, ou numéro `+223XXXXXXXX`) + IP, 20 / min par IP | connexion, inscription, mot de passe |
 | `uploads` | 30 / min | envoi d'images |
 | `orders` | 10 / min et 60 / h par compte ou IP | passage de commande |
 | `track` | 10 / min par IP ; essais **avec code** : 30 / h par numéro de commande (toutes IP) — les consultations sans code n'y comptent pas | suivi par numéro (en plus : 5 codes faux par commande, voir `/orders/track`) |
@@ -56,6 +56,8 @@ Légende : ✅ implémentée et testée · 🔲 à faire (le front l'appelle dé
 | `contact` | 3 / min et 10 / h par IP | formulaire de contact |
 | `contact-reply` | 10 / min par admin | réponse par e-mail |
 | `devices` | 10 / min par IP | jeton push |
+| `phone-send` | 2 / min et 10 / h par IP (+ 3 codes / h par numéro) | envoi d'un code WhatsApp |
+| `phone-verify` | 10 / min par IP (+ 5 essais par code) | vérification d'un code, connexion par code, vérification du numéro du profil |
 
 ### Rôles
 
@@ -68,11 +70,18 @@ par l'utilisateur lui-même ; seul un admin les change (`PATCH /admin/users/{id}
 
 ### User
 ```json
-{ "id": 1, "name": "Awa Traoré", "email": "awa@example.com", "phone": "+223 70 11 22 33",
-  "role": "client", "avatar": "http://localhost:8091/storage/images/avatar/….webp",
+{ "id": 1, "name": "Awa Traoré", "email": "awa@example.com", "phone": "+22370112233",
+  "phone_verified": true, "has_password": true, "role": "client", "avatar": "http://localhost:8091/storage/images/avatar/….webp",
   "blocked": false, "address": "", "city": "", "gps_lat": null, "gps_lng": null,
   "created_at": "…" }
 ```
+
+- `email` : `null` pour un compte créé par code WhatsApp (il peut en ajouter un par `PATCH /auth/me`).
+- `phone_verified` : le numéro a été prouvé par un code WhatsApp ; il est alors au format `+223XXXXXXXX`.
+  **Un numéro n'appartient à un compte qu'une fois vérifié** : un même numéro peut être saisi sur
+  plusieurs comptes, mais vérifié sur un seul (index unique partiel `users_verified_phone_unique`).
+  Tout changement du numéro (profil, admin) retire la vérification.
+- `has_password` : `false` pour un compte créé par code (mot de passe aléatoire, inutilisable).
 
 ### Product
 ```json
@@ -141,12 +150,14 @@ par l'utilisateur lui-même ; seul un admin les change (`PATCH /admin/users/{id}
 | | Méthode | Route | Corps → Réponse |
 |---|---|---|---|
 | ✅ | POST | `/auth/register` | `name, email, phone, password, password_confirmation, address?, device_name?` → 201 `{user, token?}`. Rôle toujours `client`. |
-| ✅ | POST | `/auth/login` | `email, password, device_name?` → `{user, token?}`. 422 sur `email` si identifiants faux (même message dans tous les cas, et même temps de réponse : un hachage factice est vérifié quand l'email est inconnu ; un compte dont le hash a un coût inférieur au coût configuré — comptes importés de Supabase, coût 10 — voit sa réponse complétée jusqu'au temps d'une vérification au coût configuré), 423 si bloqué. Connexion réussie avec un hash d'un autre coût : il est réenregistré au coût configuré (migration progressive, transparente pour le client). |
+| ✅ | POST | `/auth/login` | `login` (e-mail **ou** numéro de téléphone), `password, device_name?` → `{user, token?}`. L'ancien champ `email` reste accepté à la place de `login` (compatibilité, à retirer quand les clients seront à jour). Un numéro (8 chiffres, `+223…`, espaces permis) ne connecte qu'au compte dont c'est le numéro **vérifié** ; sinon même échec qu'un mauvais mot de passe. 422 sur le champ envoyé (`login` ou `email`) si identifiants faux (même message « Identifiant ou mot de passe incorrect. » dans tous les cas, et même temps de réponse : un hachage factice est vérifié quand l'identifiant est inconnu ; un compte dont le hash a un coût inférieur au coût configuré — comptes importés de Supabase, coût 10 — voit sa réponse complétée jusqu'au temps d'une vérification au coût configuré), 423 si bloqué. Connexion réussie avec un hash d'un autre coût : il est réenregistré au coût configuré (migration progressive, transparente pour le client). |
+| ✅ | POST | `/auth/phone/login` | `phone, code` (6 chiffres, demandé par `POST /phone/send-code`), `name?` (utilisé seulement à la création), `device_name?` → `{user, token?}` (session pour le site, jeton pour le mobile). Le code est consommé (usage unique, 10 min, 5 essais). Ouvre le compte dont ce numéro est **vérifié** ; sinon crée un compte `client` lié au numéro (sans e-mail, `has_password: false`). Un compte dont le numéro est seulement saisi n'est **jamais** ouvert par code. Code faux → 422 sur `code` + `attempts_left` ; code expiré / trop d'essais → 422 sur `code`. **403** si le numéro vérifié est celui d'un admin ou d'un livreur (connexion par code réservée aux clients). 423 si le compte est bloqué. Limite `phone-verify`. |
 | ✅ | POST | `/auth/logout` | 204. Supprime le jeton courant ou ferme la session. |
 | ✅ | GET | `/auth/me` | `{data: User}` |
-| ✅ | PATCH | `/auth/me` | `name?, phone?, avatar?, address?, city?, gps_lat?, gps_lng?`. `avatar` doit être une image de notre stockage. |
+| ✅ | PATCH | `/auth/me` | `name?, email?, phone?, avatar?, address?, city?, gps_lat?, gps_lng?`. `avatar` doit être une image de notre stockage. `email` : seulement pour un compte qui n'en a pas (unique) ; un e-mail existant ne change pas ici (422). `phone` : si le numéro du compte est vérifié, le même numéro (écrit autrement) est ignoré et un autre est refusé (422 : passer par `POST /auth/me/phone`) ; sinon le numéro est enregistré tel quel, non vérifié. |
+| ✅ | POST | `/auth/me/phone` | `phone, code` → `{data: User}`. Le compte connecté prouve ce numéro : il devient son numéro vérifié. Si un **compte créé par code** (sans e-mail, client, non bloqué) possède déjà ce numéro vérifié, la même personne prouve les deux : ses commandes, appareils push et notifications passent sur le compte connecté, puis le compte téléphone est supprimé (une transaction). Tout autre compte qui possède ce numéro (avec e-mail, admin, livreur, bloqué) → 422 sur `phone`. Code faux → 422 sur `code`. Limite `phone-verify`. |
 | ✅ | DELETE | `/auth/me` | 204. Refusé (403) aux admins et aux **livreurs** (« Pour supprimer un compte livreur, contactez Lumoo. ») : leur dossier (pièces d'identité, garant) ne se supprime que par un admin. |
-| ✅ | PUT | `/auth/password` | `current_password, password, password_confirmation` → 204. Révoque les autres appareils. |
+| ✅ | PUT | `/auth/password` | `current_password, password, password_confirmation` → 204. Révoque les autres appareils. `current_password` n'est pas demandé à un compte créé par code (`has_password: false`) : il définit son premier mot de passe. |
 | ✅ | POST | `/auth/forgot-password` | `email, platform: web\|mobile` → 200, même réponse que le compte existe ou non. Lien web : `{FRONTEND_URL}/?reset_token=…&email=…` ; mobile : `lumoo://reset-password?token=…&email=…`. Tout le traitement (recherche du compte, création du jeton, mail) se fait dans la file d'attente (job `SendPasswordResetLink`, payload chiffré) : la réponse est immédiate et identique que le compte existe ou non. Demandes rapprochées absorbées, jeton à usage unique, mail envoyé par la file (jeton chiffré). |
 | ✅ | POST | `/auth/reset-password` | `token, email, password, password_confirmation` → 200. Révoque tous les jetons. |
 
@@ -169,7 +180,7 @@ Mot de passe : 8 caractères minimum, au moins une lettre et un chiffre.
 
 | | Méthode | Route | Notes |
 |---|---|---|---|
-| ✅ | POST | `/orders` | Invité autorisé (si connecté, la commande est rattachée au compte ; 423 si bloqué). `device_id?, items: [{product_id, quantity}] (1 à 50 lignes, quantité 1 à 999), customer_name, customer_phone, address, city, gps_lat?, gps_lng?, payment_method (moyen activé), payment_phone?` → 201 `{data: Order}` avec le code. Produits regroupés ; 422 sur `items` si un produit est masqué ou en rupture. Tout autre champ (prix, total, statut…) est ignoré. Limite : 10/min et 60/h. |
+| ✅ | POST | `/orders` | Sans connexion : **le numéro `customer_phone` doit être vérifié** par code WhatsApp (422 sur `customer_phone` sinon), quel que soit `PHONE_VERIFICATION_REQUIRED`. Le site et l'appli connectent le client par `POST /auth/phone/login` avant de commander : la commande est alors rattachée à son compte. Connecté : la commande est rattachée au compte (423 si bloqué). `device_id?, items: [{product_id, quantity}] (1 à 50 lignes, quantité 1 à 999), customer_name, customer_phone, address, city, gps_lat?, gps_lng?, payment_method (moyen activé), payment_phone?` → 201 `{data: Order}` avec le code. Produits regroupés ; 422 sur `items` si un produit est masqué ou en rupture. Tout autre champ (prix, total, statut…) est ignoré. Limite : 10/min et 60/h. |
 | ✅ | POST | `/orders/track` | `order_id` (casse indifférente), `delivery_code?` (4 chiffres) → numéro seul : `{data: {id, status, city, payment_method, total_price, created_at, items, limited: true}}` ; avec le bon code : `limited: false` + `customer_name, address, gps_*, livreur {name, phone}`. **`delivery_code` n'est jamais renvoyé.** La vue limitée ne contient ni nom, ni adresse, ni GPS, ni téléphone. Numéro inconnu **ou** code faux : même 404. Codes faux comptés **par commande** (compteur dédié, distinct de celui du livreur) : après 5 échecs, 429 « Trop de codes incorrects… » pendant 24 h, même avec le bon code (la vue par numéro seul reste ouverte) ; le compteur repart à zéro ensuite. Limites : 10/min par IP ; 30/h par numéro pour les essais avec code (le numéro seul n'est jamais bloqué par cette limite, pour qu'un tiers ne puisse pas couper le suivi du client). Un champ envoyé sous forme de tableau → 422. |
 | ✅ | GET | `/orders` | Commandes de l'utilisateur connecté, plus récentes d'abord. `per_page` (≤ 200, défaut 50). |
 | ✅ | GET | `/orders/{id}` | 404 si la commande n'est pas à lui. |
@@ -214,9 +225,13 @@ Qui est prévenu (`App\Support\Notifier`, déclenché par les événements du mo
 | ✅ | GET | `/phone/requirements` | `{required: bool}` : faut-il vérifier le numéro avant de commander (réglage `PHONE_VERIFICATION_REQUIRED`). |
 | ✅ | POST | `/phone/send-code` | `phone` (numéro malien, 8 chiffres ou +223…) → 204. Code à 6 chiffres envoyé par **WhatsApp**, valable 10 min. 3 codes/heure par numéro (429 ensuite), 2/min et 10/h par IP. 503 si l'envoi échoue. |
 | ✅ | POST | `/phone/verify` | `phone, code` → `{verified: true}` ; code faux → `{verified: false, attempts_left}` (5 essais) ; code expiré ou trop d'essais → 422 sur `code`. Le code ne sert qu'une fois. |
-| ✅ | POST | `/phone/status` | `phone` → `{verified: bool}` : un numéro vérifié le reste 90 jours (inutile de redemander un code). |
+| ❌ | POST | `/phone/status` | **Retirée (2026-12-05)** : elle indiquait sans connexion si un numéro avait été vérifié (fuite d'information). Le client connecté s'appuie sur `phone_verified` de son compte. |
 
-Quand `PHONE_VERIFICATION_REQUIRED=true`, `POST /orders` refuse (422 sur `customer_phone`) un numéro non vérifié.
+`POST /orders` refuse (422 sur `customer_phone`) un numéro non vérifié : **toujours** sans connexion ; pour un client connecté, seulement si `PHONE_VERIFICATION_REQUIRED=true` (le numéro vérifié du compte suffit alors).
+
+**En production, l'envoi WhatsApp (`PHONE_VERIFICATION_DRIVER=whatsapp`) est indispensable** : sans lui, personne ne peut commander sans compte ni se connecter par code.
+
+Le code n'est jamais renvoyé dans une réponse ; seule son empreinte (HMAC) est gardée ; il n'est écrit dans les journaux qu'avec le pilote `log`, refusé en production.
 
 ### Administration (`role:admin`)
 
@@ -227,9 +242,9 @@ Quand `PHONE_VERIFICATION_REQUIRED=true`, `POST /orders` refuse (422 sur `custom
 | ✅ | POST · PATCH · DELETE | `/admin/categories[/{id}]` | `name` ; slug calculé |
 | ✅ | GET · POST · PATCH · DELETE | `/admin/ads[/{id}]` | |
 | ✅ | PATCH | `/admin/payment-methods/{id}` | `label?, description?, enabled?, sort_order?, pay_url?` (https) |
-| ✅ | GET | `/admin/users` | `per_page` (≤ 500), `role?` |
+| ✅ | GET | `/admin/users` | `per_page` (≤ 500), `role?`. `email` peut être `null` (compte créé par code). |
 | ✅ | POST | `/admin/users` | `name, email, phone, password, role, address?`. `role` : `client` ou `admin` seulement (422 pour `livreur` : passer par `POST /admin/couriers`). |
-| ✅ | PATCH | `/admin/users/{id}` | `name?, phone?, role?, blocked?, avatar?, address?, city?`. Un admin ne peut pas se bloquer ni se retirer son rôle. Passer un compte en `livreur` est refusé (422) : un livreur se crée par `POST /admin/couriers` avec son dossier. Jetons révoqués si `role` ou `blocked` change. |
+| ✅ | PATCH | `/admin/users/{id}` | `name?, phone?, role?, blocked?, avatar?, address?, city?`. Changer le numéro retire sa vérification (l'admin ne peut pas marquer un numéro vérifié). Un admin ne peut pas se bloquer ni se retirer son rôle. Passer un compte en `livreur` est refusé (422) : un livreur se crée par `POST /admin/couriers` avec son dossier. Jetons révoqués si `role` ou `blocked` change. |
 | ✅ | DELETE | `/admin/users/{id}` | Refusé pour un admin |
 | ✅ | POST | `/admin/couriers` | multipart : `name, email, phone, password, address?, guarantor_name, guarantor_phone, guarantor_address, guarantor_consent (=1), identity_document, guarantor_identity_document, profile_photo?` → 201 `{data: User}`. Pièces : JPEG/PNG/WebP/PDF, 5 Mo, type vérifié sur le contenu, disque **privé**. La photo devient l'avatar (public). |
 | ✅ | POST | `/admin/couriers/{id}` | Même corps + `_method=PATCH` (PHP ne lit pas les fichiers d'un vrai PATCH multipart). `password?` (si fourni : jetons du livreur révoqués). Pièces facultatives si déjà présentes ; une pièce remplacée est effacée. 404 si le compte n'est pas un livreur. |

@@ -1,5 +1,7 @@
-import { useState } from 'react';
-import { useAuth, apiRequestPasswordReset } from '@lumoo/core';
+import { useCallback, useState } from 'react';
+import { KeyRound, Loader2, MessageCircle } from 'lucide-react';
+import { useAuth, apiRequestPasswordReset, usePhoneCode } from '@lumoo/core';
+import { PhoneCodeBox } from './PhoneVerificationBox';
 import { useToast } from '../context/ToastContext';
 import Logo from './Logo';
 import MaliPhoneInput from './MaliPhoneInput';
@@ -34,7 +36,7 @@ function PasswordVisibilityButton({ visible, inputId, onToggle }: { visible: boo
 }
 
 export default function AuthPage() {
-  const { login, register } = useAuth();
+  const { login, register, loginWithPhoneCode } = useAuth();
   const { showToast } = useToast();
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
   const [loading, setLoading] = useState(false);
@@ -51,6 +53,16 @@ export default function AuthPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [loginMethod, setLoginMethod] = useState<'password' | 'code'>('password');
+
+  // Connexion par code WhatsApp : le compte lié au numéro est ouvert (ou créé).
+  const [codePhone, setCodePhone] = useState('');
+  const submitCode = useCallback(async (phone: string, code: string) => {
+    const u = await loginWithPhoneCode(phone, code);
+    showToast(`Bienvenue ${u.name} !`);
+    return true as const;
+  }, [loginWithPhoneCode, showToast]);
+  const phoneCode = usePhoneCode(codePhone, submitCode);
 
   // Register fields
   const [regName, setRegName] = useState('');
@@ -81,7 +93,7 @@ export default function AuthPage() {
       if (user) {
         showToast(`Bienvenue ${user.name} !`);
       } else {
-        setError('Email/Téléphone ou mot de passe incorrect');
+        setError('Identifiant ou mot de passe incorrect.');
       }
     } catch (err: any) {
       setError(err.message || 'Erreur lors de la connexion');
@@ -194,70 +206,127 @@ export default function AuthPage() {
             </button>
           </div>
 
-          {/* Error Message Display */}
-          {error && (
+          {/* Erreur des autres formulaires (celle de la connexion s'affiche sous le champ). */}
+          {error && mode !== 'login' && (
             <div className="mx-6 mt-6 p-4 bg-red-50 border border-red-100 rounded-2xl flex items-center gap-3 animate-bounce-in">
               <span className="text-xl">⚠️</span>
               <p className="text-sm font-bold text-red-600">{error}</p>
             </div>
           )}
 
-          {/* Login Form */}
+          {/* Connexion : mot de passe (e-mail ou numéro) ou code WhatsApp */}
           {mode === 'login' && (
-            <form onSubmit={handleLogin} className="p-6 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1.5">📧 Email</label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  placeholder="votre@email.com"
-                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  required
-                />
+            <div className="p-6 space-y-4">
+              <div role="tablist" aria-label="Façon de se connecter" className="grid grid-cols-2 gap-1 rounded-2xl bg-gray-100 p-1">
+                {([
+                  { key: 'password', label: 'Mot de passe', icon: <KeyRound size={18} aria-hidden="true" /> },
+                  { key: 'code', label: 'Code WhatsApp', icon: <MessageCircle size={18} aria-hidden="true" /> },
+                ] as const).map(tab => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    id={`login-tab-${tab.key}`}
+                    aria-selected={loginMethod === tab.key}
+                    aria-controls={`login-panel-${tab.key}`}
+                    onClick={() => { setLoginMethod(tab.key); setError(''); }}
+                    className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 ${
+                      loginMethod === tab.key ? 'bg-white text-green-800 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    {tab.icon} {tab.label}
+                  </button>
+                ))}
               </div>
-              <div>
-                <label htmlFor="login-password" className="block text-xs font-semibold text-gray-600 mb-1.5">🔒 Mot de passe</label>
-                <div className="relative">
-                  <input
-                    id="login-password"
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={e => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full px-4 pr-12 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                    required
-                  />
-                  <PasswordVisibilityButton
-                    visible={showPassword}
-                    inputId="login-password"
-                    onToggle={() => setShowPassword(visible => !visible)}
+
+              {loginMethod === 'password' ? (
+                <form id="login-panel-password" role="tabpanel" aria-labelledby="login-tab-password" onSubmit={handleLogin} className="space-y-4">
+                  <div>
+                    <label htmlFor="login-identifier" className="block text-sm font-semibold text-gray-700 mb-1.5">E-mail ou numéro de téléphone</label>
+                    <input
+                      id="login-identifier"
+                      type="text"
+                      value={email}
+                      onChange={e => setEmail(e.target.value)}
+                      placeholder="votre@email.com ou 70 11 22 33"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      aria-describedby="login-identifier-help"
+                      className="w-full min-h-11 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-green-600 focus:border-transparent"
+                      required
+                    />
+                    <p id="login-identifier-help" className="mt-1 text-xs text-gray-600">Le numéro marche une fois vérifié par code WhatsApp.</p>
+                  </div>
+                  <div>
+                    <label htmlFor="login-password" className="block text-sm font-semibold text-gray-700 mb-1.5">Mot de passe</label>
+                    <div className="relative">
+                      <input
+                        id="login-password"
+                        type={showPassword ? 'text' : 'password'}
+                        value={password}
+                        onChange={e => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                        autoComplete="current-password"
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby={error ? 'login-error' : undefined}
+                        className="w-full min-h-11 px-4 pr-12 py-3 bg-gray-50 border border-gray-200 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-green-600 focus:border-transparent"
+                        required
+                      />
+                      <PasswordVisibilityButton
+                        visible={showPassword}
+                        inputId="login-password"
+                        onToggle={() => setShowPassword(visible => !visible)}
+                      />
+                    </div>
+                    {error ? <p id="login-error" role="alert" className="mt-2 text-sm font-medium text-red-700">{error}</p> : null}
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full min-h-11 py-3.5 bg-gradient-to-r from-green-600 to-emerald-700 text-white font-bold rounded-xl hover:shadow-lg hover:shadow-green-200 transition-[box-shadow,opacity,transform] duration-150 active:scale-95 motion-reduce:transform-none text-sm disabled:opacity-50 flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 focus-visible:ring-offset-2"
+                  >
+                    {loading ? (
+                      <><Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> Connexion...</>
+                    ) : 'Se connecter'}
+                  </button>
+
+                  <div className="pt-2 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => { setMode('reset'); setError(''); }}
+                      className="min-h-11 text-sm font-semibold text-gray-600 hover:text-green-700"
+                    >
+                      Mot de passe oublié ?
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setLoginMethod('code'); setError(''); }}
+                      className="min-h-11 text-sm font-semibold text-green-800 hover:text-green-900"
+                    >
+                      Pas de mot de passe ?
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div id="login-panel-code" role="tabpanel" aria-labelledby="login-tab-code" className="space-y-4">
+                  <div>
+                    <label htmlFor="login-phone" className="block text-sm font-semibold text-gray-700 mb-1.5">Numéro de téléphone (WhatsApp)</label>
+                    <MaliPhoneInput id="login-phone" value={codePhone} onChange={setCodePhone} required />
+                  </div>
+                  <PhoneCodeBox
+                    code={phoneCode}
+                    phoneReady={codePhone.replace(/\D/g, '').length >= 11}
+                    inputId="login-code"
+                    title="Connexion sans mot de passe"
+                    description="Recevez un code à 6 chiffres sur WhatsApp. Si vous avez déjà commandé avec ce numéro, vous retrouverez vos commandes."
+                    verifyLabel="Se connecter"
+                    verifiedText="Connecté"
                   />
                 </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3.5 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-bold rounded-xl hover:shadow-lg hover:shadow-green-200 transition-all text-sm disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                {loading ? (
-                  <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Connexion...</>
-                ) : 'Se connecter'}
-              </button>
-
-              <div className="pt-2 flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => { setMode('reset'); setError(''); }}
-                  className="text-xs font-semibold text-gray-500 hover:text-green-600"
-                >
-                  Mot de passe oublié ?
-                </button>
-                <span />
-              </div>
-            </form>
-
+              )}
+            </div>
           )}
 
           {/* Register Form */}

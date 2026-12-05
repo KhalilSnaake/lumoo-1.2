@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { errorMessage } from '../lib/http';
+import { ApiError, errorMessage } from '../lib/http';
+import { useAuth } from '../context/AuthContext';
 import {
   apiGetPhoneVerificationRequired,
-  apiIsPhoneVerified,
   apiSendPhoneVerificationCode,
   apiVerifyPhoneCode,
   normalizeMaliPhone,
@@ -12,7 +12,7 @@ export type PhoneVerificationStatus = 'idle' | 'sending' | 'sent' | 'verifying' 
 
 const RESEND_SECONDS = 60;
 
-function tryNormalize(phone: string): string | null {
+export function tryNormalizeMaliPhone(phone: string): string | null {
   try {
     return normalizeMaliPhone(phone);
   } catch {
@@ -21,30 +21,21 @@ function tryNormalize(phone: string): string | null {
 }
 
 /**
- * Étape « vérifier mon numéro » d'une commande (même logique sur le site et le mobile).
- * `canOrder` est vrai quand la vérification n'est pas exigée par l'API, ou quand le numéro
- * saisi est vérifié. Changer le numéro annule la vérification en cours.
+ * Envoi d'un code WhatsApp puis saisie du code (même logique sur le site et le mobile).
+ * `submit` reçoit le numéro normalisé et le code ; il renvoie false (ou un message) si le code est
+ * faux, ou lève une erreur (ApiError : le message de l'API, ex. « Code incorrect. Il vous reste 3
+ * essais. », est affiché près du champ). Changer le numéro remet l'étape à zéro.
  */
-export function usePhoneVerification(phone: string) {
-  const [required, setRequired] = useState<boolean | null>(null);
+export function usePhoneCode(
+  phone: string,
+  submit: (normalizedPhone: string, code: string) => Promise<true | string>,
+) {
   const [status, setStatus] = useState<PhoneVerificationStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
+  const normalized = tryNormalizeMaliPhone(phone);
 
-  const normalized = tryNormalize(phone);
-
-  useEffect(() => {
-    let alive = true;
-    apiGetPhoneVerificationRequired().then((v) => {
-      if (alive) setRequired(v);
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  // Nouveau numéro : on repart de zéro, puis on regarde s'il est déjà vérifié (client qui revient).
-  const lastPhone = useRef<string | null>(null);
+  const lastPhone = useRef<string | null>(normalized);
   useEffect(() => {
     if (lastPhone.current !== normalized) {
       lastPhone.current = normalized;
@@ -52,17 +43,7 @@ export function usePhoneVerification(phone: string) {
       setError(null);
       setCooldown(0);
     }
-    if (!required || !normalized) return;
-    let alive = true;
-    apiIsPhoneVerified(normalized)
-      .then((ok) => {
-        if (alive && ok) setStatus('verified');
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [normalized, required]);
+  }, [normalized]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -83,7 +64,7 @@ export function usePhoneVerification(phone: string) {
       setCooldown(RESEND_SECONDS);
     } catch (e) {
       setStatus('idle');
-      setError(errorMessage(e));
+      setError(e instanceof ApiError ? (e.field('phone') ?? e.message) : errorMessage(e));
     }
   }, [normalized]);
 
@@ -93,29 +74,87 @@ export function usePhoneVerification(phone: string) {
       setError(null);
       setStatus('verifying');
       try {
-        const res = await apiVerifyPhoneCode(normalized, code);
-        if (res.verified) {
+        const res = await submit(normalized, code);
+        if (res === true) {
           setStatus('verified');
         } else {
           setStatus('sent');
-          const left = res.attemptsLeft ?? 0;
-          setError(left > 0 ? `Code incorrect. Il vous reste ${left} essai${left > 1 ? 's' : ''}.` : 'Code incorrect.');
+          setError(res);
         }
       } catch (e) {
         setStatus('sent');
-        setError(errorMessage(e));
+        setError(e instanceof ApiError ? (e.field('code') ?? e.field('phone') ?? e.message) : errorMessage(e));
       }
     },
-    [normalized],
+    [normalized, submit],
   );
+
+  return { normalized, status, error, cooldown, sendCode, verify, setStatus };
+}
+
+/**
+ * Étape « vérifier mon numéro » d'une commande (même logique sur le site et le mobile).
+ *
+ * - **Sans compte** : la vérification est TOUJOURS exigée. Le code connecte le client (compte lié
+ *   à son numéro, créé au besoin avec `name`) : la commande est rattachée à son compte et il la
+ *   retrouve ensuite en se connectant avec son numéro.
+ * - **Connecté** : exigée seulement si l'API le demande (PHONE_VERIFICATION_REQUIRED) ; le numéro
+ *   vérifié du compte suffit.
+ *
+ * `canOrder` est vrai quand on peut passer commande avec ce numéro.
+ */
+export function usePhoneVerification(phone: string, options: { name?: string } = {}) {
+  const { user, loginWithPhoneCode } = useAuth();
+  const [configRequired, setConfigRequired] = useState<boolean | null>(null);
+  const nameRef = useRef(options.name);
+  nameRef.current = options.name;
+
+  useEffect(() => {
+    let alive = true;
+    apiGetPhoneVerificationRequired().then((v) => {
+      if (alive) setConfigRequired(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const guest = !user;
+  const submit = useCallback(
+    async (normalized: string, code: string): Promise<true | string> => {
+      if (guest) {
+        await loginWithPhoneCode(normalized, code, nameRef.current);
+        return true;
+      }
+      const res = await apiVerifyPhoneCode(normalized, code);
+      if (res.verified) return true;
+      const left = res.attemptsLeft ?? 0;
+      return left > 0 ? `Code incorrect. Il vous reste ${left} essai${left > 1 ? 's' : ''}.` : 'Code incorrect. Demandez un nouveau code.';
+    },
+    [guest, loginWithPhoneCode],
+  );
+
+  const code = usePhoneCode(phone, submit);
+  const { normalized } = code;
+
+  // Numéro vérifié du compte connecté : rien à redemander.
+  const accountPhoneVerified =
+    !!user?.phoneVerified && !!normalized && tryNormalizeMaliPhone(user.phone) === normalized;
+
+  const required = guest ? true : configRequired;
+
+
+  const status: PhoneVerificationStatus = accountPhoneVerified ? 'verified' : code.status;
 
   return {
     required,
+    /** Vrai si le code connectera le client (pas encore de session). */
+    willSignIn: guest,
     status,
-    error,
-    cooldown,
-    canOrder: required === false || status === 'verified',
-    sendCode,
-    verify,
+    error: code.error,
+    cooldown: code.cooldown,
+    canOrder: status === 'verified' || required === false,
+    sendCode: code.sendCode,
+    verify: code.verify,
   };
 }

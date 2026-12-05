@@ -48,6 +48,7 @@ class PasswordResetController extends Controller
             [...$data, 'email' => strtolower($data['email'])],
             function (User $user, string $password) {
                 $user->password = $password;
+                $user->has_password = true; // compte créé par code qui a ajouté un e-mail
                 $user->save();
                 $user->tokens()->delete(); // déconnecte tous les appareils
             },

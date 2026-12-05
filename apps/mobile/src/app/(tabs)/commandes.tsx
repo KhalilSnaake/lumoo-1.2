@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { router, useFocusEffect } from "expo-router";
-import { MapPin, Package, ShoppingBag, Trash2 } from "lucide-react-native";
+import { MapPin, Package, ShoppingBag, Smartphone, Trash2 } from "lucide-react-native";
 import { useAuth, useOrders, type Order, type OrderStatus } from "@lumoo/core";
 import { getRecentOrders, removeRecentOrder, type RecentOrder } from "@/lib/recent-orders";
 import { CardListSkeleton } from "@/components/skeleton";
@@ -81,6 +81,14 @@ export default function CommandesScreen() {
             <Text className="font-display-semibold text-white">📍 Suivre ma commande</Text>
           </Pressable>
           <Pressable
+            onPress={() => router.push({ pathname: "/compte", params: { connexion: "code" } })}
+            accessibilityRole="button"
+            className="mt-3 h-12 w-full flex-row items-center justify-center gap-2 rounded-2xl border-2 border-brand bg-white px-6 active:opacity-80"
+          >
+            <Smartphone size={18} color="#15803d" />
+            <Text className="font-display-semibold text-green-800">Retrouver mes commandes avec mon numéro</Text>
+          </Pressable>
+          <Pressable
             onPress={() => router.replace("/catalogue")}
             accessibilityRole="button"
             className="mt-3 h-12 w-full items-center justify-center rounded-2xl bg-gray-100 px-6 active:opacity-80"
@@ -108,13 +116,23 @@ export default function CommandesScreen() {
         }
         renderItem={({ item }) => <RecentOrderCard order={item} onRemoved={loadRecent} />}
         ListFooterComponent={
-          <Pressable
-            onPress={() => router.push("/suivi")}
-            accessibilityRole="button"
-            className="mt-1 h-12 items-center justify-center rounded-2xl bg-gray-100 active:opacity-80"
-          >
-            <Text className="font-body-semibold text-gray-700">Suivre une autre commande (n° + code)</Text>
-          </Pressable>
+          <View>
+            <Pressable
+              onPress={() => router.push("/suivi")}
+              accessibilityRole="button"
+              className="mt-1 h-12 items-center justify-center rounded-2xl bg-gray-100 active:opacity-80"
+            >
+              <Text className="font-body-semibold text-gray-700">Suivre une autre commande (n° + code)</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => router.push({ pathname: "/compte", params: { connexion: "code" } })}
+              accessibilityRole="button"
+              className="mt-3 h-12 w-full flex-row items-center justify-center gap-2 rounded-2xl border-2 border-brand bg-white px-6 active:opacity-80"
+            >
+              <Smartphone size={18} color="#15803d" />
+              <Text className="font-display-semibold text-green-800">Retrouver mes commandes avec mon numéro</Text>
+            </Pressable>
+          </View>
         }
       />
     );

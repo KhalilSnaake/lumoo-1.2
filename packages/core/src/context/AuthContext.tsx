@@ -4,6 +4,7 @@ import { onUnauthorized } from '../lib/http';
 import {
   apiLogin, apiRegister, apiLogout, apiGetCurrentUser, apiGetAllUsers, apiUpdateUser,
   apiUpdateProfile, apiDeleteUser, apiUpdateOwnPassword, apiResetPassword,
+  apiLoginWithPhoneCode, apiVerifyOwnPhone,
 } from '../services/auth';
 import { apiCreateCourier, apiCreateUserAsAdmin, apiUpdateCourier } from '../services/couriers';
 
@@ -43,9 +44,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     else setUsers([]);
   }, [user?.role, refreshUsers]);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const u = await apiLogin(email, password);
+  const login = useCallback(async (identifier: string, password: string) => {
+    const u = await apiLogin(identifier, password);
     if (u) { setUser(u); setShowAuth(false); }
+    return u;
+  }, []);
+
+  const loginWithPhoneCode = useCallback(async (phone: string, code: string, name?: string) => {
+    const u = await apiLoginWithPhoneCode(phone, code, name);
+    setUser(u);
+    setShowAuth(false);
+    return u;
+  }, []);
+
+  const verifyOwnPhone = useCallback(async (phone: string, code: string) => {
+    const u = await apiVerifyOwnPhone(phone, code);
+    setUser(u);
     return u;
   }, []);
 
@@ -95,6 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const updateOwnPassword = useCallback(async (currentPassword: string, newPassword: string) => {
     await apiUpdateOwnPassword(currentPassword, newPassword);
+    setUser((u) => (u ? { ...u, hasPassword: true } : u));
   }, []);
 
   const startPasswordRecovery = useCallback((token: string, email: string) => {
@@ -110,7 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={{
-      user, users, login, register, createUser, logout, updateUser,
+      user, users, login, loginWithPhoneCode, verifyOwnPhone, register, createUser, logout, updateUser,
       deleteUser, updateLivreur, deleteLivreur: deleteUser,
       isLoggedIn: !!user,
       isAdmin: user?.role === 'admin',

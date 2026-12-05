@@ -9,6 +9,7 @@ import {
   usePhoneVerification,
 } from '@lumoo/core';
 import type { PaymentMethod, PaymentMethodConfig, Product } from '@lumoo/core';
+import { Smartphone } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from './PaymentLogos';
 import ProductModal from './ProductModal';
@@ -116,7 +117,8 @@ export default function CartBuilder() {
     setStep('livraison');
   };
 
-  const phoneVerification = usePhoneVerification(phone);
+  // Sans compte : code WhatsApp obligatoire ; il connecte le client (commande rattachée à son compte).
+  const phoneVerification = usePhoneVerification(phone, { name });
   const phoneReady = phone.replace(/\D/g, '').length >= 11;
   const canProceedToPayment = name && phone && address && city && phoneVerification.canOrder;
 
@@ -379,7 +381,10 @@ export default function CartBuilder() {
             <div className="space-y-4">
               <h3 className="font-bold text-gray-800 underline underline-offset-4 decoration-green-500">📍 Informations de livraison</h3>
               <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Nom complet *" className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl outline-none" />
-              <MaliPhoneInput value={phone} onChange={setPhone} required />
+              <div>
+                <label htmlFor="checkout-phone" className="mb-1.5 block text-sm font-semibold text-gray-700">Téléphone (WhatsApp)</label>
+                <MaliPhoneInput id="checkout-phone" value={phone} onChange={setPhone} required />
+              </div>
               <PhoneVerificationBox verification={phoneVerification} phoneReady={phoneReady} />
               <textarea value={address} onChange={e => setAddress(e.target.value)} placeholder="Adresse exacte (Ex: Badalabougou...) *" className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl outline-none h-24 resize-none" />
               <select value={city} onChange={e => setCity(e.target.value)} className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl outline-none">
@@ -440,6 +445,14 @@ export default function CartBuilder() {
                 <p className="text-3xl font-black font-mono tracking-[0.3em]">{createdDeliveryCode}</p>
                 <p className="text-[11px] opacity-80">Gardez ce code : il sert à suivre votre commande et à confirmer la réception au livreur.</p>
               </div>
+
+              <p role="note" className="flex items-start gap-2 rounded-2xl border border-green-100 bg-white p-4 text-left text-sm text-gray-700">
+                <Smartphone size={20} className="mt-0.5 shrink-0 text-green-700" aria-hidden="true" />
+                <span>
+                  <strong className="text-gray-900">Retrouvez vos commandes à tout moment avec votre numéro.</strong>{' '}
+                  Connectez-vous avec « Code WhatsApp » : pas besoin de mot de passe.
+                </span>
+              </p>
 
               <div className="space-y-3">
                 <button 

@@ -3,6 +3,7 @@ import { getConfig } from '../lib/config';
 import { http, ApiError, type Wrapped } from '../lib/http';
 import { clearToken, setToken } from '../lib/tokenStore';
 import { toUser } from './mappers';
+import { normalizeMaliPhone } from './phone';
 
 // Comptes et sessions — API Laravel Sanctum.
 // Web (mode 'cookie') : la session vit dans un cookie HttpOnly posé par Laravel.
@@ -20,20 +21,48 @@ function deviceField(): { device_name?: string } {
   return authMode === 'token' ? { device_name: deviceName ?? 'mobile' } : {};
 }
 
-/** Renvoie null si l'email ou le mot de passe est incorrect. */
-export async function apiLogin(email: string, password: string): Promise<User | null> {
+/**
+ * Connexion par identifiant + mot de passe. `identifier` = e-mail OU numéro de téléphone (un numéro
+ * ne marche que s'il a été vérifié par code sur le compte). Renvoie null si l'identifiant ou le
+ * mot de passe est incorrect.
+ */
+export async function apiLogin(identifier: string, password: string): Promise<User | null> {
+  const login = identifier.includes('@') ? identifier.trim().toLowerCase() : identifier.trim();
   try {
-    const res = await http.post<AuthResponse>('/auth/login', {
-      email: email.trim().toLowerCase(),
-      password,
-      ...deviceField(),
-    });
+    const res = await http.post<AuthResponse>('/auth/login', { login, password, ...deviceField() });
     return storeSession(res);
   } catch (err) {
     // 422 = identifiants incorrects (message générique côté API, sans dire lequel est faux).
-    if (err instanceof ApiError && err.status === 422 && err.fieldErrors.email) return null;
+    if (err instanceof ApiError && err.status === 422 && (err.fieldErrors.login || err.fieldErrors.email)) return null;
     throw err;
   }
+}
+
+/**
+ * Connexion par code reçu sur WhatsApp (demandé avant par `apiSendPhoneVerificationCode`).
+ * Ouvre le compte dont ce numéro est vérifié, ou en crée un (client, sans e-mail) ; `name` ne sert
+ * qu'à la création. Code faux : ApiError 422 sur `code` (avec les essais restants dans le message).
+ */
+export async function apiLoginWithPhoneCode(phone: string, code: string, name?: string): Promise<User> {
+  const res = await http.post<AuthResponse>('/auth/phone/login', {
+    phone: normalizeMaliPhone(phone),
+    code: code.trim(),
+    name: name?.trim() || undefined,
+    ...deviceField(),
+  });
+  return storeSession(res);
+}
+
+/**
+ * Le client connecté vérifie son numéro (profil). Si un compte créé par code avait ce numéro,
+ * ses commandes sont rattachées à ce compte. Erreurs : 422 sur `code` ou sur `phone`.
+ */
+export async function apiVerifyOwnPhone(phone: string, code: string): Promise<User> {
+  const res = await http.post<Wrapped<Record<string, unknown>>>('/auth/me/phone', {
+    phone: normalizeMaliPhone(phone),
+    code: code.trim(),
+  });
+  return toUser(res.data);
 }
 
 export async function apiRegister(
@@ -81,6 +110,8 @@ export async function apiGetCurrentUser(): Promise<User | null> {
 export async function apiUpdateProfile(updates: Partial<User>): Promise<User> {
   const res = await http.patch<Wrapped<Record<string, unknown>>>('/auth/me', {
     name: updates.name,
+    // Un compte sans e-mail (créé par code) peut en ajouter un ; envoyé seulement s'il est renseigné.
+    email: updates.email ? updates.email.trim().toLowerCase() : undefined,
     phone: updates.phone,
     avatar: updates.avatar,
     address: updates.address,
@@ -91,9 +122,10 @@ export async function apiUpdateProfile(updates: Partial<User>): Promise<User> {
   return toUser(res.data);
 }
 
+/** `currentPassword` vide pour un compte créé par code qui définit son premier mot de passe. */
 export async function apiUpdateOwnPassword(currentPassword: string, newPassword: string): Promise<void> {
   await http.put('/auth/password', {
-    current_password: currentPassword,
+    current_password: currentPassword || undefined,
     password: newPassword,
     password_confirmation: newPassword,
   });

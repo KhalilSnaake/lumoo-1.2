@@ -3,8 +3,13 @@ export type UserRole = 'admin' | 'client' | 'livreur';
 export interface User {
   id: string;
   name: string;
+  /** Vide pour un compte créé par code WhatsApp (il peut en ajouter un depuis son profil). */
   email: string;
   phone: string;
+  /** Numéro prouvé par un code WhatsApp : connexion par code ou par numéro + mot de passe possible. */
+  phoneVerified: boolean;
+  /** Faux pour un compte créé par code : il définit son mot de passe sans donner l'actuel. */
+  hasPassword: boolean;
   role: UserRole;
   createdAt: string;
   avatar: string;
@@ -18,7 +23,12 @@ export interface User {
 export interface AuthContextType {
   user: User | null;
   users: User[];
-  login: (email: string, password: string) => Promise<User | null>;
+  /** `identifier` : e-mail ou numéro de téléphone vérifié. Renvoie null si les identifiants sont faux. */
+  login: (identifier: string, password: string) => Promise<User | null>;
+  /** Connexion (ou création du compte) par le code reçu sur WhatsApp. Lève ApiError si le code est faux. */
+  loginWithPhoneCode: (phone: string, code: string, name?: string) => Promise<User>;
+  /** Vérifie le numéro du compte connecté avec le code reçu sur WhatsApp. */
+  verifyOwnPhone: (phone: string, code: string) => Promise<User>;
   register: (data: RegisterInput) => Promise<{ user: User | null; needsConfirmation: boolean }>;
   /** Admin : création d'un compte. Pour un livreur, `livreur` porte le dossier d'identité. */
   createUser: (data: RegisterInput, livreur?: LivreurDetails) => Promise<User | null>;
@@ -43,7 +53,7 @@ export interface AuthContextType {
   clearPasswordRecovery: () => void;
   /** Nouveau mot de passe à partir du lien de réinitialisation. */
   resetPassword: (newPassword: string) => Promise<void>;
-  /** Changement de mot de passe d'un utilisateur connecté (mot de passe actuel exigé). */
+  /** Changement de mot de passe d'un utilisateur connecté (mot de passe actuel exigé, sauf compte créé par code). */
   updateOwnPassword: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 

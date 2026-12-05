@@ -15,6 +15,8 @@ export function toUser(r: Row): User {
     name: r.name ?? '',
     email: r.email ?? '',
     phone: r.phone ?? '',
+    phoneVerified: !!r.phone_verified,
+    hasPassword: r.has_password !== false,
     role: r.role ?? 'client',
     createdAt: r.created_at ?? '',
     avatar: r.avatar ?? '',

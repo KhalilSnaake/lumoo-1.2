@@ -197,7 +197,8 @@ function CheckoutOverlay({ onClose }: { onClose: () => void }) {
   const paymentMethods = (pmConfig.length ? pmConfig.filter(m => m.enabled).map(m => ({ id: m.id, name: m.label })) : PM_DEFAULT)
     .map(m => ({ ...m, icon: PM_LOGOS[m.id] }));
 
-  const phoneVerification = usePhoneVerification(phone);
+  // Sans compte : code WhatsApp obligatoire ; il connecte le client (commande rattachée à son compte).
+  const phoneVerification = usePhoneVerification(phone, { name });
   const phoneReady = phone.replace(/\D/g, '').length >= 11;
   const canProceedToPayment = name && phone && address && city && phoneVerification.canOrder;
   const canPay = paymentMethod && (paymentMethod === 'livraison' || paymentPhone);
@@ -264,9 +265,9 @@ function CheckoutOverlay({ onClose }: { onClose: () => void }) {
               <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Ex: Jean Dupont" className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Téléphone *</label>
-              <MaliPhoneInput value={phone} onChange={setPhone} required />
-              <PhoneVerificationBox verification={phoneVerification} phoneReady={phoneReady} />
+              <label htmlFor="sidebar-checkout-phone" className="block text-xs font-medium text-gray-600 mb-1">Téléphone (WhatsApp) *</label>
+              <MaliPhoneInput id="sidebar-checkout-phone" value={phone} onChange={setPhone} required />
+              <div className="mt-2"><PhoneVerificationBox verification={phoneVerification} phoneReady={phoneReady} /></div>
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">Adresse de livraison *</label>
@@ -336,6 +337,10 @@ function CheckoutOverlay({ onClose }: { onClose: () => void }) {
               <p className="text-2xl font-black font-mono tracking-[0.3em]">{createdDeliveryCode}</p>
               <p className="text-[9px] opacity-80 mt-1">Gardez-le pour suivre votre commande.</p>
             </div>
+            <p role="note" className="w-full max-w-xs rounded-xl border border-green-100 bg-white p-3 text-left text-sm text-gray-700">
+              <strong className="text-gray-900">Retrouvez vos commandes à tout moment avec votre numéro.</strong>{' '}
+              Connectez-vous avec « Code WhatsApp », sans mot de passe.
+            </p>
             <button onClick={() => { setIsCartOpen(false); }} className="px-8 py-3 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-bold rounded-xl shadow-lg transition-all text-sm">Continuer mes achats</button>
           </div>
         )}

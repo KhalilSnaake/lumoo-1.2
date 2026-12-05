@@ -19,6 +19,8 @@ use Laravel\Sanctum\HasApiTokens;
 
 // `role` et `blocked` ne sont PAS remplissables en masse : ils ne changent que par des
 // affectations explicites dans le code admin, jamais à partir des données d'une requête.
+// Idem pour `phone_verified_at` (seulement après un code WhatsApp correct, voir PhoneAccounts)
+// et `has_password`.
 #[Fillable(['name', 'email', 'password', 'phone', 'avatar', 'address', 'city', 'gps_lat', 'gps_lng'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
@@ -34,6 +36,7 @@ class User extends Authenticatable
     protected $attributes = [
         'role' => self::ROLE_CLIENT,
         'blocked' => false,
+        'has_password' => true,
         'notify_order_updates' => true,
         'notify_promotions' => true,
         'notify_admin_ops' => true,
@@ -51,6 +54,8 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'blocked' => 'boolean',
+            'phone_verified_at' => 'datetime',
+            'has_password' => 'boolean',
             'notify_order_updates' => 'boolean',
             'notify_promotions' => 'boolean',
             'notify_admin_ops' => 'boolean',
@@ -69,8 +74,28 @@ class User extends Authenticatable
         return in_array($this->role, $roles, true);
     }
 
+    /** Le numéro du compte a été prouvé par un code WhatsApp (il est alors au format +223XXXXXXXX). */
+    public function hasVerifiedPhone(): bool
+    {
+        return $this->phone_verified_at !== null;
+    }
+
+    /** Compte dont le numéro VÉRIFIÉ est celui-ci (normalisé +223XXXXXXXX), s'il existe. */
+    public static function findByVerifiedPhone(string $normalizedPhone): ?self
+    {
+        return static::where('phone', $normalizedPhone)->whereNotNull('phone_verified_at')->first();
+    }
+
     protected static function booted(): void
     {
+        // Numéro changé (profil, admin…) : il n'est plus prouvé. Seul PhoneAccounts pose
+        // phone_verified_at, en même temps que le numéro vérifié.
+        static::saving(function (User $user) {
+            if ($user->isDirty('phone') && ! $user->isDirty('phone_verified_at')) {
+                $user->phone_verified_at = null;
+            }
+        });
+
         // Compte supprimé (par l'admin ou par lui-même) : ses pièces d'identité privées partent avec.
         static::deleted(function (User $user) {
             Storage::disk(PrivateFile::DISK)->deleteDirectory("couriers/{$user->id}");

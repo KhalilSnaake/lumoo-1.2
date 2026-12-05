@@ -15,7 +15,9 @@ import { errorMessage, useAuth } from "@lumoo/core";
 import { useToast } from "@/context/ToastContext";
 
 export default function ChangePasswordScreen() {
-  const { updateOwnPassword } = useAuth();
+  const { updateOwnPassword, user } = useAuth();
+  // Compte créé par code WhatsApp : il définit son premier mot de passe, sans « mot de passe actuel ».
+  const hasPassword = user?.hasPassword !== false;
   const { show } = useToast();
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -27,7 +29,7 @@ export default function ChangePasswordScreen() {
 
   async function submit() {
     setError(null);
-    if (!currentPassword) {
+    if (hasPassword && !currentPassword) {
       setError("Saisis ton mot de passe actuel.");
       return;
     }
@@ -42,7 +44,7 @@ export default function ChangePasswordScreen() {
     setLoading(true);
     try {
       await updateOwnPassword(currentPassword, password);
-      show("Mot de passe modifié");
+      show(hasPassword ? "Mot de passe modifié" : "Mot de passe enregistré");
       if (router.canGoBack()) router.back();
       else router.replace("/compte");
     } catch (e: unknown) {
@@ -59,26 +61,30 @@ export default function ChangePasswordScreen() {
     >
       <ScrollView contentContainerClassName="p-5" keyboardShouldPersistTaps="handled">
         <Text className="font-body text-gray-500">
-          Choisis un nouveau mot de passe pour ton compte Lumoo.
+          {hasPassword
+            ? "Choisis un nouveau mot de passe pour ton compte Lumoo."
+            : "Ajoute un mot de passe pour te connecter aussi avec ton numéro (ou ton e-mail) et ce mot de passe. La connexion par code WhatsApp reste possible."}
         </Text>
 
-        <View className="mt-5">
-          <Text className="mb-1 ml-1 font-body-semibold text-xs text-gray-500">Mot de passe actuel</Text>
-          <View className="min-h-12 flex-row items-center rounded-2xl border border-gray-200 bg-white px-3">
-            <Lock size={18} color="#9CA3AF" />
-            <TextInput
-              value={currentPassword}
-              onChangeText={setCurrentPassword}
-              placeholder="••••••••"
-              placeholderTextColor="#9CA3AF"
-              secureTextEntry={!reveal}
-              autoCapitalize="none"
-              autoComplete="current-password"
-              accessibilityLabel="Mot de passe actuel"
-              className="flex-1 px-2 py-3 font-body text-gray-900"
-            />
+        {hasPassword ? (
+          <View className="mt-5">
+            <Text className="mb-1 ml-1 font-body-semibold text-xs text-gray-500">Mot de passe actuel</Text>
+            <View className="min-h-12 flex-row items-center rounded-2xl border border-gray-200 bg-white px-3">
+              <Lock size={18} color="#9CA3AF" />
+              <TextInput
+                value={currentPassword}
+                onChangeText={setCurrentPassword}
+                placeholder="••••••••"
+                placeholderTextColor="#9CA3AF"
+                secureTextEntry={!reveal}
+                autoCapitalize="none"
+                autoComplete="current-password"
+                accessibilityLabel="Mot de passe actuel"
+                className="flex-1 px-2 py-3 font-body text-gray-900"
+              />
+            </View>
           </View>
-        </View>
+        ) : null}
 
         <View className="mt-3">
           <Text className="mb-1 ml-1 font-body-semibold text-xs text-gray-500">Nouveau mot de passe</Text>

@@ -6,8 +6,10 @@ use App\Models\Category;
 use App\Models\PaymentMethod;
 use App\Models\PhoneVerification;
 use App\Models\Product;
+use App\Models\User;
 use App\Support\PhoneCode\CodeSender;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class PhoneVerificationTest extends TestCase
@@ -40,7 +42,8 @@ class PhoneVerificationTest extends TestCase
 
     public function test_un_code_valide_verifie_le_numero_et_ne_sert_qu_une_fois(): void
     {
-        $this->postJson('/api/v1/phone/status', ['phone' => '70112233'])->assertOk()->assertJson(['verified' => false]);
+        // La route /phone/status a été retirée : elle révélait sans connexion si un numéro était vérifié.
+        $this->postJson('/api/v1/phone/status', ['phone' => '70112233'])->assertNotFound();
 
         $this->postJson('/api/v1/phone/send-code', ['phone' => '70 11 22 33'])->assertNoContent();
         $this->assertMatchesRegularExpression('/^\d{6}$/', $this->sentCode);
@@ -48,7 +51,6 @@ class PhoneVerificationTest extends TestCase
         $this->postJson('/api/v1/phone/verify', ['phone' => '+223 70 11 22 33', 'code' => $this->sentCode])
             ->assertOk()->assertJson(['verified' => true]);
         $this->assertTrue(PhoneVerification::isVerified('+22370112233'));
-        $this->postJson('/api/v1/phone/status', ['phone' => '70112233'])->assertOk()->assertJson(['verified' => true]);
 
         $this->postJson('/api/v1/phone/verify', ['phone' => '70112233', 'code' => $this->sentCode])
             ->assertUnprocessable()->assertJsonValidationErrors('code');
@@ -117,8 +119,9 @@ class PhoneVerificationTest extends TestCase
             'payment_method' => 'wave',
         ];
 
-        // Réglage désactivé : la commande passe sans vérification.
+        // Client connecté, réglage désactivé : la commande passe sans vérification.
         config(['lumoo.phone.required' => false]);
+        Sanctum::actingAs(User::factory()->create());
         $this->postJson('/api/v1/orders', $order)->assertCreated();
 
         config(['lumoo.phone.required' => true]);

@@ -33,4 +33,13 @@ describe('conversion des ressources de l’API', () => {
   it('identifiant utilisateur toujours en texte', () => {
     expect(toUser({ id: 7, role: 'admin', blocked: 0 }).id).toBe('7');
   });
+
+  it('convertit un compte créé par code WhatsApp (sans e-mail ni mot de passe)', () => {
+    const u = toUser({ id: 9, email: null, phone: '+22370112233', phone_verified: true, has_password: false });
+    expect(u.email).toBe('');
+    expect(u.phoneVerified).toBe(true);
+    expect(u.hasPassword).toBe(false);
+    // Ancienne réponse de l'API sans ces champs : compte classique.
+    expect(toUser({ id: 1 })).toMatchObject({ phoneVerified: false, hasPassword: true });
+  });
 });

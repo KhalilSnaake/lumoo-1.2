@@ -52,8 +52,19 @@ Contrat de toutes les routes : [`docs/api/CONTRAT_API.md`](api/CONTRAT_API.md).
   télécharger les preuves de paiement du bucket `documents`. À corriger dans le tableau de bord
   Supabase (Storage → `documents` → Policies : retirer la lecture `anon`). Seul le propriétaire du
   compte Supabase peut le faire.
-- 🟠 Vérification du téléphone par **WhatsApp** : code fait (Sprint 4), désactivé par défaut. Il reste à
-  brancher l'envoi réel (compte WhatsApp Business de Meta, voir Sprint 4).
+- 🟠 Vérification du téléphone par **WhatsApp** : code fait (Sprint 4). Côté Meta (2026-12-07) : le
+  +223 84 00 72 00 est connecté à l'API **en coexistence** (il reste dans l'appli WhatsApp Business),
+  nom « Lumoo », moyen de paiement ajouté ; envoi testé avec succès depuis le numéro de test. Reste :
+  créer le modèle d'authentification (refus « pas l'autorisation » à recréer après l'ajout du paiement),
+  jeton permanent (utilisateur système), puis `PHONE_VERIFICATION_DRIVER=whatsapp`. Webhooks : à la mise en ligne.
+- 🟠 **Sécurité — revérification Seydou (2026-12-06), à corriger avant la mise en ligne** :
+  (moyenne) lien de confirmation d'e-mail construit avec l'en-tête Host → forcer `APP_URL` et `trustHosts` ;
+  (moyenne) nom du compte injecté tel quel dans les e-mails (Markdown → lien d'hameçonnage) → le nettoyer ;
+  (moyenne) la limite `auth` par identifiant bloque aussi connexion et mot de passe oublié d'un tiers →
+  ne compter que les échecs, limite séparée pour le mot de passe oublié ;
+  (basses) confirmation d'e-mail par GET (robots), test d'existence d'une adresse via le profil, limite
+  du lien partagée par IP, règle des 60 s contournable après un code brûlé. Plafond 10 codes/jour/numéro
+  conservé (décision du propriétaire).
 - 🟠 Le push sur un vrai téléphone n'a pas encore été testé avec l'API Laravel. Il faut un build
   EAS (development ou preview), pas Expo Go.
 - 🟡 Squelettes, tirer pour actualiser et hors connexion faits sur le mobile (Sprint 3) ; à voir sur un vrai téléphone.
@@ -361,6 +372,101 @@ contact, À propos, CGU. Non testés : écrans livreur, mot de passe oublié, Go
 
 Comportements voulus (pas des bugs) : la fenêtre « Créez votre compte » s'ouvre à chaque lancement
 de l'appli pour un visiteur ; `GET /auth/me` répond 401 à un visiteur.
+
+_(recette site du 2026-12-05 par Sarah, connexion par numéro et code WhatsApp (commit `fd144ff`),
+Edge en 1366 et 375 px ; chaque problème vu deux fois)_
+
+- [x] 2026-12-05 — site, « Créer mon panier » (gênant) — étapes : commande sans compte jusqu'à
+  « Commande réussie », puis « Confirmer par WhatsApp ». Le message WhatsApp préparé contient
+  « Articles : » vide et « Total : 0 FCFA », parce que le panier est vidé avant (`clearCart()` puis lecture de
+  `items` / `totalPrice` dans `CartBuilder.tsx`) — on attendait la liste des articles et le vrai total. Corrigé : le message est construit à partir de la commande renvoyée par l'API (`orderWhatsAppUrl`, `packages/core`), site et mobile.
+- [x] 2026-12-05 — site, connexion et profil (mineur) — quand la limite d'envois est atteinte (3ᵉ code
+  demandé dans la minute depuis la même adresse IP, ou 11ᵉ essai de code dans la minute), le message
+  sous le bouton est en anglais : « Too Many Attempts. » (429 du middleware `throttle`) — on attendait
+  un message en français, par exemple « Trop de demandes. Réessayez dans 1 minute. ». Corrigé : toutes les limites répondent « Trop de demandes. Réessayez dans N min. » (`bootstrap/app.php`), site et mobile l'affichent.
+- [x] 2026-12-05 — site, panier latéral « Mon panier » → « Valider la commande » (mineur) — aux étapes
+  formulaire, paiement et confirmation, la croix du panier est cachée sous l'écran de commande : il ne
+  reste qu'une flèche retour de 32 px sans `aria-label`. En 375 px, il faut deux appuis pour fermer, et
+  Échap ne ferme pas — on attendait une croix « Fermer » visible à chaque étape (≥ 44 px, avec `aria-label`).
+  La croix de l'en-tête du panier n'a pas non plus d'`aria-label` et fait 32 px. Corrigé : croix « Fermer le panier » de 44 px à chaque étape, flèche retour de 44 px avec `aria-label`, Échap ferme, focus gardé dans le panier.
+- [x] 2026-12-05 — site, fenêtre de connexion (mineur, accessibilité) — elle n'a ni `role="dialog"` ni
+  `aria-modal`, et le focus reste sur la page : la touche Tab parcourt d'abord la page derrière
+  (« Créer mon panier », produits…). Les onglets « Mot de passe / Code WhatsApp » ne répondent pas aux
+  flèches (modèle `tablist`) — on attendait le focus placé dans la fenêtre et gardé dedans, et des
+  onglets qui changent avec ← →. Corrigé : `AuthDialog.tsx` (`role="dialog"`, `aria-modal`, focus piégé et rendu, Échap) ; onglets au clavier (← → Début Fin).
+- [x] 2026-12-05 — site, commande sans compte (mineur) — après le bon code, la boîte « Vérifiez votre
+  numéro » disparaît sans message, parce que le client est maintenant connecté et que la boîte n'est plus
+  exigée. Rien n'indique « Numéro vérifié » ni qu'on est connecté — on attendait « Numéro vérifié » affiché. Corrigé : « Numéro vérifié — vous êtes connecté » reste affiché et est annoncé (`role="status"`), site et mobile.
+- [x] 2026-12-05 — site, connexion en 375 px (mineur) — « Mot de passe oublié ? » et « Pas de mot de passe ? »
+  passent sur deux lignes et se touchent, sans espace entre eux — on attendait deux liens bien séparés. Corrigé : liens séparés (retour à la ligne avec espace).
+- [x] 2026-12-05 — site, champs mot de passe (mineur, Edge) — deux icônes « œil » s'affichent dans
+  le champ quand on tape : celle de Lumoo et celle d'Edge (`::-ms-reveal`). Cela se voit à la connexion
+  et dans le profil — on attendait une seule icône. Corrigé : `::-ms-reveal` masqué (`index.css`).
+- [x] 2026-12-05 — site, profil (mineur) — le numéro d'un compte créé par code s'affiche « +22370000001 »,
+  celui d'un compte inscrit « +223 70000002 » — on attendait le même format partout, par exemple
+  « +223 70 00 00 01 ». Corrigé : `formatMaliPhone` (`packages/core`) partout à l'affichage, site et mobile ; stockage inchangé.
+- [x] 2026-12-05 — site, commande (mineur, accessibilité) — les champs « Nom », « Adresse » et « Ville »
+  de « Créer mon panier » n'ont qu'un texte d'exemple, sans étiquette. Dans le panier latéral, les
+  étiquettes existent mais ne sont pas reliées à leur champ (pas de `htmlFor`) — on attendait une
+  étiquette liée à chaque champ. Corrigé : étiquettes reliées (`htmlFor`/`id`) dans « Créer mon panier » et le panier latéral.
+- [x] 2026-12-05 — API, à arbitrer (risque en production) — l'envoi de code est limité à 2 par minute et
+  10 par heure **par adresse IP**. Au Mali, beaucoup de clients d'un même opérateur mobile sortent
+  par la même adresse IP (NAT d'opérateur). Ils pourraient être bloqués entre eux — on attendait une limite
+  surtout par numéro, et plus large par IP. Corrigé : code récent (60 s) non remplacé, 5/h par couple (numéro, IP), 10/jour par numéro, 30/h par IP.
+
+_(retest par Sarah des corrections ci-dessus, Edge en 1366 et 375 px, chaque point vu deux fois)_
+
+- [x] 2026-12-05 — site, retest — **confirmé corrigé** : commande sans compte de bout en bout ; « Numéro vérifié — vous
+  êtes connecté » affiché et annoncé (`role="status"`) ; le message « Confirmer par WhatsApp » (URL wa.me) contient le
+  numéro de commande, chaque article avec sa quantité et le vrai total (54 000 FCFA en 1366, 43 000 FCFA en 375).
+- [x] 2026-12-05 — site, retest — **confirmé corrigé** : panier latéral. Croix « Fermer le panier » de 44 × 44 px
+  visible aux étapes liste, formulaire, paiement et confirmation (un seul appui ferme) ; flèches retour de 44 px avec
+  `aria-label` ; Échap ferme à chaque étape ; Tab et Maj+Tab restent dans le panier ; focus rendu au bouton du panier.
+- [x] 2026-12-05 — site, retest — **confirmé corrigé** : fenêtre de connexion (`role="dialog"`, `aria-modal`, focus
+  placé sur « Fermer », Tab piégé, Échap ferme) ; onglets Mot de passe / Code WhatsApp avec ← → Début Fin.
+- [x] 2026-12-05 — site, retest — **confirmé corrigé** : en 375 px, « Mot de passe oublié ? » et « Pas de mot de
+  passe ? » l'un sous l'autre, 8 px d'écart, 44 px de haut ; une seule icône œil dans Edge (connexion).
+- [x] 2026-12-05 — site, retest — **confirmé corrigé** : profil, numéro affiché « +223 70 00 00 11 » (en-tête du
+  profil et encart « Numéro vérifié ») ; e-mail ajouté → « en attente de confirmation » → lien reçu dans Mailpit →
+  page « Adresse confirmée » → e-mail affiché dans le profil. Le suivi de commande du site n'affiche que le numéro du
+  livreur : non vérifié (aucun livreur assigné sur les commandes de test).
+- [x] 2026-12-05 — site, retest — **confirmé corrigé** : étiquettes Nom / Adresse / Ville / Téléphone reliées à leur
+  champ dans « Créer mon panier » et dans le panier latéral (clic sur l'étiquette = focus dans le champ).
+- [x] 2026-12-05 — site, retest — **confirmé corrigé** : 11ᵉ essai de code dans la minute → « Trop de demandes.
+  Réessayez dans 1 min. », en français, sous le champ du code.
+- [ ] 2026-12-05 — site, fenêtre de connexion en 375 px (mineur, accessibilité) — ouverte depuis « Menu » →
+  « Connexion / Inscription », puis fermée par Échap : le focus retombe sur le haut de la page (`body`), car l'entrée
+  du menu a disparu — on attendait le focus rendu au bouton « Menu ». (En 1366, il revient bien sur « Connexion ».)
+- [ ] 2026-12-05 — site, panier latéral (mineur) — à l'étape paiement, Échap (ou la croix) puis réouverture du
+  panier : l'adresse et la ville saisies sont effacées (le nom et le numéro reviennent du profil), « Continuer vers le
+  paiement » reste grisé jusqu'à les ressaisir — on attendait le formulaire gardé, comme dans « Créer mon panier ».
+- [ ] 2026-12-05 — site / API, commandes (mineur) — le numéro du client n'est pas enregistré au même format selon
+  le parcours : « +223 70000011 » (avec espace) pour une commande passée par « Créer mon panier », « +22370000013 »
+  pour une commande passée par le panier latéral (vu sur 2 commandes de chaque). L'affichage est correct grâce à
+  `formatMaliPhone`, mais une recherche par numéro peut en manquer — on attendait le format international
+  « +223XXXXXXXX » partout (normalisé par l'API).
+- [ ] 2026-12-05 — mobile — retest **non fait** : pas de téléphone disponible.
+
+Parcours OK le 2026-12-05 (1366 et 375 px) :
+- commande sans compte avec code faux (« Code incorrect. Il vous reste 4 essais. », sous le champ),
+  puis bon code ;
+- connexion automatique, champs du formulaire gardés, commande passée, message « Retrouvez vos
+  commandes… », commande visible dans « Mes commandes » ;
+- croix de « Créer mon panier » à chaque étape ;
+- déconnexion puis connexion par « Code WhatsApp », commande retrouvée ;
+- profil : mot de passe défini sans mot de passe actuel, e-mail ajouté. Connexion ensuite par numéro
+  (« 70 00 00 01 », « 70000001 » ou « +22370000001 ») + mot de passe, et par e-mail + mot de passe ;
+- inscription par e-mail, numéro vérifié dans le profil, puis connexion numéro + mot de passe.
+
+Contraste du bouton vert WhatsApp (texte gris foncé sur `#25D366`) : environ 8,9:1, OK. Hauteur 48 px,
+focus visible.
+
+Non testés :
+- admin, onglet Utilisateurs : Sarah n'a pas les identifiants admin, qui ne sont que dans le `.env`, et
+  la création d'un admin de test a été refusée. Dans le code, « (vérifié par code WhatsApp) » n'apparaît
+  que dans « Voir le profil », pas sur la carte de la liste. L'API renvoie bien `email: null` et
+  `phone_verified` pour un compte sans e-mail ;
+- mobile sur téléphone.
 
 ---
 

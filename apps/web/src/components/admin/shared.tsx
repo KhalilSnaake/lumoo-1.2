@@ -1,12 +1,13 @@
 // Constantes et composants communs de l'administration — extrait de AdminPanel.tsx (un fichier par onglet, chargé à la demande).
 import type { OrderStatus, PaymentMethod, UserRole } from '@lumoo/core';
-import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from '../PaymentLogos';
+import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo, OnlinePayLogo } from '../PaymentLogos';
 
 export const paymentLogos: Record<PaymentMethod, React.ReactNode> = {
   orange_money: <OrangeMoneyLogo className="w-4 h-4" />,
   moov_money: <MoovMoneyLogo className="w-4 h-4" />,
   wave: <WaveLogo className="w-4 h-4" />,
   livraison: <CashLogo className="w-4 h-4" />,
+  ngpay: <OnlinePayLogo className="w-4 h-4" />,
 };
 
 export const paymentNames: Record<PaymentMethod, string> = {
@@ -14,6 +15,7 @@ export const paymentNames: Record<PaymentMethod, string> = {
   moov_money: 'Moov Money',
   wave: 'Wave',
   livraison: 'Paiement à la livraison',
+  ngpay: 'Paiement en ligne (NG Pay)',
 };
 
 // ──── Shared constants ────

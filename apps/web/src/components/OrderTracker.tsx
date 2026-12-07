@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { apiTrackOrder, errorMessage, formatMaliPhone } from '@lumoo/core';
+import { apiTrackOrder, errorMessage, formatPhone } from '@lumoo/core';
 import type { OrderStatus, PaymentMethod } from '@lumoo/core';
-import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from './PaymentLogos';
+import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo, OnlinePayLogo } from './PaymentLogos';
 
 const paymentLogos: Record<PaymentMethod, React.ReactNode> = {
   orange_money: <OrangeMoneyLogo className="w-6 h-6 shadow-sm border border-gray-100" />,
   moov_money: <MoovMoneyLogo className="w-6 h-6 shadow-sm border border-gray-100" />,
   wave: <WaveLogo className="w-6 h-6 shadow-sm border border-gray-100" />,
   livraison: <CashLogo className="w-6 h-6 shadow-sm border border-gray-100" />,
+  ngpay: <OnlinePayLogo className="w-6 h-6 shadow-sm border border-gray-100" />,
 };
 
 const paymentNames: Record<PaymentMethod, string> = {
@@ -15,6 +16,7 @@ const paymentNames: Record<PaymentMethod, string> = {
   moov_money: 'Moov Money',
   wave: 'Wave',
   livraison: 'Paiement à la livraison',
+  ngpay: 'Paiement en ligne',
 };
 
 const statusLabels: Record<OrderStatus, { label: string; emoji: string; color: string; bg: string; desc: string }> = {
@@ -219,7 +221,7 @@ export default function OrderTracker({ onClose }: { onClose: () => void }) {
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-gray-700">{order.livreur.name}</span>
                     <a href={`tel:${order.livreur.phone}`} className="text-xs font-bold text-green-600 flex items-center gap-1 bg-green-50 px-2 py-1 rounded-lg">
-                      📞 {formatMaliPhone(order.livreur.phone)}
+                      📞 {formatPhone(order.livreur.phone)}
                     </a>
                   </div>
                 </div>

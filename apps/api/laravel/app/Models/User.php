@@ -51,7 +51,7 @@ class User extends Authenticatable
         return Attribute::make(set: fn (mixed $value) => PersonName::forStorage($value, $this->getOriginal('name')));
     }
 
-    /** Numéro malien toujours enregistré au format +223XXXXXXXX (autre numéro : tel quel). */
+    /** Numéro toujours enregistré au format international (+22370112233) ; texte non valide : tel quel. */
     protected function phone(): Attribute
     {
         return Attribute::make(set: fn (mixed $value) => PhoneNumber::forStorage($value));
@@ -130,6 +130,12 @@ class User extends Authenticatable
     public function deviceTokens(): HasMany
     {
         return $this->hasMany(DeviceToken::class);
+    }
+
+    /** Carnet d'adresses de livraison (voir AddressBook). */
+    public function addresses(): HasMany
+    {
+        return $this->hasMany(UserAddress::class);
     }
 
     /** Dossier d'identité (comptes livreurs). */

@@ -30,7 +30,8 @@ export interface CartItem {
   quantity: number;
 }
 
-export type PaymentMethod = 'orange_money' | 'moov_money' | 'wave' | 'livraison';
+/** « ngpay » : paiement en ligne NG Pay (Orange Money, Moov, Wave, Sama Money, carte) sur une seule page. */
+export type PaymentMethod = 'orange_money' | 'moov_money' | 'wave' | 'livraison' | 'ngpay';
 
 export type OrderStatus = 'en_attente' | 'confirmee' | 'en_preparation' | 'en_livraison' | 'livree' | 'annulee';
 
@@ -67,6 +68,9 @@ export interface Order {
   paymentProofUrl?: string | null;
   paymentProofFileName?: string | null;
   paymentProofUploadedAt?: string | null;
+  /** Paiement en ligne confirmé par NG Pay (date), et moyen utilisé (« WAVE », « ORANGE_MONEY »…). */
+  paidAt?: string | null;
+  paidVia?: string | null;
 }
 
 export interface OrderContextType {
@@ -92,6 +96,9 @@ export interface CreateOrderInput {
   gps_lng?: number;
   paymentMethod: PaymentMethod;
   paymentPhone: string;
+  /** Ajouter l'adresse au carnet du client (ignoré si elle y est déjà). */
+  saveAddress?: boolean;
+  addressLabel?: string;
 }
 
 export interface ProductContextType {

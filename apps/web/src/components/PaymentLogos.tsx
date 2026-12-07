@@ -47,3 +47,15 @@ export const CashLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
     </svg>
   </div>
 );
+
+/** Paiement en ligne NG Pay (Orange Money, Moov, Wave, Sama Money, carte) : icône carte + téléphone. */
+export const OnlinePayLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
+  <div aria-hidden="true" className={`${className} rounded-lg bg-gradient-to-br from-green-500 to-emerald-600 flex items-center justify-center shadow-sm`}>
+    <svg viewBox="0 0 24 24" className="w-[70%] h-[70%]" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="5" width="16" height="11" rx="2" />
+      <path d="M2 9h16" />
+      <rect x="14" y="10" width="8" height="12" rx="1.5" fill="rgb(5,150,105)" />
+      <path d="M17 19h2" />
+    </svg>
+  </div>
+);

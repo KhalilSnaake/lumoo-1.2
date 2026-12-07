@@ -55,7 +55,7 @@ class PhoneAccountTest extends TestCase
     private function code(string $phone = '70112233'): string
     {
         // Les limites d'envoi (code récent, plafond par numéro) ne sont pas l'objet de ces tests.
-        RateLimiter::clear('phone-send-day:'.PhoneNumber::normalizeMali($phone));
+        RateLimiter::clear('phone-send-day:'.PhoneNumber::normalize($phone));
         PhoneVerification::query()->update(['code_sent_at' => null]);
         $this->postJson('/api/v1/phone/send-code', ['phone' => $phone], ['REMOTE_ADDR' => '10.1.0.'.random_int(1, 250)])->assertNoContent();
 
@@ -97,6 +97,33 @@ class PhoneAccountTest extends TestCase
         // Le code ne sert qu'une fois.
         $this->postJson('/api/v1/auth/phone/login', ['phone' => '70112233', 'code' => $this->sentCode])
             ->assertUnprocessable()->assertJsonValidationErrors('code');
+    }
+
+    public function test_un_numero_d_un_autre_pays_se_connecte_avec_son_indicatif(): void
+    {
+        $id = $this->phoneLogin([], '+33 6 12 34 56 78')->assertOk()
+            ->assertJsonPath('user.phone', '+33612345678')
+            ->json('user.id');
+
+        // Écrit avec « 00 » au lieu de « + » : même compte.
+        $this->assertSame($id, $this->phoneLogin([], '0033612345678')->assertOk()->json('user.id'));
+        $this->assertSame(1, User::count());
+    }
+
+    public function test_numeros_refuses_ou_normalises(): void
+    {
+        $this->assertSame('+22370112233', PhoneNumber::normalize('70 11 22 33'));
+        $this->assertSame('+22370112233', PhoneNumber::normalize('0022370112233'));
+        $this->assertSame('+221771234567', PhoneNumber::normalize('+221 77 123 45 67'));
+        $this->assertNull(PhoneNumber::normalize('+223 7011223'), 'Mali : 8 chiffres exactement');
+        $this->assertNull(PhoneNumber::normalize('612345678'), 'sans indicatif, seul le Mali est accepté');
+        $this->assertNull(PhoneNumber::normalize('+0612345678'));
+        $this->assertNull(PhoneNumber::normalize('+1234567'), 'trop court');
+        $this->assertSame('+33… •• 56 78', PhoneNumber::mask('+33612345678'));
+        $this->assertSame('+223 •• •• 22 33', PhoneNumber::mask('+22370112233'));
+
+        $this->postJson('/api/v1/phone/send-code', ['phone' => '+223 7011223'])
+            ->assertUnprocessable()->assertJsonValidationErrors('phone');
     }
 
     public function test_le_code_retrouve_le_meme_compte_a_la_connexion_suivante(): void

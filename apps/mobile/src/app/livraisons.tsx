@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, Linking, Pressable, RefreshControl, Text, 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { ChevronLeft, MapPin, Phone } from "lucide-react-native";
-import { apiGetLivreurOrders, apiConfirmDelivery, errorMessage, type Order, type OrderStatus, formatMaliPhone } from "@lumoo/core";
+import { apiGetLivreurOrders, apiConfirmDelivery, errorMessage, type Order, type OrderStatus, formatPhone } from "@lumoo/core";
 import { CardListSkeleton } from "@/components/skeleton";
 
 function formatFCFA(n: number) {
@@ -158,7 +158,7 @@ function DeliveryCard({ order, onValidated }: { order: Order; onValidated: () =>
             className="flex-row items-center gap-1.5 active:opacity-70"
           >
             <Phone size={14} color="#16a34a" />
-            <Text className="font-body-semibold text-[12px] text-green-700">{formatMaliPhone(order.customerPhone)}</Text>
+            <Text className="font-body-semibold text-[12px] text-green-700">{formatPhone(order.customerPhone)}</Text>
           </Pressable>
         ) : null}
       </View>

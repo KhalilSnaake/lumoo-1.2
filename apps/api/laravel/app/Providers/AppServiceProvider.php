@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Support\PhoneCode\CodeSender;
+use App\Support\PhoneCode\GreenApiCodeSender;
 use App\Support\PhoneCode\LogCodeSender;
 use App\Support\PhoneCode\WhatsAppCodeSender;
 use App\Support\StorageOwnership;
@@ -22,9 +23,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(CodeSender::class, function () {
             return match (config('lumoo.phone.driver')) {
                 'whatsapp' => new WhatsAppCodeSender(),
+                'greenapi' => new GreenApiCodeSender(),
                 // Le mode « log » n'envoie rien : en production, on refuse plutôt que de faire croire que le code part.
                 default => $this->app->isProduction()
-                    ? throw new RuntimeException('PHONE_VERIFICATION_DRIVER=whatsapp est obligatoire en production.')
+                    ? throw new RuntimeException('PHONE_VERIFICATION_DRIVER=whatsapp ou greenapi est obligatoire en production.')
                     : new LogCodeSender(),
             };
         });
@@ -120,6 +122,8 @@ class AppServiceProvider extends ServiceProvider
             ->by('email-confirm:'.self::routeParam($request, 'user').'|'.$request->ip()));
 
         // Passage de commande : 10 par minute et 60 par heure (compte ou adresse IP).
+        RateLimiter::for('addresses', fn (Request $request) => Limit::perMinute(30)->by('addr:'.($request->user('sanctum')?->id ?: $request->ip())));
+
         RateLimiter::for('orders', fn (Request $request) => [
             Limit::perMinute(10)->by('m:'.($request->user('sanctum')?->id ?: $request->ip())),
             Limit::perHour(60)->by('h:'.($request->user('sanctum')?->id ?: $request->ip())),
@@ -151,6 +155,11 @@ class AppServiceProvider extends ServiceProvider
 
         // Enregistrement d'un jeton push : l'application le fait au démarrage et à la connexion.
         RateLimiter::for('devices', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
+
+        // Paiement en ligne : demande de lien et vérification (le site vérifie toutes les 5 s pendant
+        // que le client paie). Le rappel de NG Pay est limité par adresse IP.
+        RateLimiter::for('payments', fn (Request $request) => Limit::perMinute(30)->by($request->user()?->id ?: $request->ip()));
+        RateLimiter::for('payment-callback', fn (Request $request) => Limit::perMinute(60)->by($request->ip()));
 
         RateLimiter::for('uploads', fn (Request $request) => Limit::perMinute(30)->by($request->user()?->id ?: $request->ip()));
 

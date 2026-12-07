@@ -1,11 +1,11 @@
 import { http } from '../lib/http';
+import { INVALID_PHONE_MESSAGE, tryNormalizePhone } from '../utils/phone';
 
-/** Numéro malien au format international (+223 suivi de 8 chiffres). */
-export function normalizeMaliPhone(phone: string): string {
-  const digits = phone.replace(/\D/g, '');
-  if (/^223\d{8}$/.test(digits)) return `+${digits}`;
-  if (/^\d{8}$/.test(digits)) return `+223${digits}`;
-  throw new Error('Saisissez un numéro malien valide à 8 chiffres.');
+/** Numéro au format international (« +22370112233 ») ; erreur s'il est incomplet (voir utils/phone). */
+export function normalizePhone(phone: string): string {
+  const normalized = tryNormalizePhone(phone);
+  if (!normalized) throw new Error(INVALID_PHONE_MESSAGE);
+  return normalized;
 }
 
 /**
@@ -29,5 +29,5 @@ export async function apiGetPhoneVerificationRequired(): Promise<boolean> {
  * un message en français (« Réessayez dans N min »).
  */
 export async function apiSendPhoneVerificationCode(phone: string): Promise<void> {
-  await http.post('/phone/send-code', { phone: normalizeMaliPhone(phone) });
+  await http.post('/phone/send-code', { phone: normalizePhone(phone) });
 }

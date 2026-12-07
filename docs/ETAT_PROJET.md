@@ -4,7 +4,7 @@
 > Demandez-lui « où en est-on ? », « comment je démarre le projet ? » ou « mets à jour l'état ».
 > Jamais de secret ici (mots de passe, clés, contenu des `.env`).
 
-**Dernière mise à jour : 2026-12-05**
+**Dernière mise à jour : 2026-12-07**
 
 ---
 
@@ -578,3 +578,62 @@ d'identifiants) ; mobile (pas de téléphone).
   Sprint 2) : notre version est gardée (plus complète), on reprend son rechargement automatique
   (`apps/web/src/utils/lazy.ts`, `lazyWithReload`) pour les fenêtres et onglets admin chargés à part.
   WhatsApp : +223 84 00 72 00 connecté à l'API en coexistence ; modèle de code encore à créer.
+- **2026-12-07** — **Décision : connexion client = numéro de téléphone + code WhatsApp uniquement**
+  (site). L'onglet « Créer un compte » et le mot de passe disparaissent de l'écran client : un numéro
+  nouveau crée le compte, puis une fenêtre demande le nom (`ClientNameDialog`, « Plus tard » possible).
+  Admins et livreurs : lien « Espace équipe » (identifiant + mot de passe, mot de passe oublié) — l'API
+  leur refuse toujours le code. `needsClientName` / `DEFAULT_CLIENT_NAME` dans `packages/core`. Testé
+  dans Chromium en 375 px. **Mobile pas encore aligné** (`auth-form.tsx` garde mot de passe + inscription).
+- **2026-12-07** — Politique de confidentialité développée (`packages/core/src/legal/documents.ts`, site +
+  mobile) : 14 parties tirées des données réellement collectées (compte par numéro, commandes, GPS,
+  preuves de paiement, dossiers livreurs, code WhatsApp via Meta, notifications Expo, hébergement,
+  durées, suppression du compte, sécurité, droits, APDP). **À compléter par le propriétaire** (entre
+  crochets) : raison sociale et adresse, n° de récépissé APDP, hébergeur du serveur, service d'e-mails,
+  garanties des transferts hors Mali, durées (inactivité, commandes, messages, dossiers livreurs),
+  délai de réponse. Puis validation par un juriste.
+- **2026-12-07** — **Envoi du code par Green API** (green-api.com) ajouté à côté de Meta :
+  `PHONE_VERIFICATION_DRIVER=greenapi`, réglages `GREEN_API_URL`, `GREEN_API_ID_INSTANCE`, `GREEN_API_TOKEN`
+  (`GreenApiCodeSender`, message texte, sans modèle à faire approuver, vers n'importe quel numéro
+  WhatsApp). Instance reliée au **+223 75 16 04 88** (et non au 84 00 72 00) ; activée dans le `.env` local
+  du PC de yaksonyak. Les tests forcent le mode « log » (`phpunit.xml`) : jamais d'envoi réel. 222 tests
+  verts. **Limite** : le forfait gratuit Green API « Developer » n'écrit qu'à 3 numéros ; pour tous les
+  clients, il faut un forfait payant (console Green API). Green API passe par WhatsApp Web (non officiel) :
+  risque de blocage du numéro en cas de gros volume ; Meta (API Cloud) reste la voie officielle.
+- **2026-12-07** — **Numéros de tous les pays** (décision : le préfixe du numéro permet de choisir le pays).
+  Site : le champ `MaliPhoneInput` devient `PhoneInput`, avec un choix du pays sur l'indicatif (Mali par
+  défaut, puis 26 pays : voisins, Afrique de l'Ouest, Maghreb, France, Europe, États-Unis, Chine, Golfe).
+  Coller « +33… » choisit le pays tout seul. Restent **Mali seulement** : numéro de paiement mobile money
+  et numéros des livreurs et garants. Partagé : `packages/core/src/utils/phone.ts` (`parsePhone`,
+  `isValidPhone`, `formatPhone` qui remplace `formatMaliPhone`). API : `PhoneNumber::normalize` accepte
+  `+indicatif` ou `00indicatif` (8 à 15 chiffres) ; sans indicatif, seuls 8 chiffres (Mali). 224 tests API
+  et 32 tests core verts. Sous Windows, les drapeaux des autres pays s'affichent en lettres (« SN ») ;
+  sur Android et iPhone, en vrais drapeaux. **Pas encore fait sur le mobile** (Expo : toujours Mali seul).
+  Mise à jour le même jour : vrais drapeaux en SVG partout (paquet `country-flag-icons`, 27 drapeaux
+  importés, ~14 Ko), liste des pays maison avec drapeaux (`CountryPicker` : flèches, Entrée, Échap, lettre
+  pour aller au pays). La fenêtre de bienvenue d'un nouveau client demande **prénom et nom** (deux champs,
+  enregistrés ensemble dans `name`) ; parcours testé dans le navigateur avec un numéro sénégalais.
+- **2026-12-07** — **Paiement en ligne NG Pay** (NG SYSTEM, plateforme XTRANSFERT ; identifiants reçus par
+  e-mail, seulement dans le `.env` local). Une page NG Pay propose Orange
+  Money, Moov Money, Sama Money, Wave et carte (carte dès 1 000 F). API : moyen de paiement `ngpay` (type
+  `online`, **créé désactivé**), table `online_payments`, `orders.paid_at` / `paid_via`, routes
+  `POST /orders/{id}/payment/ngpay`, `GET /orders/{id}/payment`, `POST /payments/ngpay/callback`. Le rappel
+  de NG Pay **n'est pas signé** : il déclenche seulement une vérification `check/status`, seule preuve de
+  paiement. Site : « Payer en ligne » au moment de commander (onglet NG Pay ouvert pendant le clic),
+  bloc de paiement sur la confirmation et dans « Mes commandes » (vérification toutes les 5 s), pastille
+  « Payé » côté admin, notification admin « Paiement reçu ». Mobile : moyen masqué (pas encore fait).
+  234 tests API verts (10 nouveaux, NG Pay simulé) ; parcours testé dans le navigateur avec NG Pay simulé.
+  **Bloquant** : NG Pay refuse encore notre adresse IP (« Votre adresse IP n'est pas autorisée »). À envoyer
+  à NG SYSTEM : IP du PC de test **41.73.110.155** (peut changer avec la box internet) et, plus tard, celle
+  du serveur de production. Puis activer « Payer en ligne » dans l'admin (onglet Paiements). En local, NG Pay
+  ne peut pas appeler `localhost` : la vérification par le site suffit ; en production, l'adresse de rappel
+  est `APP_URL/api/v1/payments/ngpay/callback` (ou `NGPAY_CALLBACK_URL`).
+- **2026-12-07** — **Plusieurs adresses de livraison** par client (carnet d'adresses : Maison, Bureau,
+  Famille ou un nom libre ; 10 au plus ; une « par défaut », recopiée dans le profil). API : table
+  `user_addresses` (l'adresse déjà dans chaque profil y est reprise, par défaut), routes
+  `/auth/me/addresses`, `addresses` dans le compte connecté, `save_address` / `address_label` à la commande.
+  Site : section « Mes adresses de livraison » dans Mon profil (ajouter, modifier, par défaut, supprimer
+  avec confirmation, GPS facultatif) ; à la commande, choix parmi les adresses enregistrées ou « Livrer à
+  une nouvelle adresse », avec « Enregistrer cette adresse dans mes adresses » (coché par défaut).
+  243 tests API verts (9 nouveaux) ; parcours testé dans le navigateur sur petit écran. Corrigé au passage :
+  la fenêtre « prénom et nom » remplaçait chaque « s » par une espace (« Moussa » → « Mou a »).
+  Mobile : pas encore fait (la commande garde la saisie libre de l'adresse).

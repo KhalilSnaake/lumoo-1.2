@@ -1,11 +1,13 @@
-import { useCart, useOrders, useAuth, apiGetPaymentMethods, usePhoneVerification, errorMessage } from '@lumoo/core';
-import type { PaymentMethod, PaymentMethodConfig } from '@lumoo/core';
+import { useCart, useOrders, useAuth, apiGetPaymentMethods, usePhoneVerification, errorMessage, isValidPhone } from '@lumoo/core';
+import type { Order, PaymentMethod, PaymentMethodConfig } from '@lumoo/core';
 import { getEffectiveProductPrice } from '@lumoo/core';
 import { useState, useEffect, useRef, type JSX } from 'react';
-import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from './PaymentLogos';
-import MaliPhoneInput from './MaliPhoneInput';
+import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo, OnlinePayLogo } from './PaymentLogos';
+import OnlinePaymentBox, { goToPayment, openPaymentTab } from './OnlinePaymentBox';
+import PhoneInput from './PhoneInput';
 import PhoneVerificationBox from './PhoneVerificationBox';
 import LocationPicker from './LocationPicker';
+import DeliveryAddressPicker, { applyPickedAddress } from './DeliveryAddressPicker';
 import ProductImage from './ProductImage';
 import { useModalDialog } from '../hooks/useModalDialog';
 
@@ -167,17 +169,21 @@ export default function CartSidebar() {
 function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAll: () => void }) {
   const { items, totalPrice, clearCart, setIsCartOpen } = useCart();
   const { createOrder } = useOrders();
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const [step, setStep] = useState<'form' | 'payment' | 'success'>('form');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [city, setCity] = useState('');
   const [gps, setGps] = useState<{lat?: number, lng?: number}>({});
+  // Nouvelle adresse : l'ajouter au carnet du client (coché par défaut), avec un nom facultatif.
+  const [saveNewAddress, setSaveNewAddress] = useState(true);
+  const [addressLabel, setAddressLabel] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>('');
   const [paymentPhone, setPaymentPhone] = useState('');
   const [createdOrderId, setCreatedOrderId] = useState('');
   const [createdDeliveryCode, setCreatedDeliveryCode] = useState('');
+  const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [payError, setPayError] = useState('');
   const [pmConfig, setPmConfig] = useState<PaymentMethodConfig[]>([]);
@@ -202,6 +208,7 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
     moov_money: <MoovMoneyLogo />,
     wave: <WaveLogo />,
     livraison: <CashLogo />,
+    ngpay: <OnlinePayLogo />,
   };
   const PM_DEFAULT: { id: PaymentMethod; name: string }[] = [
     { id: 'orange_money', name: 'Orange Money' },
@@ -215,14 +222,19 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
 
   // Sans compte : code WhatsApp obligatoire ; il connecte le client (commande rattachée à son compte).
   const phoneVerification = usePhoneVerification(phone, { name });
-  const phoneReady = phone.replace(/\D/g, '').length >= 11;
+  const phoneReady = isValidPhone(phone);
   const canProceedToPayment = name && phone && address && city && phoneVerification.canOrder;
-  const canPay = paymentMethod && (paymentMethod === 'livraison' || paymentPhone);
+  // Numéro de paiement demandé seulement pour les paiements « à la main » (Orange Money, Moov, Wave).
+  const selectedType = pmConfig.find(m => m.id === paymentMethod)?.type ?? (paymentMethod === 'livraison' ? 'cash' : 'manual');
+  const needsPaymentPhone = selectedType === 'manual';
+  const canPay = paymentMethod && (!needsPaymentPhone || paymentPhone);
 
   const handlePayment = async () => {
     if (!paymentMethod) return;
     setIsSubmitting(true);
     setPayError('');
+    // Paiement en ligne : onglet ouvert pendant le clic, page NG Pay une fois la commande créée.
+    const payTab = selectedType === 'online' ? openPaymentTab() : null;
     try {
       const order = await createOrder({
         userId: user?.id,
@@ -235,12 +247,18 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
         gps_lng: gps.lng,
         paymentMethod: paymentMethod as PaymentMethod,
         paymentPhone,
+        saveAddress: saveNewAddress,
+        addressLabel,
       });
+      if (saveNewAddress) refreshUser().catch(() => undefined);
       setCreatedOrderId(order.id);
       setCreatedDeliveryCode(order.deliveryCode);
+      setCreatedOrder(order);
       clearCart();
       setStep('success');
+      if (selectedType === 'online') goToPayment(order.id, payTab).catch(() => undefined);
     } catch (err) {
+      payTab?.close();
       setPayError(errorMessage(err));
     } finally {
       setIsSubmitting(false);
@@ -305,20 +323,20 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
             </div>
             <div>
               <label htmlFor="sidebar-checkout-phone" className="block text-xs font-medium text-gray-600 mb-1">Téléphone (WhatsApp) *</label>
-              <MaliPhoneInput id="sidebar-checkout-phone" value={phone} onChange={setPhone} required />
+              <PhoneInput id="sidebar-checkout-phone" value={phone} onChange={setPhone} required />
               <div className="mt-2"><PhoneVerificationBox verification={phoneVerification} phoneReady={phoneReady} inputId="sidebar-phone-code" /></div>
             </div>
-            <div>
-              <label htmlFor="sidebar-checkout-address" className="block text-xs font-medium text-gray-600 mb-1">Adresse de livraison *</label>
-              <textarea id="sidebar-checkout-address" autoComplete="street-address" required value={address} onChange={e => setAddress(e.target.value)} placeholder="Ex: Badalabougou, près de la pharmacie..." rows={2} className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500 resize-none" />
-            </div>
-            <div>
-              <label htmlFor="sidebar-checkout-city" className="block text-xs font-medium text-gray-600 mb-1">Ville *</label>
-              <select id="sidebar-checkout-city" required value={city} onChange={e => setCity(e.target.value)} className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
-                <option value="">Sélectionner une ville</option>
-                {['Bamako', 'Sikasso', 'Kayes', 'Ségou', 'Mopti', 'Gao', 'Tombouctou', 'Koulikoro'].map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </div>
+            <DeliveryAddressPicker
+                idPrefix="sidebar-checkout"
+                addresses={user?.addresses ?? []}
+                address={address}
+                city={city}
+                onChange={p => applyPickedAddress(p, { address: setAddress, city: setCity, gps: setGps })}
+                save={saveNewAddress}
+                onSaveChange={setSaveNewAddress}
+                label={addressLabel}
+                onLabelChange={setAddressLabel}
+              />
 
             <div className="pt-1">
               <p className="block text-xs font-medium text-gray-600 mb-2">Localisation exacte (GPS)</p>
@@ -349,16 +367,16 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
               ))}
             </div>
 
-            {paymentMethod && paymentMethod !== 'livraison' && (
+            {needsPaymentPhone && (
               <div>
                 <label htmlFor="sidebar-payment-phone" className="block text-xs font-medium text-gray-600 mb-1">Numéro de paiement *</label>
-                <MaliPhoneInput id="sidebar-payment-phone" value={paymentPhone} onChange={setPaymentPhone} required />
+                <PhoneInput international={false} id="sidebar-payment-phone" value={paymentPhone} onChange={setPaymentPhone} required />
               </div>
             )}
 
             {payError ? <p role="alert" className="text-sm font-medium text-red-700">{payError}</p> : null}
             <button onClick={handlePayment} disabled={!canPay || isSubmitting} className="w-full py-3.5 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-bold rounded-xl shadow-lg disabled:opacity-50 flex items-center justify-center gap-2">
-              {isSubmitting ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Traitement...</> : paymentMethod === 'livraison' ? '✅ Confirmer la commande' : `💳 Payer ${formatPrice(totalPrice)} FCFA`}
+              {isSubmitting ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Traitement...</> : selectedType === 'cash' ? '✅ Confirmer la commande' : `💳 Payer ${formatPrice(totalPrice)} FCFA`}
             </button>
           </div>
         )}
@@ -377,6 +395,9 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
               <p className="text-2xl font-black font-mono tracking-[0.3em]">{createdDeliveryCode}</p>
               <p className="text-[9px] opacity-80 mt-1">Gardez-le pour suivre votre commande.</p>
             </div>
+            {createdOrder?.paymentMethod === 'ngpay' ? (
+              <div className="w-full max-w-xs"><OnlinePaymentBox order={createdOrder} started /></div>
+            ) : null}
             <p role="note" className="w-full max-w-xs rounded-xl border border-green-100 bg-white p-3 text-left text-sm text-gray-700">
               <strong className="text-gray-900">Retrouvez vos commandes à tout moment avec votre numéro.</strong>{' '}
               Connectez-vous avec « Code WhatsApp », sans mot de passe.

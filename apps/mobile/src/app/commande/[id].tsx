@@ -18,6 +18,7 @@ const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   moov_money: "Moov Money",
   wave: "Wave",
   livraison: "Paiement à la livraison",
+  ngpay: "Paiement en ligne",
 };
 
 const BRAND_SHADOW = {

@@ -98,7 +98,7 @@ class PhoneVerificationController extends Controller
     {
         $raw = $request->validate(['phone' => ['required', 'string', 'max:30']])['phone'];
 
-        return PhoneNumber::normalizeMali($raw)
-            ?? throw ValidationException::withMessages(['phone' => 'Saisissez un numéro malien valide à 8 chiffres.']);
+        return PhoneNumber::normalize($raw)
+            ?? throw ValidationException::withMessages(['phone' => 'Saisissez un numéro de téléphone complet (8 chiffres au Mali, ou l’indicatif du pays : +33…).']);
     }
 }

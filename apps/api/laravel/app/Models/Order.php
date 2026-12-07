@@ -53,7 +53,7 @@ class Order extends Model
 
     protected $keyType = 'string';
 
-    /** Numéro malien toujours enregistré au format +223XXXXXXXX (autre numéro : tel quel). */
+    /** Numéro toujours enregistré au format international (+22370112233) ; texte non valide : tel quel. */
     protected function customerPhone(): Attribute
     {
         return Attribute::make(set: fn (mixed $value) => PhoneNumber::forStorage($value));
@@ -70,6 +70,7 @@ class Order extends Model
             'track_locked_until' => 'datetime',
             'delivered_at' => 'datetime',
             'payment_proof_uploaded_at' => 'datetime',
+            'paid_at' => 'datetime',
         ];
     }
 
@@ -94,6 +95,12 @@ class Order extends Model
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    /** Liens de paiement en ligne demandés pour cette commande (NG Pay). */
+    public function onlinePayments(): HasMany
+    {
+        return $this->hasMany(OnlinePayment::class);
     }
 
     public function user(): BelongsTo

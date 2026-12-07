@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { ChevronRight, CircleAlert, KeyRound, LogOut, MessageCircle, Package, Pencil, Trash2, Truck } from "lucide-react-native";
-import { useAuth, apiDeleteOwnAccount, formatMaliPhone, errorMessage, ApiError } from "@lumoo/core";
+import { useAuth, apiDeleteOwnAccount, formatPhone, errorMessage, ApiError } from "@lumoo/core";
 import { MaliPhoneInput } from "@/components/MaliPhoneInput";
 import { CityPicker } from "@/components/CityPicker";
 import { NotificationPreferences } from "@/components/notification-preferences";
@@ -182,7 +182,7 @@ export function AccountProfile() {
           )}
           {!!user.phone && (
             <Text numberOfLines={1} className="text-gray-600">
-              {formatMaliPhone(user.phone)}{user.phoneVerified ? " · vérifié" : ""}
+              {formatPhone(user.phone)}{user.phoneVerified ? " · vérifié" : ""}
             </Text>
           )}
         </View>
@@ -238,7 +238,7 @@ export function AccountProfile() {
             {user.phoneVerified ? (
               <>
                 <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Téléphone (vérifié)</Text>
-                <Text className="min-h-12 rounded-2xl border border-gray-200 bg-gray-100 px-4 py-3 font-body text-gray-700">{formatMaliPhone(user.phone)}</Text>
+                <Text className="min-h-12 rounded-2xl border border-gray-200 bg-gray-100 px-4 py-3 font-body text-gray-700">{formatPhone(user.phone)}</Text>
                 <Text className="ml-1 mt-1 font-body text-xs text-gray-600">Pour en changer, utilise « Changer de numéro » ci-dessous.</Text>
               </>
             ) : (

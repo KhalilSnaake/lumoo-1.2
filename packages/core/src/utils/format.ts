@@ -1,19 +1,18 @@
 import type { Order } from '../types';
 
+/**
+ * Nom donné par l'API à un compte créé par code WhatsApp sans nom (PhoneAccounts::DEFAULT_NAME).
+ * Le site et le mobile demandent alors son nom au client, juste après sa première connexion.
+ */
+export const DEFAULT_CLIENT_NAME = 'Client Lumoo';
+
+/** Le client n'a pas encore donné son nom (compte créé par code WhatsApp). */
+export function needsClientName(user: { role: string; name: string } | null | undefined): boolean {
+  return !!user && user.role === 'client' && user.name.trim() === DEFAULT_CLIENT_NAME;
+}
+
 /** Numéro WhatsApp de Lumoo (service client), au format international sans « + ». */
 export const LUMOO_WHATSAPP = '22384007200';
-
-/**
- * Affichage d'un numéro malien, le même partout (site et mobile) : « +223 70 00 00 01 ».
- * Le stockage ne change pas (+22370000001). Un numéro qui n'est pas malien est rendu tel quel.
- */
-export function formatMaliPhone(phone: string | null | undefined): string {
-  const raw = (phone ?? '').trim();
-  const digits = raw.replace(/\D/g, '');
-  const local = /^223\d{8}$/.test(digits) ? digits.slice(3) : /^\d{8}$/.test(digits) ? digits : null;
-  if (!local) return raw;
-  return `+223 ${local.replace(/(\d{2})(?=\d)/g, '$1 ')}`;
-}
 
 const price = (n: number) => n.toLocaleString('fr-FR');
 

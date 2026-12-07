@@ -1,12 +1,14 @@
 import { useState, useEffect, useRef } from 'react';
-import { useAuth, useOrders, apiGetLivreurOrders, apiConfirmDelivery, apiDeleteOwnAccount, apiUploadImage, errorMessage, formatMaliPhone, ApiError } from '@lumoo/core';
+import { useAuth, useOrders, apiGetLivreurOrders, apiConfirmDelivery, apiDeleteOwnAccount, apiUploadImage, errorMessage, formatPhone, ApiError, isValidPhone } from '@lumoo/core';
 import type { Order, OrderStatus } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
 import Logo from './Logo';
-import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from './PaymentLogos';
-import MaliPhoneInput from './MaliPhoneInput';
+import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo, OnlinePayLogo } from './PaymentLogos';
+import OnlinePaymentBox from './OnlinePaymentBox';
+import PhoneInput from './PhoneInput';
 import OwnPhoneVerification from './OwnPhoneVerification';
 import LocationPicker from './LocationPicker';
+import AddressBookSection from './AddressBookSection';
 import { SkeletonGroup, OrderCardSkeleton, repeat } from './Skeleton';
 
 const statusLabels: Record<OrderStatus, { label: string; color: string; bg: string; emoji: string }> = {
@@ -23,6 +25,7 @@ const paymentLogos = {
   moov_money: <MoovMoneyLogo className="w-4 h-4" />,
   wave: <WaveLogo className="w-4 h-4" />,
   livraison: <CashLogo className="w-4 h-4" />,
+  ngpay: <OnlinePayLogo className="w-4 h-4" />,
 };
 
 // Formulaire « Modifier mon profil » : une erreur par champ, affichée SOUS le champ (persistante),
@@ -206,7 +209,7 @@ const [isUploading, setIsUploading] = useState(false);
     e.preventDefault();
     const localErrors: ProfileErrors = {};
     if (!editName.trim()) localErrors.name = 'Saisissez votre nom complet.';
-    if (!user.phoneVerified && editPhone.replace(/\D/g, '').length < 11) localErrors.phone = 'Saisissez les 8 chiffres de votre numéro.';
+    if (!user.phoneVerified && !isValidPhone(editPhone)) localErrors.phone = 'Numéro incomplet : vérifiez le pays et le nombre de chiffres.';
     if (editPassword && editPassword.length < 8) localErrors.password = 'Le mot de passe doit faire au moins 8 caractères.';
     // Compte créé par code WhatsApp : il définit son premier mot de passe sans « mot de passe actuel ».
     if (editPassword && user.hasPassword && !editCurrentPassword) localErrors.current_password = 'Saisissez votre mot de passe actuel pour le changer.';
@@ -311,7 +314,7 @@ const [isUploading, setIsUploading] = useState(false);
                         <p className="mt-1 break-all text-sm font-medium text-amber-800">{user.pendingEmail} · en attente de confirmation</p>
                       ) : null}
                       <p className="mt-1 text-sm font-medium text-gray-700">
-                        {formatMaliPhone(user.phone)}{user.phoneVerified ? <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-900">vérifié</span> : null}
+                        {formatPhone(user.phone)}{user.phoneVerified ? <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-900">vérifié</span> : null}
                       </p>
                       <div className="mt-2 flex gap-2">
                         <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-900">{user.role === 'admin' ? 'Administrateur' : user.role === 'livreur' ? 'Livreur' : 'Client'}</span>
@@ -320,34 +323,7 @@ const [isUploading, setIsUploading] = useState(false);
                     </div>
                   </div>
 
-                  <dl className="grid grid-cols-1 gap-3 border-t border-gray-100 pt-5 sm:grid-cols-2">
-                    <div className="rounded-2xl bg-gray-50 p-4">
-                      <dt className="text-xs font-bold uppercase tracking-wide text-gray-700">Adresse de livraison</dt>
-                      <dd className="mt-1 break-words text-sm font-medium text-gray-900">{user.address || 'À renseigner dans votre profil'}</dd>
-                    </div>
-                    <div className="rounded-2xl bg-gray-50 p-4">
-                      <dt className="text-xs font-bold uppercase tracking-wide text-gray-700">Ville</dt>
-                      <dd className="mt-1 text-sm font-medium text-gray-900">{user.city || 'Non renseignée'}</dd>
-                    </div>
-                    <div className="rounded-2xl bg-gray-50 p-4 sm:col-span-2">
-                      <dt className="text-xs font-bold uppercase tracking-wide text-gray-700">Localisation GPS</dt>
-                      <dd className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm font-medium text-gray-900">
-                        {user.gps_lat != null && user.gps_lng != null
-                          ? <span>{user.gps_lat.toFixed(5)}, {user.gps_lng.toFixed(5)}</span>
-                          : <span>Non renseignée</span>}
-                        {user.gps_lat != null && user.gps_lng != null && (
-                          <a
-                            href={`https://www.google.com/maps?q=${user.gps_lat},${user.gps_lng}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex min-h-11 items-center rounded-lg px-3 font-bold text-green-800 transition-colors hover:bg-green-50 focus:outline-none focus:ring-2 focus:ring-green-700"
-                          >
-                            Voir sur la carte
-                          </a>
-                        )}
-                      </dd>
-                    </div>
-                  </dl>
+                  <AddressBookSection />
 
                   <OwnPhoneVerification />
 
@@ -469,7 +445,7 @@ const [isUploading, setIsUploading] = useState(false);
                         </>
                       ) : (
                         <>
-                          <MaliPhoneInput
+                          <PhoneInput
                             id="profile-phone"
                             value={editPhone}
                             onChange={(value) => { setEditPhone(value); clearProfileError('phone'); }}
@@ -484,6 +460,7 @@ const [isUploading, setIsUploading] = useState(false);
 
                     <div>
                       <label htmlFor="profile-address" className="mb-1 block text-sm font-semibold text-gray-800">Adresse de livraison par défaut</label>
+                      <p className="mb-1.5 text-sm text-gray-600">Les autres adresses se gèrent dans « Mes adresses de livraison ».</p>
                       <textarea
                         id="profile-address"
                         value={editAddress}
@@ -685,6 +662,11 @@ const [isUploading, setIsUploading] = useState(false);
                       <p className="text-xs text-gray-500 italic">{[order.address, order.city].filter(Boolean).join(', ')}</p>
                     </div>
 
+                    {/* Commande à payer en ligne, pas encore payée : le client peut (re)payer d'ici. */}
+                    {user.role === 'client' && order.paymentMethod === 'ngpay' && !order.paidAt && order.status !== 'annulee' && (
+                      <OnlinePaymentBox order={order} onPaid={() => refreshOrders()} />
+                    )}
+
                     {user.role !== 'livreur' && order.deliveryCode && (
                       <div className="rounded-2xl bg-green-50 px-3 py-2">
                         <div className="flex items-center justify-between">
@@ -699,6 +681,7 @@ const [isUploading, setIsUploading] = useState(false);
                       <div className="flex items-center gap-2">
                         {paymentLogos[order.paymentMethod as keyof typeof paymentLogos]}
                         <span className="text-lg font-black text-green-600">{fmt(order.totalPrice)} F</span>
+                        {order.paidAt ? <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-800">Payé</span> : null}
                       </div>
                       
                       {user.role === 'livreur' && order.status === 'en_livraison' && (

@@ -4,20 +4,12 @@ import { useAuth } from '../context/AuthContext';
 import {
   apiGetPhoneVerificationRequired,
   apiSendPhoneVerificationCode,
-  normalizeMaliPhone,
 } from '../services/phone';
+import { INVALID_PHONE_MESSAGE, tryNormalizePhone } from '../utils/phone';
 
 export type PhoneVerificationStatus = 'idle' | 'sending' | 'sent' | 'verifying' | 'verified';
 
 const RESEND_SECONDS = 60;
-
-export function tryNormalizeMaliPhone(phone: string): string | null {
-  try {
-    return normalizeMaliPhone(phone);
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Envoi d'un code WhatsApp puis saisie du code (même logique sur le site et le mobile).
@@ -32,7 +24,7 @@ export function usePhoneCode(
   const [status, setStatus] = useState<PhoneVerificationStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
-  const normalized = tryNormalizeMaliPhone(phone);
+  const normalized = tryNormalizePhone(phone);
 
   const lastPhone = useRef<string | null>(normalized);
   useEffect(() => {
@@ -52,7 +44,7 @@ export function usePhoneCode(
 
   const sendCode = useCallback(async () => {
     if (!normalized) {
-      setError('Saisissez un numéro malien valide à 8 chiffres.');
+      setError(INVALID_PHONE_MESSAGE);
       return;
     }
     setError(null);
@@ -141,7 +133,7 @@ export function usePhoneVerification(phone: string, options: { name?: string } =
 
   // Numéro vérifié du compte connecté : rien à redemander.
   const accountPhoneVerified =
-    !!user?.phoneVerified && !!normalized && tryNormalizeMaliPhone(user.phone) === normalized;
+    !!user?.phoneVerified && !!normalized && tryNormalizePhone(user.phone) === normalized;
 
   // Connecté par ce code : la boîte reste affichée, à l'état « vérifié » (sinon elle disparaîtrait
   // sans message dès que la session existe).

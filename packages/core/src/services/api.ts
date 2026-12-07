@@ -21,6 +21,8 @@ export async function apiCreateOrder(input: CreateOrderInput): Promise<Order> {
     gps_lng: input.gps_lng,
     payment_method: input.paymentMethod,
     payment_phone: input.paymentPhone,
+    save_address: input.saveAddress || undefined,
+    address_label: input.saveAddress ? input.addressLabel?.trim() || undefined : undefined,
   });
   return toOrder(res.data);
 }
@@ -203,10 +205,53 @@ export async function apiGetStats(): Promise<DashboardStats> {
   };
 }
 
+// ─── Paiement en ligne (NG Pay) ───
+// Le montant est toujours le total de la commande calculé par l'API. Une commande n'est « payée »
+// que lorsque l'API l'a vérifié auprès de NG Pay.
+
+export type OnlinePaymentState = {
+  paid: boolean;
+  paidAt: string | null;
+  /** Moyen utilisé, ex. « WAVE », « ORANGE_MONEY ». */
+  paidVia: string | null;
+  /** Page de paiement NG Pay (absente si la commande est déjà payée). */
+  paymentUrl?: string;
+};
+
+function toPaymentState(r: any): OnlinePaymentState {
+  return {
+    paid: !!r.paid,
+    paidAt: r.paid_at ?? null,
+    paidVia: r.paid_via ?? null,
+    paymentUrl: typeof r.payment_url === 'string' ? r.payment_url : undefined,
+  };
+}
+
+/** Lien de paiement NG Pay de la commande (redonne le lien récent s'il existe). */
+export async function apiStartOnlinePayment(orderId: string): Promise<OnlinePaymentState> {
+  return toPaymentState(await http.post<any>(`/orders/${encodeURIComponent(orderId)}/payment/ngpay`, {}));
+}
+
+/** La commande est-elle payée ? (l'API vérifie auprès de NG Pay au besoin). */
+export async function apiGetOnlinePaymentStatus(orderId: string): Promise<OnlinePaymentState> {
+  return toPaymentState(await http.get<any>(`/orders/${encodeURIComponent(orderId)}/payment`));
+}
+
+/** « ORANGE_MONEY » → « Orange Money ». */
+export function paymentModeLabel(mode: string | null | undefined): string {
+  const labels: Record<string, string> = {
+    WAVE: 'Wave', ORANGE_MONEY: 'Orange Money', MOOV_MONEY: 'Moov Money', SAMA_MONEY: 'Sama Money',
+    STRIPE: 'carte bancaire', CARD: 'carte bancaire', VISA: 'carte bancaire',
+  };
+  const key = (mode ?? '').toUpperCase();
+  return labels[key] ?? (key ? key.toLowerCase().split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') : '');
+}
+
 // ─── Méthodes de paiement (configurées par l'admin) ───
 
 // 'cash' = à la livraison · 'manual' = numéro + WhatsApp · 'link' = page de paiement hébergée (pay_url)
-export type PaymentMethodType = 'cash' | 'manual' | 'link';
+// · 'online' = paiement en ligne NG Pay (lien demandé à l'API, voir apiStartOnlinePayment)
+export type PaymentMethodType = 'cash' | 'manual' | 'link' | 'online';
 
 export type PaymentMethodConfig = {
   id: PaymentMethod;

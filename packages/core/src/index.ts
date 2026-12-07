@@ -19,6 +19,7 @@ export * from './services/phone';
 export * from './hooks/usePhoneVerification';
 export * from './utils/pricing';
 export * from './utils/format';
+export * from './utils/phone';
 
 // Contenu légal partagé (CGU/CGV/confidentialité/mentions) — source unique web + mobile
 export * from './legal/documents';

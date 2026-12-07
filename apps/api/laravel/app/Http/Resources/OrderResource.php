@@ -42,6 +42,9 @@ class OrderResource extends JsonResource
             'gps_lng' => $this->gps_lng,
             'payment_method' => $this->payment_method,
             'payment_phone' => $this->payment_phone,
+            // Paiement en ligne confirmé par NG Pay (null sinon) et moyen utilisé (WAVE, ORANGE_MONEY…).
+            'paid_at' => $this->paid_at?->toIso8601String(),
+            'paid_via' => $this->paid_via,
             'total_price' => $this->total_price,
             'livreur_id' => $this->livreur_id,
             'livreur' => $this->whenLoaded('livreur', fn () => $this->livreur

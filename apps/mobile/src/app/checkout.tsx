@@ -6,7 +6,7 @@ import { Check, ChevronLeft, Copy, Smartphone } from "lucide-react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
-import { useCart, useOrders, useAuth, apiGetPaymentMethods, usePhoneVerification, orderWhatsAppMessage, formatMaliPhone, type Order, type PaymentMethod, type PaymentMethodConfig, type PaymentMethodType } from "@lumoo/core";
+import { useCart, useOrders, useAuth, apiGetPaymentMethods, usePhoneVerification, orderWhatsAppMessage, formatPhone, type Order, type PaymentMethod, type PaymentMethodConfig, type PaymentMethodType } from "@lumoo/core";
 import { MaliPhoneInput } from "@/components/MaliPhoneInput";
 import { PhoneVerificationBox } from "@/components/phone-verification";
 import { CityPicker } from "@/components/CityPicker";
@@ -27,6 +27,8 @@ const PM_LOGOS: Record<PaymentMethod, ReactNode> = {
   moov_money: <MoovMoneyLogo />,
   wave: <WaveLogo />,
   livraison: <CashLogo />,
+  // Paiement en ligne NG Pay : pas encore géré dans l'app (masqué ci-dessous), seulement sur le site.
+  ngpay: <CashLogo />,
 };
 const PM_DEFAULT: { id: PaymentMethod; name: string; desc: string; type: PaymentMethodType; payUrl: string | null }[] = [
   { id: "orange_money", name: "Orange Money", desc: "Payez avec Orange Money", type: "manual", payUrl: null },
@@ -98,7 +100,7 @@ export default function CheckoutScreen() {
 
   const payments = (
     pmConfig.length
-      ? pmConfig.filter((m) => m.enabled).map((m) => ({ id: m.id, name: m.label, desc: m.description, type: m.type, payUrl: m.payUrl }))
+      ? pmConfig.filter((m) => m.enabled && m.type !== "online").map((m) => ({ id: m.id, name: m.label, desc: m.description, type: m.type, payUrl: m.payUrl }))
       : PM_DEFAULT
   ).map((m) => ({ ...m, logo: PM_LOGOS[m.id] }));
   const selected = payments.find((p) => p.id === paymentMethod);
@@ -173,7 +175,7 @@ export default function CheckoutScreen() {
   const sendWhatsApp = () => {
     if (!createdOrder) return;
     // Même message que le site, construit à partir de la commande enregistrée (pas du panier).
-    openOrder(`${orderWhatsAppMessage(createdOrder)}\nLivraison : ${name}, ${city} — ${formatMaliPhone(phone)}`);
+    openOrder(`${orderWhatsAppMessage(createdOrder)}\nLivraison : ${name}, ${city} — ${formatPhone(phone)}`);
   };
 
   const finish = () => {

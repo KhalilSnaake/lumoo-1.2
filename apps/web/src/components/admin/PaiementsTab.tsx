@@ -59,7 +59,8 @@ function PaymentRow({ method, onChanged }: { method: PaymentMethodConfig; onChan
   const [payUrl, setPayUrl] = useState(method.payUrl ?? '');
   const [sortOrder, setSortOrder] = useState(String(method.sortOrder));
 
-  const typeLabel = method.type === 'link' ? '🔗 Paiement en ligne' : method.type === 'cash' ? '💵 À la livraison' : '📱 Numéro + WhatsApp';
+  const isOnline = method.type === 'online';
+  const typeLabel = isOnline ? '💳 NG Pay (Orange Money, Moov, Wave, Sama, carte)' : method.type === 'link' ? '🔗 Paiement en ligne' : method.type === 'cash' ? '💵 À la livraison' : '📱 Numéro + WhatsApp';
   const inputCls = 'w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-green-500 outline-none';
 
   const toggle = async () => {
@@ -73,8 +74,8 @@ function PaymentRow({ method, onChanged }: { method: PaymentMethodConfig; onChan
     const ok = await apiUpdatePaymentMethod(method.id, {
       label: label.trim() || method.label,
       description: description.trim(),
-      type,
-      payUrl: payUrl.trim() || null,
+      // NG Pay : type et lien fixés par le serveur.
+      ...(isOnline ? {} : { type, payUrl: payUrl.trim() || null }),
       sortOrder: Number(sortOrder) || 0,
     });
     setSaving(false);
@@ -110,6 +111,9 @@ function PaymentRow({ method, onChanged }: { method: PaymentMethodConfig; onChan
             <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Description</label>
             <input value={description} onChange={e => setDescription(e.target.value)} className={inputCls} />
           </div>
+          {isOnline ? (
+            <p className="rounded-xl bg-green-50 p-3 text-xs text-green-900">Paiement en ligne NG Pay : le client paie sur la page NG Pay, et la commande passe « payée » toute seule après vérification. À activer seulement quand NG SYSTEM a autorisé l’adresse IP du serveur.</p>
+          ) : (
           <div>
             <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Type</label>
             <select value={type} onChange={e => setType(e.target.value as PaymentMethodType)} className={inputCls}>
@@ -118,6 +122,7 @@ function PaymentRow({ method, onChanged }: { method: PaymentMethodConfig; onChan
               <option value="link">Page de paiement en ligne</option>
             </select>
           </div>
+          )}
           {type === 'link' && (
             <div>
               <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">URL de paiement (pay_url)</label>

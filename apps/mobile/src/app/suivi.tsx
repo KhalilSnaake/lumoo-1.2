@@ -3,7 +3,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, Text, TextInput, Vie
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { ChevronLeft, MapPin, Phone, Search } from "lucide-react-native";
-import { apiTrackOrder, errorMessage, type OrderStatus, type PaymentMethod, formatMaliPhone } from "@lumoo/core";
+import { apiTrackOrder, errorMessage, type OrderStatus, type PaymentMethod, formatPhone } from "@lumoo/core";
 
 function formatFCFA(n: number) {
   return `${n.toLocaleString("fr-FR")} FCFA`;
@@ -14,6 +14,7 @@ const PAYMENT_NAMES: Record<PaymentMethod, string> = {
   moov_money: "Moov Money",
   wave: "Wave",
   livraison: "Paiement à la livraison",
+  ngpay: "Paiement en ligne",
 };
 
 const STATUS: Record<OrderStatus, { label: string; emoji: string; desc: string }> = {
@@ -156,7 +157,7 @@ export default function SuiviScreen() {
                     className="flex-row items-center gap-1.5 rounded-xl bg-green-50 px-3 py-2 active:opacity-80"
                   >
                     <Phone size={14} color="#16a34a" />
-                    <Text className="font-body-semibold text-green-700">{formatMaliPhone(order.livreur.phone)}</Text>
+                    <Text className="font-body-semibold text-green-700">{formatPhone(order.livreur.phone)}</Text>
                   </Pressable>
                 </View>
               </View>

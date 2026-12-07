@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Support\AddressBook;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\OrderItemResource;
 use App\Http\Resources\OrderResource;
@@ -44,13 +45,16 @@ class OrderController extends Controller
                 Rule::exists('payment_methods', 'id')->where('enabled', true),
             ],
             'payment_phone' => ['nullable', 'string', self::PHONE_REGEX],
+            // Ajouter cette adresse au carnet du client (ignoré si elle y est déjà ou s'il est plein).
+            'save_address' => ['sometimes', 'boolean'],
+            'address_label' => ['sometimes', 'nullable', 'string', 'max:40'],
         ], [
             'payment_method.exists' => "Ce moyen de paiement n'est pas disponible.",
         ]);
 
         // PHONE_VERIFICATION_REQUIRED : le numéro de la commande doit être le numéro VÉRIFIÉ du compte.
         if (config('lumoo.phone.required')) {
-            $phone = PhoneNumber::normalizeMali($data['customer_phone']);
+            $phone = PhoneNumber::normalize($data['customer_phone']);
             if (! $phone || ! $user->hasVerifiedPhone() || $user->phone !== $phone) {
                 throw ValidationException::withMessages([
                     'customer_phone' => 'Vérifiez votre numéro avec le code reçu par WhatsApp avant de commander.',
@@ -58,10 +62,16 @@ class OrderController extends Controller
             }
         }
 
+        if ($data['payment_method'] === 'ngpay' && ! OnlinePaymentController::available()) {
+            throw ValidationException::withMessages([
+                'payment_method' => "Le paiement en ligne n'est pas disponible pour le moment.",
+            ]);
+        }
+
         ['lines' => $lines, 'total' => $total] = OrderCart::price($data['items']);
 
         $order = DB::transaction(function () use ($data, $lines, $total, $user) {
-            $order = new Order(collect($data)->except('items')->all());
+            $order = new Order(collect($data)->except(['items', 'save_address', 'address_label'])->all());
             $order->id = Order::newId();
             $order->user_id = $user->id;
             $order->payment_phone = $data['payment_phone'] ?? '';
@@ -70,6 +80,9 @@ class OrderController extends Controller
             $order->delivery_code = Order::newDeliveryCode();
             $order->save();
             $order->items()->createMany($lines);
+            if (! empty($data['save_address'])) {
+                AddressBook::remember($user, $data);
+            }
 
             return $order;
         });

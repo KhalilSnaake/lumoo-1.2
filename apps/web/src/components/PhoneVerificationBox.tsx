@@ -13,7 +13,7 @@ export interface PhoneCodeState {
 
 interface PhoneCodeBoxProps {
   code: PhoneCodeState;
-  /** Le numéro saisi est complet (8 chiffres). */
+  /** Le numéro saisi est complet (nombre de chiffres de son pays). */
   phoneReady: boolean;
   title?: string;
   description?: string;

@@ -20,6 +20,10 @@ class PaymentMethodController extends Controller
             'type' => ['sometimes', Rule::in(PaymentMethod::TYPES)],
             'pay_url' => ['sometimes', 'nullable', 'string', 'max:500', 'url:https'],
         ]);
+        // Paiement en ligne NG Pay : son type et son lien ne se changent pas.
+        if ($paymentMethod->type === PaymentMethod::TYPE_ONLINE) {
+            unset($data['type'], $data['pay_url']);
+        }
         if (array_key_exists('description', $data)) {
             $data['description'] ??= '';
         }

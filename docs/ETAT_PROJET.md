@@ -500,3 +500,7 @@ Non testés :
 - **2026-12-05** — Décision du propriétaire : « Commander pour un proche » (diaspora) reporté à la
   **version 2.0** ; constats de l'audit notés au § 3. Nouvelle piste proposée (non lancée) :
   historique des commandes sans compte.
+- **2026-12-07** — Poussé sur GitHub. Fusion avec le commit `d960032` (yaksonyak, autre version du
+  Sprint 2) : notre version est gardée (plus complète), on reprend son rechargement automatique
+  (`apps/web/src/utils/lazy.ts`, `lazyWithReload`) pour les fenêtres et onglets admin chargés à part.
+  WhatsApp : +223 84 00 72 00 connecté à l'API en coexistence ; modèle de code encore à créer.

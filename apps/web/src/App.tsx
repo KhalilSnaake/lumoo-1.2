@@ -1,4 +1,5 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
+import { lazyWithReload } from './utils/lazy';
 import {
   CartProvider, useCart,
   OrderProvider,
@@ -28,16 +29,16 @@ import LazyFallback from './components/LazyFallback';
 
 // Fenêtres chargées à la demande : leur code n'est téléchargé qu'à l'ouverture.
 // L'espace admin (et sa bibliothèque Excel) n'est ainsi jamais téléchargé par les clients.
-const AdminPanel = lazy(() => import('./components/AdminPanel'));
-const UserManagement = lazy(() => import('./components/UserManagement'));
-const UserDashboard = lazy(() => import('./components/UserDashboard'));
-const AuthDialog = lazy(() => import('./components/AuthDialog'));
-const OrderTracker = lazy(() => import('./components/OrderTracker'));
-const LegalModal = lazy(() => import('./components/LegalModal'));
-const AboutPage = lazy(() => import('./components/AboutPage'));
-const AccountDeletionModal = lazy(() => import('./components/AccountDeletionModal'));
-const ContactForm = lazy(() => import('./components/ContactForm'));
-const ResetPasswordModal = lazy(() => import('./components/ResetPasswordModal'));
+const AdminPanel = lazyWithReload(() => import('./components/AdminPanel'));
+const UserManagement = lazyWithReload(() => import('./components/UserManagement'));
+const UserDashboard = lazyWithReload(() => import('./components/UserDashboard'));
+const AuthDialog = lazyWithReload(() => import('./components/AuthDialog'));
+const OrderTracker = lazyWithReload(() => import('./components/OrderTracker'));
+const LegalModal = lazyWithReload(() => import('./components/LegalModal'));
+const AboutPage = lazyWithReload(() => import('./components/AboutPage'));
+const AccountDeletionModal = lazyWithReload(() => import('./components/AccountDeletionModal'));
+const ContactForm = lazyWithReload(() => import('./components/ContactForm'));
+const ResetPasswordModal = lazyWithReload(() => import('./components/ResetPasswordModal'));
 
 export default function App() {
   return (

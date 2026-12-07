@@ -1,4 +1,5 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
+import { lazyWithReload } from '../utils/lazy';
 import { useAuth } from '@lumoo/core';
 import Logo from './Logo';
 import { tabs } from './admin/shared';
@@ -7,14 +8,14 @@ import type { Tab } from './admin/shared';
 
 // Chaque onglet est un fichier à part, téléchargé à sa première ouverture
 // (la bibliothèque Excel n'est ainsi chargée que par l'onglet Produits).
-const PaiementsTab = lazy(() => import('./admin/PaiementsTab'));
-const DashboardTab = lazy(() => import('./admin/DashboardTab'));
-const CommandesTab = lazy(() => import('./admin/CommandesTab'));
-const ProduitsTab = lazy(() => import('./admin/ProduitsTab'));
-const UtilisateursTab = lazy(() => import('./admin/UtilisateursTab'));
-const LivreursTab = lazy(() => import('./admin/LivreursTab'));
-const MessagesTab = lazy(() => import('./admin/MessagesTab'));
-const AdsTab = lazy(() => import('./admin/AdsTab'));
+const PaiementsTab = lazyWithReload(() => import('./admin/PaiementsTab'));
+const DashboardTab = lazyWithReload(() => import('./admin/DashboardTab'));
+const CommandesTab = lazyWithReload(() => import('./admin/CommandesTab'));
+const ProduitsTab = lazyWithReload(() => import('./admin/ProduitsTab'));
+const UtilisateursTab = lazyWithReload(() => import('./admin/UtilisateursTab'));
+const LivreursTab = lazyWithReload(() => import('./admin/LivreursTab'));
+const MessagesTab = lazyWithReload(() => import('./admin/MessagesTab'));
+const AdsTab = lazyWithReload(() => import('./admin/AdsTab'));
 
 export default function AdminPanel({ onClose, initialOrderId }: { onClose: () => void; initialOrderId?: string }) {
   const { user } = useAuth();

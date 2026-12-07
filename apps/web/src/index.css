@@ -144,3 +144,9 @@ body {
   outline: 2px solid rgb(var(--color-accent-primary));
   outline-offset: 2px;
 }
+/* Edge / IE : leur propre bouton « œil » (et la croix d'effacement) s'ajoutait à celui de Lumoo
+   dans les champs mot de passe. On garde uniquement le bouton Lumoo (accessible, 44 px). */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}

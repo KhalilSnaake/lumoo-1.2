@@ -6,7 +6,7 @@ import { Check, ChevronLeft, Copy, Smartphone } from "lucide-react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
-import { useCart, useOrders, useAuth, apiGetPaymentMethods, usePhoneVerification, type PaymentMethod, type PaymentMethodConfig, type PaymentMethodType } from "@lumoo/core";
+import { useCart, useOrders, useAuth, apiGetPaymentMethods, usePhoneVerification, orderWhatsAppMessage, formatMaliPhone, type Order, type PaymentMethod, type PaymentMethodConfig, type PaymentMethodType } from "@lumoo/core";
 import { MaliPhoneInput } from "@/components/MaliPhoneInput";
 import { PhoneVerificationBox } from "@/components/phone-verification";
 import { CityPicker } from "@/components/CityPicker";
@@ -74,6 +74,8 @@ export default function CheckoutScreen() {
   const [paymentPhone, setPaymentPhone] = useState("");
   const [orderId, setOrderId] = useState("");
   const [deliveryCode, setDeliveryCode] = useState("");
+  // Commande renvoyée par l'API (articles et total calculés par le serveur) : source du message WhatsApp.
+  const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -133,6 +135,7 @@ export default function CheckoutScreen() {
         paymentPhone,
       });
       setOrderId(order.id);
+      setCreatedOrder(order);
       setDeliveryCode(order.deliveryCode);
 
       // Paiement en ligne (type 'link') : page hébergée + retour deep link sécurisé.
@@ -168,10 +171,9 @@ export default function CheckoutScreen() {
   };
 
   const sendWhatsApp = () => {
-    const lines = items.map((it) => `• ${it.product.name} × ${it.quantity}`).join("\n");
-    openOrder(
-      `Bonjour Lumoo ! Commande n° ${orderId}\n\nArticles :\n${lines}\n\nTotal : ${formatFCFA(totalPrice)}\nLivraison : ${name}, ${city} — ${phone}`,
-    );
+    if (!createdOrder) return;
+    // Même message que le site, construit à partir de la commande enregistrée (pas du panier).
+    openOrder(`${orderWhatsAppMessage(createdOrder)}\nLivraison : ${name}, ${city} — ${formatMaliPhone(phone)}`);
   };
 
   const finish = () => {

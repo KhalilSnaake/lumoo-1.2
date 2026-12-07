@@ -49,15 +49,23 @@ class AppServiceProvider extends ServiceProvider
         // Toutes les routes de l'API.
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?: $request->ip()));
 
-        // Connexion / inscription / mot de passe : 5 essais par minute pour un même identifiant
-        // (e-mail ou numéro, normalisé : « 70 11 22 33 » et « +22370112233 » comptent ensemble),
-        // 20 par minute pour une même adresse IP (anti force brute).
-        RateLimiter::for('auth', fn (Request $request) => [
-            Limit::perMinute(5)->by('login:'.AuthController::normalizeLogin(
+        // Connexion / inscription / mot de passe (anti force brute), identifiant = e-mail ou numéro
+        // normalisé (« 70 11 22 33 » et « +22370112233 » comptent ensemble) :
+        // - 5 essais par minute pour un même couple (identifiant, IP) ;
+        // - 10 essais par 15 minutes pour un même identifiant, toutes IP confondues (attaque répartie) ;
+        // - 20 par minute pour une même adresse IP.
+        RateLimiter::for('auth', function (Request $request) {
+            $login = AuthController::normalizeLogin(
                 self::stringInput($request, 'login') ?: self::stringInput($request, 'email'),
-            ).'|'.$request->ip()),
-            Limit::perMinute(20)->by('ip:'.$request->ip()),
-        ]);
+            );
+
+            return array_values(array_filter([
+                Limit::perMinute(5)->by('login:'.$login.'|'.$request->ip()),
+                // Sans identifiant (ex. changement de mot de passe connecté) : pas de compteur commun à tous.
+                $login !== '' ? Limit::perMinutes(15, 10)->by('login-all:'.$login) : null,
+                Limit::perMinute(20)->by('ip:'.$request->ip()),
+            ]));
+        });
 
         // Passage de commande : 10 par minute et 60 par heure (compte ou adresse IP).
         RateLimiter::for('orders', fn (Request $request) => [
@@ -94,10 +102,13 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('uploads', fn (Request $request) => Limit::perMinute(30)->by($request->user()?->id ?: $request->ip()));
 
-        // Code de vérification du téléphone : chaque envoi coûte un message WhatsApp.
+        // Envoi d'un code WhatsApp, par adresse IP. Limite volontairement large : au Mali, beaucoup de
+        // clients d'un même opérateur sortent par la même adresse (NAT d'opérateur). Le vrai frein est
+        // dans PhoneVerificationController::sendCode (code récent non remplacé, couple numéro + IP,
+        // plafond quotidien par numéro).
         RateLimiter::for('phone-send', fn (Request $request) => [
-            Limit::perMinute(2)->by('m:'.$request->ip()),
-            Limit::perHour(10)->by('h:'.$request->ip()),
+            Limit::perMinute(10)->by('m:'.$request->ip()),
+            Limit::perHour(30)->by('h:'.$request->ip()),
         ]);
         RateLimiter::for('phone-verify', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
     }

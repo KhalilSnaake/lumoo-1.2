@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { ChevronRight, KeyRound, LogOut, MessageCircle, Package, Pencil, Trash2, Truck } from "lucide-react-native";
-import { useAuth, apiDeleteOwnAccount } from "@lumoo/core";
+import { useAuth, apiDeleteOwnAccount, formatMaliPhone } from "@lumoo/core";
 import { MaliPhoneInput } from "@/components/MaliPhoneInput";
 import { CityPicker } from "@/components/CityPicker";
 import { NotificationPreferences } from "@/components/notification-preferences";
@@ -71,7 +71,7 @@ export function AccountProfile() {
   const startEdit = () => {
     setEditName(user.name || "");
     setEditPhone(user.phone || "");
-    setEditEmail(user.email || "");
+    setEditEmail(user.email || user.pendingEmail || "");
     setEditAddress(user.address || "");
     setEditCity(user.city || "");
     setError(null);
@@ -80,13 +80,16 @@ export function AccountProfile() {
 
   const save = async () => {
     if (!editName.trim() || !editPhone.trim()) return;
+    // Un compte sans e-mail (créé par code) peut en ajouter un : il reste « en attente » jusqu'au
+    // clic sur le lien de confirmation reçu à cette adresse ; il ne se change plus ensuite.
+    const typedEmail = editEmail.trim().toLowerCase();
+    const newPendingEmail = !user.email && typedEmail && typedEmail !== user.pendingEmail ? typedEmail : "";
     setSaving(true);
     setError(null);
     try {
       const res = await updateUser(user.id, {
         name: editName.trim(),
-        // Un compte sans e-mail (créé par code) peut en ajouter un ; il ne se change plus ensuite.
-        email: !user.email && editEmail.trim() ? editEmail.trim() : undefined,
+        email: newPendingEmail || undefined,
         // Un numéro vérifié ne change que par un nouveau code (carte « Changer de numéro »).
         phone: user.phoneVerified ? undefined : editPhone.trim(),
         address: editAddress.trim(),
@@ -118,9 +121,14 @@ export function AccountProfile() {
               {user.email}
             </Text>
           )}
+          {!user.email && !!user.pendingEmail && (
+            <Text numberOfLines={2} className="mt-0.5 text-amber-800">
+              {user.pendingEmail} · en attente de confirmation
+            </Text>
+          )}
           {!!user.phone && (
             <Text numberOfLines={1} className="text-gray-600">
-              {user.phone}{user.phoneVerified ? " · vérifié" : ""}
+              {formatMaliPhone(user.phone)}{user.phoneVerified ? " · vérifié" : ""}
             </Text>
           )}
         </View>
@@ -158,14 +166,18 @@ export function AccountProfile() {
                 accessibilityLabel="E-mail (facultatif)"
                 className="min-h-12 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 font-body text-gray-900"
               />
-              <Text className="ml-1 mt-1 font-body text-xs text-gray-600">Pour te connecter aussi par e-mail.</Text>
+              <Text className="ml-1 mt-1 font-body text-xs text-gray-600">
+                {user.pendingEmail
+                  ? `En attente : ouvre le lien envoyé à ${user.pendingEmail} (valable 60 minutes).`
+                  : "Pour te connecter aussi par e-mail. Un lien de confirmation te sera envoyé."}
+              </Text>
             </>
           ) : null}
           <View className="mt-3">
             {user.phoneVerified ? (
               <>
                 <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Téléphone (vérifié)</Text>
-                <Text className="min-h-12 rounded-2xl border border-gray-200 bg-gray-100 px-4 py-3 font-body text-gray-700">{user.phone}</Text>
+                <Text className="min-h-12 rounded-2xl border border-gray-200 bg-gray-100 px-4 py-3 font-body text-gray-700">{formatMaliPhone(user.phone)}</Text>
                 <Text className="ml-1 mt-1 font-body text-xs text-gray-600">Pour en changer, utilise « Changer de numéro » ci-dessous.</Text>
               </>
             ) : (

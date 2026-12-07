@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { BadgeCheck, RefreshCw } from 'lucide-react';
-import { useAuth, usePhoneCode } from '@lumoo/core';
+import { useAuth, usePhoneCode, formatMaliPhone } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
 import MaliPhoneInput from './MaliPhoneInput';
 import { PhoneCodeBox } from './PhoneVerificationBox';
@@ -34,7 +34,7 @@ export default function OwnPhoneVerification() {
           <h3 id="own-phone-title" className="flex items-center gap-2 text-base font-bold text-gray-900">
             <BadgeCheck size={20} className="text-green-700" aria-hidden="true" /> Numéro vérifié
           </h3>
-          <p className="mt-1 text-sm text-gray-700">Connectez-vous avec {user.phone} et un code WhatsApp.</p>
+          <p className="mt-1 text-sm text-gray-700">Connectez-vous avec {formatMaliPhone(user.phone)} et un code WhatsApp.</p>
         </div>
         <button
           type="button"

@@ -75,6 +75,22 @@ export default function AuthPage() {
   const [showRegConfirm, setShowRegConfirm] = useState(false);
   const regRole = 'client' as const;
 
+  const onLoginTabKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    const order = ['password', 'code'] as const;
+    const current = order.indexOf(loginMethod);
+    const next =
+      e.key === 'ArrowRight' ? order[(current + 1) % order.length]
+      : e.key === 'ArrowLeft' ? order[(current - 1 + order.length) % order.length]
+      : e.key === 'Home' ? order[0]
+      : e.key === 'End' ? order[order.length - 1]
+      : null;
+    if (!next) return;
+    e.preventDefault();
+    setLoginMethod(next);
+    setError('');
+    document.getElementById(`login-tab-${next}`)?.focus();
+  };
+
   const handleTabChange = (newMode: 'login' | 'register' | 'reset') => {
     setMode(newMode);
     setError('');
@@ -229,6 +245,10 @@ export default function AuthPage() {
                     id={`login-tab-${tab.key}`}
                     aria-selected={loginMethod === tab.key}
                     aria-controls={`login-panel-${tab.key}`}
+                    // Modèle « tablist » : seul l'onglet actif est dans l'ordre de tabulation,
+                    // les flèches ← → (et Début / Fin) passent d'un onglet à l'autre.
+                    tabIndex={loginMethod === tab.key ? 0 : -1}
+                    onKeyDown={onLoginTabKey}
                     onClick={() => { setLoginMethod(tab.key); setError(''); }}
                     className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 ${
                       loginMethod === tab.key ? 'bg-white text-green-800 shadow-sm' : 'text-gray-600 hover:text-gray-900'
@@ -292,18 +312,24 @@ export default function AuthPage() {
                     ) : 'Se connecter'}
                   </button>
 
-                  <div className="pt-2 flex items-center justify-between">
+                  {/* En 375 px, les deux liens passent l'un sous l'autre, séparés (jamais collés). */}
+                  <div className="pt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                     <button
                       type="button"
                       onClick={() => { setMode('reset'); setError(''); }}
-                      className="min-h-11 text-sm font-semibold text-gray-600 hover:text-green-700"
+                      className="min-h-11 whitespace-nowrap rounded-lg px-1 text-sm font-semibold text-gray-600 hover:text-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600"
                     >
                       Mot de passe oublié ?
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setLoginMethod('code'); setError(''); }}
-                      className="min-h-11 text-sm font-semibold text-green-800 hover:text-green-900"
+                      onClick={() => {
+                        setLoginMethod('code');
+                        setError('');
+                        // Le focus suit le changement d'onglet.
+                        requestAnimationFrame(() => document.getElementById('login-tab-code')?.focus());
+                      }}
+                      className="min-h-11 whitespace-nowrap rounded-lg px-1 text-sm font-semibold text-green-800 hover:text-green-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600"
                     >
                       Pas de mot de passe ?
                     </button>

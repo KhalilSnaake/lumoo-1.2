@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useAuth, useOrders, apiGetLivreurOrders, apiConfirmDelivery, apiDeleteOwnAccount, apiUploadImage, errorMessage } from '@lumoo/core';
+import { useAuth, useOrders, apiGetLivreurOrders, apiConfirmDelivery, apiDeleteOwnAccount, apiUploadImage, errorMessage, formatMaliPhone } from '@lumoo/core';
 import type { Order, OrderStatus } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
 import Logo from './Logo';
@@ -70,7 +70,7 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
     if (user) {
       setEditName(user.name);
       setEditPhone(user.phone);
-      setEditEmail(user.email);
+      setEditEmail(user.email || user.pendingEmail || '');
       setEditAvatar(user.avatar);
       setEditAddress(user.address || '');
       setEditCity(user.city || '');
@@ -141,12 +141,16 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
       return;
     }
 
+    const typedEmail = editEmail.trim().toLowerCase();
+    const newPendingEmail = !user.email && typedEmail && typedEmail !== user.pendingEmail ? typedEmail : '';
+
     setIsSaving(true);
     try {
       const result = await updateUser(user.id, {
         name: editName.trim(),
-        // Un compte sans e-mail peut en ajouter un (il ne se change plus ensuite).
-        email: !user.email && editEmail.trim() ? editEmail.trim() : undefined,
+        // Un compte sans e-mail peut en ajouter un : il reste « en attente » jusqu'au clic sur le
+        // lien de confirmation reçu à cette adresse (il ne se change plus ensuite).
+        email: newPendingEmail || undefined,
         // Un numéro vérifié ne change que par un nouveau code (section « Changer de numéro »).
         phone: user.phoneVerified ? undefined : editPhone,
         avatar: editAvatar,
@@ -169,7 +173,9 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
           return;
         }
       }
-      showToast('Profil mis à jour ✅');
+      showToast(newPendingEmail
+        ? `Profil mis à jour. Ouvrez le lien envoyé à ${newPendingEmail} pour confirmer l'adresse.`
+        : 'Profil mis à jour ✅');
       setEditingProfile(false);
       setEditPassword('');
       setEditCurrentPassword('');
@@ -229,8 +235,11 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                     <div>
                       <h2 className="text-2xl font-black text-gray-800">{user.name}</h2>
                       {user.email ? <p className="mt-1 break-all text-sm font-medium text-gray-700">{user.email}</p> : null}
+                      {!user.email && user.pendingEmail ? (
+                        <p className="mt-1 break-all text-sm font-medium text-amber-800">{user.pendingEmail} · en attente de confirmation</p>
+                      ) : null}
                       <p className="mt-1 text-sm font-medium text-gray-700">
-                        {user.phone}{user.phoneVerified ? <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-900">vérifié</span> : null}
+                        {formatMaliPhone(user.phone)}{user.phoneVerified ? <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-900">vérifié</span> : null}
                       </p>
                       <div className="mt-2 flex gap-2">
                         <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-900">{user.role === 'admin' ? 'Administrateur' : user.role === 'livreur' ? 'Livreur' : 'Client'}</span>
@@ -354,7 +363,11 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                             aria-describedby="profile-email-help"
                             className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100"
                           />
-                          <p id="profile-email-help" className="mt-1 text-sm text-gray-600">Utile pour vous connecter par e-mail et recevoir un lien si vous oubliez votre mot de passe.</p>
+                          <p id="profile-email-help" className="mt-1 text-sm text-gray-600">
+                            {user.pendingEmail
+                              ? `En attente de confirmation : ouvrez le lien envoyé à ${user.pendingEmail} (valable 60 minutes). Pour une autre adresse, modifiez-la puis enregistrez.`
+                              : 'Utile pour vous connecter par e-mail et recevoir un lien si vous oubliez votre mot de passe. Un lien de confirmation vous sera envoyé.'}
+                          </p>
                         </>
                       )}
                     </div>

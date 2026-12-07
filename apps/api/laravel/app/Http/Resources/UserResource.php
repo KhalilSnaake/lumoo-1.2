@@ -15,6 +15,8 @@ class UserResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'email' => $this->email,
+            // E-mail ajouté depuis le profil, en attente du clic sur le lien de confirmation.
+            'pending_email' => $this->pending_email,
             'phone' => $this->phone,
             // Numéro prouvé par un code WhatsApp (connexion par code possible).
             'phone_verified' => $this->phone_verified_at !== null,

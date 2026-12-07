@@ -27,19 +27,26 @@ final class PhoneAccounts
      * Renvoie ['verified' => true] ou ['verified' => false, 'attempts_left' => n] ;
      * code expiré, absent ou trop d'essais : ValidationException sur `code`.
      * Verrou de ligne : deux requêtes simultanées ne peuvent pas utiliser le même code.
+     *
+     * Le code ne prouve le numéro qu'à cet instant : rien n'est gardé comme « numéro vérifié » ici.
+     * C'est l'appelant qui, si la suite est acceptée, pose users.phone_verified_at.
+     *
+     * Les erreurs sont levées APRÈS la transaction : levées dedans, elles annuleraient l'effacement
+     * du code (rollback) et le 6ᵉ essai resterait possible.
      */
     public static function consumeCode(string $phone, #[\SensitiveParameter] string $code): array
     {
-        return DB::transaction(function () use ($phone, $code) {
+        $result = DB::transaction(function () use ($phone, $code) {
             $record = PhoneVerification::where('phone', $phone)->lockForUpdate()->first();
 
             if (! $record?->code_hash || ! $record->code_expires_at || $record->code_expires_at->isPast()) {
-                throw ValidationException::withMessages(['code' => 'Code expiré. Demandez un nouveau code.']);
+                return ['error' => 'Code expiré. Demandez un nouveau code.'];
             }
 
             if ($record->attempts >= PhoneVerification::MAX_ATTEMPTS) {
                 $record->update(['code_hash' => null, 'code_expires_at' => null]);
-                throw ValidationException::withMessages(['code' => 'Trop d\'essais. Demandez un nouveau code.']);
+
+                return ['error' => 'Trop d\'essais. Demandez un nouveau code.'];
             }
 
             if (! hash_equals($record->code_hash, PhoneVerification::hashCode($phone, $code))) {
@@ -49,10 +56,16 @@ final class PhoneAccounts
             }
 
             // Le code ne sert qu'une fois.
-            $record->update(['verified_at' => now(), 'code_hash' => null, 'code_expires_at' => null, 'attempts' => 0]);
+            $record->update(['code_hash' => null, 'code_expires_at' => null, 'attempts' => 0]);
 
             return ['verified' => true];
         });
+
+        if (isset($result['error'])) {
+            throw ValidationException::withMessages(['code' => $result['error']]);
+        }
+
+        return $result;
     }
 
     /** Code faux : message prêt à afficher sous le champ, avec les essais restants. */

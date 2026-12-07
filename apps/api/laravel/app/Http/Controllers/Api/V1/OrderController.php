@@ -7,7 +7,6 @@ use App\Http\Resources\OrderItemResource;
 use App\Http\Resources\OrderResource;
 use App\Models\Order;
 use App\Models\PaymentMethod;
-use App\Models\PhoneVerification;
 use App\Support\OrderCart;
 use App\Support\PhoneNumber;
 use Illuminate\Http\JsonResponse;
@@ -22,17 +21,14 @@ class OrderController extends Controller
     public const PHONE_REGEX = 'regex:/^\+?[0-9 ]{8,16}$/';
 
     /**
-     * Passage de commande, connecté ou invité.
-     * Le client n'envoie que produits, quantités et coordonnées : numéro, prix, total
-     * et code de livraison sont calculés ici.
+     * Passage de commande, toujours connecté (auth:sanctum + not_blocked : un compte bloqué reçoit 423).
+     * Un visiteur se connecte d'abord par le code WhatsApp (POST /auth/phone/login), ce qui rattache
+     * la commande à son compte. Le client n'envoie que produits, quantités et coordonnées : numéro,
+     * prix, total et code de livraison sont calculés ici.
      */
     public function store(Request $request): JsonResponse
     {
-        // Route publique : on regarde quand même si une session ou un jeton est présent.
-        $user = $request->user('sanctum');
-        if ($user?->blocked) {
-            abort(423, 'Votre compte est bloqué. Contactez Lumoo.');
-        }
+        $user = $request->user();
 
         $data = $request->validate([
             ...OrderCart::rules(),
@@ -52,16 +48,10 @@ class OrderController extends Controller
             'payment_method.exists' => "Ce moyen de paiement n'est pas disponible.",
         ]);
 
-        // Sans connexion : le numéro doit TOUJOURS avoir été vérifié par code WhatsApp (le site et
-        // l'application connectent d'ailleurs le client juste après le code : la commande est alors
-        // rattachée à son compte). Connecté : seulement si PHONE_VERIFICATION_REQUIRED est activé ;
-        // le numéro vérifié du compte suffit alors.
-        if (! $user || config('lumoo.phone.required')) {
+        // PHONE_VERIFICATION_REQUIRED : le numéro de la commande doit être le numéro VÉRIFIÉ du compte.
+        if (config('lumoo.phone.required')) {
             $phone = PhoneNumber::normalizeMali($data['customer_phone']);
-            $verified = $phone && (
-                ($user?->hasVerifiedPhone() && $user->phone === $phone) || PhoneVerification::isVerified($phone)
-            );
-            if (! $verified) {
+            if (! $phone || ! $user->hasVerifiedPhone() || $user->phone !== $phone) {
                 throw ValidationException::withMessages([
                     'customer_phone' => 'Vérifiez votre numéro avec le code reçu par WhatsApp avant de commander.',
                 ]);
@@ -73,7 +63,7 @@ class OrderController extends Controller
         $order = DB::transaction(function () use ($data, $lines, $total, $user) {
             $order = new Order(collect($data)->except('items')->all());
             $order->id = Order::newId();
-            $order->user_id = $user?->id;
+            $order->user_id = $user->id;
             $order->payment_phone = $data['payment_phone'] ?? '';
             $order->total_price = $total;
             $order->status = Order::STATUS_PENDING;

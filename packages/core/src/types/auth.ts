@@ -5,6 +5,8 @@ export interface User {
   name: string;
   /** Vide pour un compte créé par code WhatsApp (il peut en ajouter un depuis son profil). */
   email: string;
+  /** E-mail ajouté depuis le profil, en attente du clic sur le lien de confirmation (sinon vide). */
+  pendingEmail?: string;
   phone: string;
   /** Numéro prouvé par un code WhatsApp : connexion par code ou par numéro + mot de passe possible. */
   phoneVerified: boolean;

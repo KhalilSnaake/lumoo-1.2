@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
+/** Envoi du code WhatsApp (limites anti-abus) et réglage PHONE_VERIFICATION_REQUIRED. */
 class PhoneVerificationTest extends TestCase
 {
     use RefreshDatabase;
@@ -40,69 +41,119 @@ class PhoneVerificationTest extends TestCase
         $this->sendCount++;
     }
 
-    public function test_un_code_valide_verifie_le_numero_et_ne_sert_qu_une_fois(): void
+    private function send(string $phone = '70112233', string $ip = '10.0.0.1'): \Illuminate\Testing\TestResponse
     {
-        // La route /phone/status a été retirée : elle révélait sans connexion si un numéro était vérifié.
-        $this->postJson('/api/v1/phone/status', ['phone' => '70112233'])->assertNotFound();
-
-        $this->postJson('/api/v1/phone/send-code', ['phone' => '70 11 22 33'])->assertNoContent();
-        $this->assertMatchesRegularExpression('/^\d{6}$/', $this->sentCode);
-
-        $this->postJson('/api/v1/phone/verify', ['phone' => '+223 70 11 22 33', 'code' => $this->sentCode])
-            ->assertOk()->assertJson(['verified' => true]);
-        $this->assertTrue(PhoneVerification::isVerified('+22370112233'));
-
-        $this->postJson('/api/v1/phone/verify', ['phone' => '70112233', 'code' => $this->sentCode])
-            ->assertUnprocessable()->assertJsonValidationErrors('code');
+        return $this->postJson('/api/v1/phone/send-code', ['phone' => $phone], ['REMOTE_ADDR' => $ip]);
     }
 
-    public function test_un_mauvais_code_est_refuse_puis_bloque_apres_cinq_essais(): void
+    public function test_les_routes_sans_compte_sont_retirees(): void
     {
-        $this->postJson('/api/v1/phone/send-code', ['phone' => '70112233']);
-        $wrong = $this->sentCode === '000000' ? '111111' : '000000';
+        // /phone/status révélait si un numéro était vérifié ; /phone/verify ne servait qu'à la commande
+        // sans compte, supprimée (commander exige une connexion).
+        $this->postJson('/api/v1/phone/status', ['phone' => '70112233'])->assertNotFound();
+        $this->postJson('/api/v1/phone/verify', ['phone' => '70112233', 'code' => '123456'])->assertNotFound();
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('phone_verifications', 'verified_at'));
+    }
 
-        $this->postJson('/api/v1/phone/verify', ['phone' => '70112233', 'code' => $wrong])
-            ->assertOk()->assertJson(['verified' => false, 'attempts_left' => 4]);
+    public function test_un_code_recent_n_est_pas_remplace(): void
+    {
+        $this->send()->assertNoContent();
+        $first = $this->sentCode;
 
-        foreach (range(1, 4) as $i) {
-            $this->postJson('/api/v1/phone/verify', ['phone' => '70112233', 'code' => $wrong])->assertOk();
+        // Deuxième demande dans la minute : même réponse, aucun nouvel envoi, le premier code reste bon.
+        $this->send('+223 70 11 22 33', '10.0.0.2')->assertNoContent();
+        $this->assertSame(1, $this->sendCount);
+
+        $this->postJson('/api/v1/auth/phone/login', ['phone' => '70112233', 'code' => $first, 'device_name' => 'a'])->assertOk();
+    }
+
+    public function test_apres_une_minute_un_nouveau_code_remplace_l_ancien(): void
+    {
+        $this->send();
+        $first = $this->sentCode;
+
+        $this->travel(61)->seconds();
+        $this->send()->assertNoContent();
+        $this->assertSame(2, $this->sendCount);
+
+        if ($first !== $this->sentCode) {
+            $this->postJson('/api/v1/auth/phone/login', ['phone' => '70112233', 'code' => $first])
+                ->assertUnprocessable()->assertJsonValidationErrors('code');
+        }
+        $this->postJson('/api/v1/auth/phone/login', ['phone' => '70112233', 'code' => $this->sentCode, 'device_name' => 'a'])->assertOk();
+    }
+
+    public function test_limite_par_couple_numero_ip_sans_bloquer_le_titulaire(): void
+    {
+        // Un tiers demande 5 codes pour ce numéro depuis son adresse…
+        foreach (range(1, 5) as $i) {
+            $this->send(ip: '10.0.0.66')->assertNoContent();
+            $this->travel(61)->seconds();
+        }
+        $this->send(ip: '10.0.0.66')->assertStatus(429)
+            ->assertJsonPath('message', fn (string $m) => str_starts_with($m, 'Trop de codes demandés pour ce numéro. Réessayez dans '));
+        $this->assertSame(5, $this->sendCount);
+
+        // … le titulaire, depuis une autre adresse, reçoit toujours son code.
+        $this->send(ip: '10.0.0.7')->assertNoContent();
+        $this->assertSame(6, $this->sendCount);
+    }
+
+    public function test_plafond_quotidien_par_numero_toutes_adresses(): void
+    {
+        foreach (range(1, 10) as $i) {
+            $this->send(ip: "10.0.1.$i")->assertNoContent();
+            $this->travel(61)->seconds();
         }
 
-        // Le bon code ne marche plus après 5 échecs : il faut en redemander un.
-        $this->postJson('/api/v1/phone/verify', ['phone' => '70112233', 'code' => $this->sentCode])
-            ->assertUnprocessable()->assertJsonValidationErrors('code');
-        $this->assertFalse(PhoneVerification::isVerified('+22370112233'));
+        $this->send(ip: '10.0.1.99')->assertStatus(429);
+        $this->assertSame(10, $this->sendCount);
+
+        // Un autre numéro n'est pas touché.
+        $this->send('76000000', '10.0.1.99')->assertNoContent();
+
+        $this->travel(1)->days();
+        $this->send(ip: '10.0.1.99')->assertNoContent();
+    }
+
+    public function test_limite_par_ip_large_pour_le_nat_des_operateurs(): void
+    {
+        // 30 clients différents derrière la même adresse IP d'opérateur : tous reçoivent leur code.
+        foreach (range(10, 39) as $i) {
+            $this->send("700000$i", '10.9.9.9')->assertNoContent();
+            if ($i % 9 === 0) {
+                $this->travel(61)->seconds(); // moins de 10 par minute
+            }
+        }
+        $this->assertSame(30, $this->sendCount);
+
+        // Au-delà de 30 par heure : message en français, pas « Too Many Attempts. ».
+        $this->send('70000099', '10.9.9.9')->assertStatus(429)
+            ->assertJsonPath('message', fn (string $m) => str_starts_with($m, 'Trop de demandes. Réessayez dans '));
+    }
+
+    public function test_le_code_n_est_jamais_renvoye_ni_ecrit_en_clair(): void
+    {
+        $this->send()->assertNoContent()->assertContent('');
+        $this->assertDatabaseMissing('phone_verifications', ['code_hash' => $this->sentCode]);
     }
 
     public function test_un_code_expire_est_refuse(): void
     {
-        $this->postJson('/api/v1/phone/send-code', ['phone' => '70112233']);
-
+        $this->send();
         $this->travel(11)->minutes();
 
-        $this->postJson('/api/v1/phone/verify', ['phone' => '70112233', 'code' => $this->sentCode])
+        $this->postJson('/api/v1/auth/phone/login', ['phone' => '70112233', 'code' => $this->sentCode])
             ->assertUnprocessable()->assertJsonValidationErrors('code');
-    }
-
-    public function test_trois_codes_par_heure_et_par_numero(): void
-    {
-        foreach (range(1, 3) as $i) {
-            $this->postJson('/api/v1/phone/send-code', ['phone' => '70112233'], ['REMOTE_ADDR' => "10.0.0.$i"])->assertNoContent();
-        }
-
-        $this->postJson('/api/v1/phone/send-code', ['phone' => '70112233'], ['REMOTE_ADDR' => '10.0.0.9'])
-            ->assertStatus(429);
-        $this->assertSame(3, $this->sendCount);
     }
 
     public function test_un_numero_non_malien_est_refuse(): void
     {
-        $this->postJson('/api/v1/phone/send-code', ['phone' => '12345'])
-            ->assertUnprocessable()->assertJsonValidationErrors('phone');
+        $this->send('12345')->assertUnprocessable()->assertJsonValidationErrors('phone');
         $this->assertSame(0, $this->sendCount);
     }
 
-    public function test_la_commande_exige_un_numero_verifie_seulement_si_le_reglage_est_actif(): void
+    public function test_reglage_actif_le_numero_de_la_commande_doit_etre_le_numero_verifie_du_compte(): void
     {
         $category = Category::create(['name' => 'Alimentaire']);
         $product = Product::create(['name' => 'Riz', 'price' => 15000, 'unit' => 'sac', 'category_id' => $category->id]);
@@ -119,20 +170,24 @@ class PhoneVerificationTest extends TestCase
             'payment_method' => 'wave',
         ];
 
-        // Client connecté, réglage désactivé : la commande passe sans vérification.
+        // Réglage désactivé : un client connecté commande sans numéro vérifié.
         config(['lumoo.phone.required' => false]);
-        Sanctum::actingAs(User::factory()->create());
+        $user = User::factory()->create(['phone' => '+22370112233']);
+        Sanctum::actingAs($user);
         $this->postJson('/api/v1/orders', $order)->assertCreated();
 
         config(['lumoo.phone.required' => true]);
         $this->getJson('/api/v1/phone/requirements')->assertOk()->assertJson(['required' => true]);
         $this->postJson('/api/v1/orders', $order)->assertUnprocessable()->assertJsonValidationErrors('customer_phone');
 
-        PhoneVerification::create(['phone' => '+22370112233', 'verified_at' => now()]);
+        // Le numéro du compte est prouvé par code (profil) : la commande passe.
+        $this->send();
+        $this->postJson('/api/v1/auth/me/phone', ['phone' => '70112233', 'code' => $this->sentCode, 'device_name' => 'a'])->assertOk();
         $this->postJson('/api/v1/orders', $order)->assertCreated();
 
-        // La vérification expire au bout de 90 jours.
-        $this->travel(91)->days();
-        $this->postJson('/api/v1/orders', $order)->assertUnprocessable();
+        // Un autre numéro que celui du compte reste refusé.
+        $this->postJson('/api/v1/orders', [...$order, 'customer_phone' => '76 00 00 00'])
+            ->assertUnprocessable()->assertJsonValidationErrors('customer_phone');
+        $this->assertSame(0, PhoneVerification::whereNotNull('code_hash')->count());
     }
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { apiTrackOrder, errorMessage } from '@lumoo/core';
+import { apiTrackOrder, errorMessage, formatMaliPhone } from '@lumoo/core';
 import type { OrderStatus, PaymentMethod } from '@lumoo/core';
 import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from './PaymentLogos';
 
@@ -219,7 +219,7 @@ export default function OrderTracker({ onClose }: { onClose: () => void }) {
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-gray-700">{order.livreur.name}</span>
                     <a href={`tel:${order.livreur.phone}`} className="text-xs font-bold text-green-600 flex items-center gap-1 bg-green-50 px-2 py-1 rounded-lg">
-                      📞 {order.livreur.phone}
+                      📞 {formatMaliPhone(order.livreur.phone)}
                     </a>
                   </div>
                 </div>

@@ -26,19 +26,18 @@ Route::get('/categories', [CatalogController::class, 'categories']);
 Route::get('/ads', [CatalogController::class, 'ads']);
 Route::get('/payment-methods', [CatalogController::class, 'paymentMethods']);
 
-// Commande et suivi : ouverts aux invités, fréquence limitée (anti abus / anti devinette de numéro).
-Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:orders');
+// Suivi : ouvert aux invités, fréquence limitée (anti devinette de numéro).
+// Passer commande exige une connexion (voir plus bas).
 Route::post('/orders/track', [OrderController::class, 'track'])->middleware('throttle:track');
 
 // Formulaire de contact et jetons push : ouverts aux invités, fréquence limitée.
 Route::post('/contact', [ContactController::class, 'store'])->middleware('throttle:contact');
 Route::post('/devices', [DeviceController::class, 'store'])->middleware('throttle:devices');
 
-// Vérification du numéro de téléphone (code par WhatsApp), ouverte aux invités.
+// Code WhatsApp (connexion par code, ou vérification du numéro du compte), ouvert aux invités.
 Route::prefix('phone')->group(function () {
     Route::get('/requirements', [PhoneVerificationController::class, 'requirements']);
     Route::post('/send-code', [PhoneVerificationController::class, 'sendCode'])->middleware('throttle:phone-send');
-    Route::post('/verify', [PhoneVerificationController::class, 'verify'])->middleware('throttle:phone-verify');
 });
 
 // Documents privés (pièces d'identité, preuves de paiement) : uniquement par lien signé
@@ -60,6 +59,13 @@ Route::middleware('throttle:auth')->prefix('auth')->group(function () {
 // la route à 10 essais par minute par IP. Le code se demande par POST /phone/send-code.
 Route::post('/auth/phone/login', [AuthController::class, 'phoneLogin'])->middleware('throttle:phone-verify');
 
+// Lien de confirmation de l'e-mail ajouté depuis le profil (signé, 60 min) : ouvert depuis la boîte
+// mail, sans session. Répond par une petite page HTML.
+Route::get('/auth/email/confirm/{user}', [AuthController::class, 'confirmEmail'])
+    ->middleware(['signed', 'throttle:auth'])
+    ->whereNumber('user')
+    ->name('email.confirm');
+
 // ─── Connecté (session web ou jeton mobile) ──────────────────────────────────
 Route::middleware(['auth:sanctum', 'not_blocked'])->group(function () {
     Route::prefix('auth')->group(function () {
@@ -74,6 +80,8 @@ Route::middleware(['auth:sanctum', 'not_blocked'])->group(function () {
 
     Route::post('/uploads/images', [UploadController::class, 'image'])->middleware('throttle:uploads');
 
+    // Passer commande : connexion obligatoire (le visiteur se connecte d'abord par code WhatsApp).
+    Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:orders');
     Route::get('/orders', [OrderController::class, 'index']);
     Route::get('/orders/{id}', [OrderController::class, 'show']);
 

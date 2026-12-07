@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\PaymentMethod;
-use App\Models\PhoneVerification;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -33,8 +32,15 @@ class OrderTest extends TestCase
             $method->save();
         }
 
-        // Sans connexion, une commande exige un numéro vérifié par code WhatsApp.
-        PhoneVerification::create(['phone' => '+22370112233', 'verified_at' => now()]);
+    }
+
+    /** Commander exige une connexion (décision du 2026-12-05). */
+    private function actingAsClient(): User
+    {
+        $client = User::factory()->create();
+        Sanctum::actingAs($client);
+
+        return $client;
     }
 
     private function payload(array $overrides = []): array
@@ -72,8 +78,16 @@ class OrderTest extends TestCase
 
     // ─── Création ───────────────────────────────────────────────────────────────
 
-    public function test_un_invite_commande_et_le_serveur_calcule_les_prix(): void
+    public function test_commander_sans_connexion_est_refuse(): void
     {
+        $this->postJson('/api/v1/orders', $this->payload())->assertUnauthorized()
+            ->assertJsonPath('message', 'Connectez-vous pour continuer.');
+        $this->assertSame(0, Order::count());
+    }
+
+    public function test_le_client_commande_et_le_serveur_calcule_les_prix(): void
+    {
+        $client = $this->actingAsClient();
         $response = $this->postJson('/api/v1/orders', $this->payload([
             // Tentatives de triche : ignorées.
             'total_price' => 1, 'status' => 'livree', 'delivery_code' => '0000', 'user_id' => 99,
@@ -85,7 +99,7 @@ class OrderTest extends TestCase
             ->assertJsonPath('data.items.0.price', 14000)
             ->assertJsonPath('data.items.0.name', 'Riz 25kg')
             ->assertJsonPath('data.status', 'en_attente')
-            ->assertJsonPath('data.user_id', null);
+            ->assertJsonPath('data.user_id', $client->id);
 
         $this->assertMatchesRegularExpression('/^LUM-[0-9A-Z]+-[0-9A-Z]{8}$/', $response->json('data.id'));
         $code = $response->json('data.delivery_code');
@@ -105,6 +119,7 @@ class OrderTest extends TestCase
 
     public function test_un_meme_produit_envoye_deux_fois_est_regroupe(): void
     {
+        $this->actingAsClient();
         $this->postJson('/api/v1/orders', $this->payload(['items' => [
             ['product_id' => $this->huile->id, 'quantity' => 1],
             ['product_id' => $this->huile->id, 'quantity' => 2],
@@ -116,6 +131,7 @@ class OrderTest extends TestCase
 
     public function test_produit_masque_ou_epuise_refuse(): void
     {
+        $this->actingAsClient();
         $this->huile->update(['published' => false]);
         $this->postJson('/api/v1/orders', $this->payload())
             ->assertUnprocessable()->assertJsonValidationErrors('items');
@@ -129,12 +145,14 @@ class OrderTest extends TestCase
 
     public function test_moyen_de_paiement_desactive_refuse(): void
     {
+        $this->actingAsClient();
         $this->postJson('/api/v1/orders', $this->payload(['payment_method' => 'orange_money']))
             ->assertUnprocessable()->assertJsonValidationErrors('payment_method');
     }
 
     public function test_quantites_et_champs_invalides_refuses(): void
     {
+        $this->actingAsClient();
         $this->postJson('/api/v1/orders', $this->payload([
             'items' => [['product_id' => $this->riz->id, 'quantity' => 0]],
             'customer_phone' => 'abc',
@@ -153,10 +171,13 @@ class OrderTest extends TestCase
 
     public function test_passage_de_commande_limite_en_frequence(): void
     {
+        $this->actingAsClient();
         for ($i = 0; $i < 10; $i++) {
             $this->postJson('/api/v1/orders', $this->payload())->assertCreated();
         }
-        $this->postJson('/api/v1/orders', $this->payload())->assertStatus(429);
+        $this->postJson('/api/v1/orders', $this->payload())->assertStatus(429)
+            ->assertJsonPath('message', 'Trop de demandes. Réessayez dans 1 min.')
+            ->assertHeader('Retry-After');
     }
 
     // ─── Suivi ──────────────────────────────────────────────────────────────────

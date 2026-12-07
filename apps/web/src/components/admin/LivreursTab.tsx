@@ -1,6 +1,6 @@
 // Onglet Livreurs — extrait de AdminPanel.tsx (un fichier par onglet, chargé à la demande).
 import { useState, useRef, useEffect } from 'react';
-import { useOrders, useAuth, apiGetLivreurVerification } from '@lumoo/core';
+import { useOrders, useAuth, apiGetLivreurVerification, formatMaliPhone } from '@lumoo/core';
 import type { Order, OrderStatus, User, LivreurUpdateInput } from '@lumoo/core';
 import { useToast } from '../../context/ToastContext';
 import MaliPhoneInput from '../MaliPhoneInput';
@@ -489,7 +489,7 @@ export default function LivreursTab() {
                           {l.blocked ? 'Bloqué' : 'Actif'}
                         </span>
                       </div>
-                      <p className="mt-1 break-all text-sm text-gray-700">{l.phone}</p>
+                      <p className="mt-1 break-all text-sm text-gray-700">{formatMaliPhone(l.phone)}</p>
                       <p className="mt-1 line-clamp-2 min-h-10 text-sm text-gray-600">{l.address || 'Adresse non renseignée'}</p>
                     </div>
                   </div>

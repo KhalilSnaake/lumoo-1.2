@@ -5,9 +5,12 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Notifications\ConfirmEmailLink;
 use App\Support\PhoneAccounts;
 use App\Support\PhoneNumber;
 use App\Support\PublicImage;
+use App\Support\WaitDelay;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -15,6 +18,9 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Sleep;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -206,14 +212,29 @@ class AuthController extends Controller
             'gps_lng' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
         ]);
 
+        // Un compte sans e-mail (créé par code) en ajoute un : il reste « en attente » (pending_email)
+        // jusqu'au clic sur le lien de confirmation reçu à cette adresse. Sinon, n'importe qui pourrait
+        // s'approprier l'adresse d'un autre (et, plus tard, son « mot de passe oublié »).
+        $sendConfirmation = null;
         if (array_key_exists('email', $data)) {
             $email = $data['email'] === null || $data['email'] === '' ? null : strtolower($data['email']);
             unset($data['email']);
-            if ($email !== $user->email) {
-                if ($user->email !== null) {
+            if ($user->email !== null) {
+                if ($email !== $user->email) {
                     throw ValidationException::withMessages(['email' => "Pour changer d'adresse e-mail, contactez Lumoo."]);
                 }
-                $user->email = $email;
+            } elseif ($email === null) {
+                $user->pending_email = null; // demande annulée
+            } elseif ($email !== $user->pending_email) {
+                $key = 'email-confirm:'.$user->id;
+                if (RateLimiter::tooManyAttempts($key, 5)) {
+                    throw ValidationException::withMessages([
+                        'email' => "Trop d'e-mails de confirmation envoyés. Réessayez ".WaitDelay::human(RateLimiter::availableIn($key)).'.',
+                    ]);
+                }
+                RateLimiter::hit($key, 3600);
+                $user->pending_email = $email;
+                $sendConfirmation = $email;
             }
         }
 
@@ -231,7 +252,55 @@ class AuthController extends Controller
         if (array_key_exists('gps_lng', $data)) $user->gps_lng = $data['gps_lng'];
         $user->save();
 
+        if ($sendConfirmation !== null) {
+            Notification::route('mail', $sendConfirmation)->notify(new ConfirmEmailLink($user->name, URL::temporarySignedRoute(
+                'email.confirm',
+                now()->addMinutes(ConfirmEmailLink::MINUTES),
+                ['user' => $user->id, 'hash' => sha1($sendConfirmation)],
+            )));
+        }
+
         return new UserResource($user);
+    }
+
+    /**
+     * Lien de confirmation de l'e-mail (signé, `ConfirmEmailLink::MINUTES` minutes). `hash` lie le lien
+     * à l'adresse demandée : un ancien lien ne confirme pas une adresse saisie depuis. Ouvert dans le
+     * navigateur depuis la boîte mail : répond par une page HTML.
+     */
+    public function confirmEmail(Request $request, int $user): Response
+    {
+        $page = fn (string $title, string $text, int $status = 200) => response()
+            ->view('email-confirmation', ['title' => $title, 'text' => $text], $status);
+        $invalid = fn () => $page('Lien non valable', "Ce lien de confirmation n'est plus valable. Ajoutez à nouveau votre adresse depuis votre profil Lumoo.", 410);
+
+        $account = User::find($user);
+        $hash = (string) $request->query('hash');
+        if (! $account) {
+            return $invalid();
+        }
+        if ($account->email !== null && hash_equals(sha1($account->email), $hash)) {
+            return $page('Adresse déjà confirmée', 'Votre adresse e-mail est déjà confirmée. Vous pouvez fermer cette page.');
+        }
+        if ($account->email !== null || $account->pending_email === null || ! hash_equals(sha1($account->pending_email), $hash)) {
+            return $invalid();
+        }
+
+        $taken = fn () => $page('Adresse déjà utilisée', 'Cette adresse e-mail est déjà utilisée par un autre compte Lumoo. Contactez Lumoo si elle est à vous.', 409);
+        if (User::where('email', $account->pending_email)->exists()) {
+            return $taken();
+        }
+
+        try {
+            $account->email = $account->pending_email;
+            $account->pending_email = null;
+            $account->email_verified_at = now();
+            $account->save();
+        } catch (UniqueConstraintViolationException) {
+            return $taken(); // confirmée au même instant par un autre compte
+        }
+
+        return $page('Adresse confirmée', 'Votre adresse e-mail est confirmée. Vous pouvez maintenant vous connecter avec elle. Vous pouvez fermer cette page.');
     }
 
     public function updatePassword(Request $request): Response

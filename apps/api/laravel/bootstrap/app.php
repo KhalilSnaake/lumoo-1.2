@@ -2,10 +2,13 @@
 
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\EnsureUserIsNotBlocked;
+use App\Support\WaitDelay;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -45,6 +48,26 @@ return Application::configure(basePath: dirname(__DIR__))
                     : $e->getMessage();
 
                 return response()->json(['message' => $message], 404);
+            }
+        });
+
+        // Non connecté (ex. POST /orders sans session ni jeton) : message en français.
+        $exceptions->render(function (AuthenticationException $e, Request $request) {
+            if ($request->is('api/*')) {
+                return response()->json(['message' => 'Connectez-vous pour continuer.'], 401);
+            }
+        });
+
+        // Limite de fréquence (middleware throttle) : message en français avec le délai d'attente,
+        // au lieu de « Too Many Attempts. ». Les en-têtes Retry-After / X-RateLimit-* sont gardés.
+        $exceptions->render(function (ThrottleRequestsException $e, Request $request) {
+            if ($request->is('api/*')) {
+                $retryAfter = (int) ($e->getHeaders()['Retry-After'] ?? 60);
+
+                return response()->json([
+                    'message' => 'Trop de demandes. Réessayez '.WaitDelay::human($retryAfter).'.',
+                    'retry_after' => $retryAfter,
+                ], 429, $e->getHeaders());
             }
         });
     })->create();

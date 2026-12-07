@@ -20,7 +20,7 @@ use Laravel\Sanctum\HasApiTokens;
 // `role` et `blocked` ne sont PAS remplissables en masse : ils ne changent que par des
 // affectations explicites dans le code admin, jamais à partir des données d'une requête.
 // Idem pour `phone_verified_at` (seulement après un code WhatsApp correct, voir PhoneAccounts)
-// et `has_password`.
+// et `has_password`. `pending_email` ne devient `email` qu'après le lien de confirmation (AuthController).
 #[Fillable(['name', 'email', 'password', 'phone', 'avatar', 'address', 'city', 'gps_lat', 'gps_lng'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable

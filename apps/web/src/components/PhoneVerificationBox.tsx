@@ -49,17 +49,26 @@ export function PhoneCodeBox({
     if (status === 'sent') inputRef.current?.focus();
   }, [status]);
 
-  if (status === 'verified') {
-    return (
-      <div role="status" className="flex items-center gap-2 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-800">
-        <BadgeCheck size={20} aria-hidden="true" /> {verifiedText}
-      </div>
-    );
-  }
-
   const errorId = `${inputId}-error`;
 
+  // Zone d'annonce toujours présente, à la même place : un lecteur d'écran n'annonce pas une zone
+  // `role="status"` qui apparaît en même temps que son texte.
   return (
+    <>
+      <p role="status" className="sr-only">{status === 'verified' ? verifiedText : ''}</p>
+      {status === 'verified' ? (
+        <div className="flex items-center gap-2 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-800">
+          <BadgeCheck size={20} className="shrink-0" aria-hidden="true" /> {verifiedText}
+        </div>
+      ) : (
+        renderCodeForm()
+      )}
+    </>
+  );
+
+  // Appelée comme une fonction (pas un composant) : le champ du code garde le focus à chaque frappe.
+  function renderCodeForm() {
+    return (
     <div className="rounded-2xl border border-gray-200 bg-white p-4">
       <p className="flex items-center gap-2 font-bold text-gray-900">
         <ShieldCheck size={20} className="text-green-700" aria-hidden="true" /> {title}
@@ -119,28 +128,31 @@ export function PhoneCodeBox({
         </>
       )}
     </div>
-  );
+    );
+  }
 }
 
 type Verification = ReturnType<typeof usePhoneVerification>;
 
 /**
- * Étape « vérifier mon numéro » du passage de commande. Toujours affichée sans compte : le code
- * connecte le client (compte lié à son numéro). Connecté : seulement si l'API l'exige.
+ * Étape « vérifier mon numéro » du passage de commande. Toujours affichée sans compte (commander
+ * exige une connexion) : le code connecte le client (compte lié à son numéro). Connecté : seulement
+ * si l'API l'exige. Après le bon code, la boîte reste affichée : « Numéro vérifié — vous êtes connecté ».
  */
-export default function PhoneVerificationBox({ verification, phoneReady }: { verification: Verification; phoneReady: boolean }) {
+export default function PhoneVerificationBox({ verification, phoneReady, inputId }: { verification: Verification; phoneReady: boolean; inputId?: string }) {
   if (!verification.required) return null;
 
   return (
     <PhoneCodeBox
       code={verification}
       phoneReady={phoneReady}
+      inputId={inputId}
       title="Vérifiez votre numéro"
       description={verification.willSignIn
         ? 'Obligatoire pour commander : nous vous envoyons un code à 6 chiffres sur WhatsApp. Votre numéro devient votre compte Lumoo, pour suivre vos commandes.'
         : 'Nous vous envoyons un code à 6 chiffres sur WhatsApp, au numéro saisi ci-dessus.'}
       verifyLabel={verification.willSignIn ? 'Vérifier et continuer' : 'Vérifier le code'}
-      verifiedText="Numéro vérifié"
+      verifiedText={verification.signedIn ? 'Numéro vérifié — vous êtes connecté' : 'Numéro vérifié'}
     />
   );
 }

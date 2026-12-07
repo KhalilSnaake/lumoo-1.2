@@ -4,7 +4,6 @@ import { useAuth } from '../context/AuthContext';
 import {
   apiGetPhoneVerificationRequired,
   apiSendPhoneVerificationCode,
-  apiVerifyPhoneCode,
   normalizeMaliPhone,
 } from '../services/phone';
 
@@ -95,7 +94,8 @@ export function usePhoneCode(
 /**
  * Étape « vérifier mon numéro » d'une commande (même logique sur le site et le mobile).
  *
- * - **Sans compte** : la vérification est TOUJOURS exigée. Le code connecte le client (compte lié
+ * - **Sans compte** : commander exige une connexion (POST /orders est sous auth côté API), donc la
+ *   vérification est TOUJOURS exigée. Le code connecte le client (compte lié
  *   à son numéro, créé au besoin avec `name`) : la commande est rattachée à son compte et il la
  *   retrouve ensuite en se connectant avec son numéro.
  * - **Connecté** : exigée seulement si l'API le demande (PHONE_VERIFICATION_REQUIRED) ; le numéro
@@ -104,7 +104,8 @@ export function usePhoneCode(
  * `canOrder` est vrai quand on peut passer commande avec ce numéro.
  */
 export function usePhoneVerification(phone: string, options: { name?: string } = {}) {
-  const { user, loginWithPhoneCode } = useAuth();
+  const { user, loginWithPhoneCode, verifyOwnPhone } = useAuth();
+  const [signedIn, setSignedIn] = useState(false);
   const [configRequired, setConfigRequired] = useState<boolean | null>(null);
   const nameRef = useRef(options.name);
   nameRef.current = options.name;
@@ -124,14 +125,15 @@ export function usePhoneVerification(phone: string, options: { name?: string } =
     async (normalized: string, code: string): Promise<true | string> => {
       if (guest) {
         await loginWithPhoneCode(normalized, code, nameRef.current);
+        setSignedIn(true);
         return true;
       }
-      const res = await apiVerifyPhoneCode(normalized, code);
-      if (res.verified) return true;
-      const left = res.attemptsLeft ?? 0;
-      return left > 0 ? `Code incorrect. Il vous reste ${left} essai${left > 1 ? 's' : ''}.` : 'Code incorrect. Demandez un nouveau code.';
+      // Connecté : le code vérifie le numéro du compte (POST /auth/me/phone). Code faux : ApiError
+      // 422 sur `code`, avec les essais restants dans le message.
+      await verifyOwnPhone(normalized, code);
+      return true;
     },
-    [guest, loginWithPhoneCode],
+    [guest, loginWithPhoneCode, verifyOwnPhone],
   );
 
   const code = usePhoneCode(phone, submit);
@@ -141,8 +143,9 @@ export function usePhoneVerification(phone: string, options: { name?: string } =
   const accountPhoneVerified =
     !!user?.phoneVerified && !!normalized && tryNormalizeMaliPhone(user.phone) === normalized;
 
-  const required = guest ? true : configRequired;
-
+  // Connecté par ce code : la boîte reste affichée, à l'état « vérifié » (sinon elle disparaîtrait
+  // sans message dès que la session existe).
+  const required = guest || signedIn ? true : configRequired;
 
   const status: PhoneVerificationStatus = accountPhoneVerified ? 'verified' : code.status;
 
@@ -150,6 +153,8 @@ export function usePhoneVerification(phone: string, options: { name?: string } =
     required,
     /** Vrai si le code connectera le client (pas encore de session). */
     willSignIn: guest,
+    /** Le client vient d'être connecté par ce code (afficher « vous êtes connecté »). */
+    signedIn,
     status,
     error: code.error,
     cooldown: code.cooldown,

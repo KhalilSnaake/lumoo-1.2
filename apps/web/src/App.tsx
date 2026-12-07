@@ -31,7 +31,7 @@ import LazyFallback from './components/LazyFallback';
 const AdminPanel = lazy(() => import('./components/AdminPanel'));
 const UserManagement = lazy(() => import('./components/UserManagement'));
 const UserDashboard = lazy(() => import('./components/UserDashboard'));
-const AuthPage = lazy(() => import('./components/AuthPage'));
+const AuthDialog = lazy(() => import('./components/AuthDialog'));
 const OrderTracker = lazy(() => import('./components/OrderTracker'));
 const LegalModal = lazy(() => import('./components/LegalModal'));
 const AboutPage = lazy(() => import('./components/AboutPage'));
@@ -211,17 +211,7 @@ function MainApp() {
       {passwordRecovery && <ResetPasswordModal />}
 
       {/* Auth Modal */}
-      {showAuth && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowAuth(false)} />
-          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl animate-slide-up">
-            <button onClick={() => setShowAuth(false)} aria-label="Fermer la fenêtre de connexion" className="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-white/80 backdrop-blur-sm flex items-center justify-center hover:bg-white transition-colors">
-              <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-            </button>
-            <AuthPage />
-          </div>
-        </div>
-      )}
+      {showAuth && <AuthDialog onClose={() => setShowAuth(false)} />}
       </Suspense>
     </div>
   );

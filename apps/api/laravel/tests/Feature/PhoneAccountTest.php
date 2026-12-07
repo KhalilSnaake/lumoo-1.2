@@ -6,6 +6,10 @@ use App\Models\Category;
 use App\Models\DeviceToken;
 use App\Models\Order;
 use App\Models\PaymentMethod;
+use App\Models\PhoneVerification;
+use App\Notifications\ConfirmEmailLink;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\URL;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\PhoneCode\CodeSender;
@@ -50,8 +54,9 @@ class PhoneAccountTest extends TestCase
 
     private function code(string $phone = '70112233'): string
     {
-        // Les limites d'envoi (par IP et par numéro) ne sont pas l'objet de ces tests.
-        RateLimiter::clear('phone-send:'.PhoneNumber::normalizeMali($phone));
+        // Les limites d'envoi (code récent, plafond par numéro) ne sont pas l'objet de ces tests.
+        RateLimiter::clear('phone-send-day:'.PhoneNumber::normalizeMali($phone));
+        PhoneVerification::query()->update(['code_sent_at' => null]);
         $this->postJson('/api/v1/phone/send-code', ['phone' => $phone], ['REMOTE_ADDR' => '10.1.0.'.random_int(1, 250)])->assertNoContent();
 
         return $this->sentCode;
@@ -124,10 +129,30 @@ class PhoneAccountTest extends TestCase
             $this->postJson('/api/v1/auth/phone/login', ['phone' => '70112233', 'code' => $wrong])->assertUnprocessable();
         }
 
-        // Après 5 échecs, même le bon code est refusé.
+        // Après 5 échecs, même le bon code est refusé…
         $this->postJson('/api/v1/auth/phone/login', ['phone' => '70112233', 'code' => $code])
             ->assertUnprocessable()->assertJsonValidationErrors('code');
         $this->assertSame(0, User::count());
+
+        // … et il est bien effacé en base (avant, l'effacement était annulé par le rollback de la
+        // transaction, car l'erreur était levée dedans).
+        $record = PhoneVerification::where('phone', self::PHONE)->first();
+        $this->assertNull($record->code_hash);
+        $this->assertNull($record->code_expires_at);
+    }
+
+    public function test_un_code_refuse_ensuite_ne_rend_rien_verifie(): void
+    {
+        // Admin : le code est juste, mais la connexion par code lui est refusée (403).
+        $admin = $this->verifiedPhoneUser();
+        $admin->role = User::ROLE_ADMIN;
+        $admin->save();
+        $this->phoneLogin()->assertForbidden();
+
+        // Rien ne reste « vérifié » qui permettrait de commander sans compte.
+        $this->setUpCatalog();
+        $this->postJson('/api/v1/orders', $this->orderPayload())->assertUnauthorized();
+        $this->assertSame(0, Order::count());
     }
 
     public function test_un_compte_dont_le_numero_n_est_pas_verifie_n_est_jamais_ouvert_par_code(): void
@@ -148,6 +173,23 @@ class PhoneAccountTest extends TestCase
         $this->verifiedPhoneUser(['email' => null])->forceFill(['blocked' => true])->save();
 
         $this->phoneLogin()->assertStatus(423)->assertJsonMissingPath('token');
+    }
+
+    public function test_un_compte_bloque_ne_commande_ni_connecte_ni_sans_connexion(): void
+    {
+        $this->setUpCatalog();
+        $token = $this->phoneLogin()->json('token');
+        User::where('phone', self::PHONE)->first()->forceFill(['blocked' => true])->save();
+
+        // Avec son ancien jeton : 423 (et le jeton est révoqué).
+        $this->withToken($token)->postJson('/api/v1/orders', $this->orderPayload())->assertStatus(423);
+
+        // Sans connexion, après le bon code (ancienne voie « invité ») : le code ne le connecte pas, et
+        // la commande sans session est refusée.
+        $this->app['auth']->forgetGuards();
+        $this->phoneLogin()->assertStatus(423);
+        $this->withHeaders(['Authorization' => ''])->postJson('/api/v1/orders', $this->orderPayload())->assertUnauthorized();
+        $this->assertSame(0, Order::count());
     }
 
     public function test_la_connexion_par_code_est_refusee_aux_admins_et_livreurs(): void
@@ -228,17 +270,39 @@ class PhoneAccountTest extends TestCase
             $this->postJson('/api/v1/auth/login', ['login' => $login, 'password' => 'Faux12345'])->assertUnprocessable();
         }
 
-        $this->postJson('/api/v1/auth/login', ['login' => '70-11-22-33', 'password' => 'Faux12345'])->assertStatus(429);
+        $this->postJson('/api/v1/auth/login', ['login' => '70-11-22-33', 'password' => 'Faux12345'])->assertStatus(429)
+            ->assertJsonPath('message', 'Trop de demandes. Réessayez dans 1 min.');
+    }
+
+    public function test_limite_de_connexion_par_identifiant_toutes_ip_confondues(): void
+    {
+        // Attaque répartie : 10 essais depuis 10 adresses différentes en moins de 15 minutes.
+        foreach (range(1, 10) as $i) {
+            $this->postJson('/api/v1/auth/login', ['login' => 'awa@example.com', 'password' => 'Faux12345'], ['REMOTE_ADDR' => "10.2.0.$i"])
+                ->assertUnprocessable();
+        }
+
+        $this->postJson('/api/v1/auth/login', ['login' => 'AWA@example.com', 'password' => 'Faux12345'], ['REMOTE_ADDR' => '10.2.0.99'])
+            ->assertStatus(429)->assertJsonPath('message', fn (string $m) => str_starts_with($m, 'Trop de demandes. Réessayez dans '));
+
+        // Un autre identifiant depuis la même adresse n'est pas touché.
+        $this->postJson('/api/v1/auth/login', ['login' => 'moussa@example.com', 'password' => 'Faux12345'], ['REMOTE_ADDR' => '10.2.0.99'])
+            ->assertUnprocessable();
+
+        $this->travel(16)->minutes();
+        $this->postJson('/api/v1/auth/login', ['login' => 'awa@example.com', 'password' => 'Faux12345'], ['REMOTE_ADDR' => '10.2.0.99'])
+            ->assertUnprocessable();
     }
 
     // ─── Profil : e-mail, mot de passe, numéro ───────────────────────────────────
 
     public function test_compte_par_code_ajoute_un_email_et_definit_un_mot_de_passe(): void
     {
+        Notification::fake();
         $token = $this->phoneLogin()->json('token');
 
-        $this->withToken($token)->patchJson('/api/v1/auth/me', ['email' => 'Awa@Example.com'])
-            ->assertOk()->assertJsonPath('data.email', 'awa@example.com');
+        $this->addAndConfirmEmail($token, 'Awa@Example.com');
+        $this->assertSame('awa@example.com', User::where('phone', self::PHONE)->value('email'));
         // L'e-mail ne se change pas ensuite par cette route.
         $this->withToken($token)->patchJson('/api/v1/auth/me', ['email' => 'autre@example.com'])
             ->assertUnprocessable()->assertJsonValidationErrors('email');
@@ -255,13 +319,112 @@ class PhoneAccountTest extends TestCase
         $this->postJson('/api/v1/auth/login', ['login' => 'awa@example.com', 'password' => 'Motdepasse1', 'device_name' => 'a'])->assertOk();
     }
 
-    public function test_un_email_deja_pris_est_refuse(): void
+    public function test_un_email_deja_pris_est_refuse_comme_a_l_inscription(): void
     {
         User::factory()->create(['email' => 'pris@example.com']);
         $token = $this->phoneLogin()->json('token');
 
-        $this->withToken($token)->patchJson('/api/v1/auth/me', ['email' => 'pris@example.com'])
+        $profile = $this->withToken($token)->patchJson('/api/v1/auth/me', ['email' => 'pris@example.com'])
             ->assertUnprocessable()->assertJsonValidationErrors('email');
+        $register = $this->postJson('/api/v1/auth/register', [
+            'name' => 'Awa', 'email' => 'pris@example.com', 'phone' => '70112233', 'device_name' => 'a',
+            'password' => 'Motdepasse1', 'password_confirmation' => 'Motdepasse1',
+        ])->assertUnprocessable();
+
+        $this->assertSame($register->json('errors.email'), $profile->json('errors.email'));
+    }
+
+    public function test_l_email_ajoute_reste_en_attente_jusqu_au_lien(): void
+    {
+        Notification::fake();
+        $token = $this->phoneLogin()->json('token');
+
+        $this->withToken($token)->patchJson('/api/v1/auth/me', ['email' => 'Awa@Example.com'])->assertOk()
+            ->assertJsonPath('data.email', null)
+            ->assertJsonPath('data.pending_email', 'awa@example.com');
+
+        // Tant que le lien n'est pas cliqué, l'adresse n'ouvre rien et reste libre.
+        $this->postJson('/api/v1/auth/login', ['login' => 'awa@example.com', 'password' => 'x', 'device_name' => 'a'])
+            ->assertUnprocessable();
+        $this->postJson('/api/v1/auth/register', [
+            'name' => 'Vraie Awa', 'email' => 'awa@example.com', 'phone' => '76000000', 'device_name' => 'a',
+            'password' => 'Motdepasse1', 'password_confirmation' => 'Motdepasse1',
+        ])->assertCreated();
+
+        // La vraie titulaire a pris l'adresse entre-temps : le lien est refusé, rien ne change.
+        $url = $this->confirmationUrl('awa@example.com');
+        $this->get($url)->assertStatus(409)->assertSee('déjà utilisée');
+        $this->assertNull(User::where('phone', self::PHONE)->first()->email);
+    }
+
+    public function test_lien_de_confirmation_falsifie_ancien_ou_expire_refuse(): void
+    {
+        Notification::fake();
+        $token = $this->phoneLogin()->json('token');
+        $user = User::where('phone', self::PHONE)->first();
+
+        $this->withToken($token)->patchJson('/api/v1/auth/me', ['email' => 'premiere@example.com'])->assertOk();
+        $old = $this->confirmationUrl('premiere@example.com');
+        $this->withToken($token)->patchJson('/api/v1/auth/me', ['email' => 'seconde@example.com'])->assertOk();
+        $current = $this->confirmationUrl('seconde@example.com');
+
+        // Signature modifiée (autre compte, autre adresse) : 403.
+        $this->get(str_replace("/confirm/{$user->id}", '/confirm/'.($user->id + 1), $current))->assertForbidden();
+        // Ancien lien : l'adresse demandée a changé depuis.
+        $this->get($old)->assertStatus(410);
+        $this->assertNull($user->fresh()->email);
+
+        // Lien expiré.
+        $this->travel(61)->minutes();
+        $this->get($current)->assertForbidden();
+        $this->travelBack();
+
+        $this->get($current)->assertOk()->assertSee('Adresse confirmée');
+        $this->assertSame('seconde@example.com', $user->fresh()->email);
+        $this->assertNull($user->fresh()->pending_email);
+        $this->assertNotNull($user->fresh()->email_verified_at);
+        $this->get($current)->assertOk()->assertSee('déjà confirmée');
+    }
+
+    public function test_les_emails_de_confirmation_sont_limites(): void
+    {
+        Notification::fake();
+        $token = $this->phoneLogin()->json('token');
+
+        foreach (range(1, 5) as $i) {
+            $this->withToken($token)->patchJson('/api/v1/auth/me', ['email' => "awa$i@example.com"])->assertOk();
+        }
+        // Même adresse redemandée : pas de nouvel e-mail.
+        $this->withToken($token)->patchJson('/api/v1/auth/me', ['email' => 'awa5@example.com'])->assertOk();
+        $this->withToken($token)->patchJson('/api/v1/auth/me', ['email' => 'awa6@example.com'])
+            ->assertUnprocessable()->assertJsonValidationErrors('email');
+
+        Notification::assertSentOnDemandTimes(ConfirmEmailLink::class, 5);
+    }
+
+    private function addAndConfirmEmail(string $token, string $email): void
+    {
+        $this->withToken($token)->patchJson('/api/v1/auth/me', ['email' => $email])->assertOk()
+            ->assertJsonPath('data.email', null);
+        $this->get($this->confirmationUrl(strtolower($email)))->assertOk();
+        $this->app['auth']->forgetGuards(); // le garde des tests garde sinon l'ancien utilisateur en mémoire
+    }
+
+    /** Lien envoyé (par la notification simulée) à cette adresse. */
+    private function confirmationUrl(string $email): string
+    {
+        $url = null;
+        Notification::assertSentOnDemand(ConfirmEmailLink::class, function (ConfirmEmailLink $n, array $channels, object $notifiable) use ($email, &$url) {
+            if ($notifiable->routes['mail'] === $email) {
+                $url = $n->url;
+
+                return true;
+            }
+
+            return false;
+        });
+
+        return $url;
     }
 
     public function test_un_numero_verifie_ne_se_change_pas_sans_code(): void
@@ -378,13 +541,12 @@ class PhoneAccountTest extends TestCase
 
     // ─── Commande sans connexion ─────────────────────────────────────────────────
 
-    public function test_commande_sans_connexion_refusee_si_le_numero_n_est_pas_verifie(): void
+    public function test_commande_sans_connexion_toujours_refusee(): void
     {
         config(['lumoo.phone.required' => false]);
         $this->setUpCatalog();
 
-        $this->postJson('/api/v1/orders', $this->orderPayload())
-            ->assertUnprocessable()->assertJsonValidationErrors('customer_phone');
+        $this->postJson('/api/v1/orders', $this->orderPayload())->assertUnauthorized();
         $this->assertSame(0, Order::count());
     }
 
@@ -412,8 +574,6 @@ class PhoneAccountTest extends TestCase
         $this->setUpCatalog();
 
         $token = $this->phoneLogin()->json('token');
-        // La vérification de 90 jours a expiré, mais le numéro du compte est vérifié.
-        \App\Models\PhoneVerification::query()->update(['verified_at' => now()->subDays(100)]);
 
         $this->withToken($token)->postJson('/api/v1/orders', $this->orderPayload())->assertCreated();
         $this->withToken($token)->postJson('/api/v1/orders', $this->orderPayload(['customer_phone' => '76 00 00 00']))

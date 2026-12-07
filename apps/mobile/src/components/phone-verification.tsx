@@ -36,7 +36,7 @@ export function PhoneCodeBox({
 
   if (status === "verified") {
     return (
-      <View accessibilityRole="alert" className="flex-row items-center rounded-2xl border border-green-200 bg-green-50 px-4 py-3">
+      <View accessibilityRole="alert" accessibilityLiveRegion="polite" className="flex-row items-center rounded-2xl border border-green-200 bg-green-50 px-4 py-3">
         <BadgeCheck size={20} color="#15803d" />
         <Text className="ml-2 flex-1 font-body-semibold text-green-800">{verifiedText}</Text>
       </View>
@@ -127,8 +127,9 @@ export function PhoneCodeBox({
 type Verification = ReturnType<typeof usePhoneVerification>;
 
 /**
- * Étape « vérifier mon numéro » du passage de commande. Toujours affichée sans compte : le code
- * connecte le client (compte lié à son numéro). Connecté : seulement si l'API l'exige.
+ * Étape « vérifier mon numéro » du passage de commande. Toujours affichée sans compte (commander
+ * exige une connexion) : le code connecte le client (compte lié à son numéro). Connecté : seulement
+ * si l'API l'exige. Après le bon code, elle reste affichée : « Numéro vérifié — tu es connecté ».
  */
 export function PhoneVerificationBox({ verification, phoneReady }: { verification: Verification; phoneReady: boolean }) {
   if (!verification.required) return null;
@@ -143,6 +144,7 @@ export function PhoneVerificationBox({ verification, phoneReady }: { verificatio
           : "Nous t'envoyons un code à 6 chiffres sur WhatsApp, au numéro saisi ci-dessus."
       }
       verifyLabel={verification.willSignIn ? "Vérifier et continuer" : "Vérifier le code"}
+      verifiedText={verification.signedIn ? "Numéro vérifié — tu es connecté" : "Numéro vérifié"}
     />
   );
 }

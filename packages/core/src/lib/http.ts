@@ -176,7 +176,9 @@ async function send<T>(method: Method, path: string, opts: RequestOptions = {}, 
           ? payload?.message || defaultMessage(response.status)
           : response.status >= 500
             ? defaultMessage(response.status) // jamais de détail technique du serveur à l'écran
-            : payload?.message || defaultMessage(response.status);
+            : response.status === 429 && /too many/i.test(payload?.message ?? '')
+              ? defaultMessage(429) // ancienne API : « Too Many Attempts. » en anglais
+              : payload?.message || defaultMessage(response.status);
       throw new ApiError(response.status, message, payload?.errors ?? {});
     }
 

@@ -1,6 +1,6 @@
 // Onglet Commandes — extrait de AdminPanel.tsx (un fichier par onglet, chargé à la demande).
 import { useState, useRef, useEffect } from 'react';
-import { useOrders, useAuth, apiGetPaymentProofUrl, apiUploadPaymentProof, apiDeletePaymentProof, errorMessage } from '@lumoo/core';
+import { useOrders, useAuth, apiGetPaymentProofUrl, apiUploadPaymentProof, apiDeletePaymentProof, errorMessage, formatMaliPhone } from '@lumoo/core';
 import type { Order, OrderStatus } from '@lumoo/core';
 import { useToast } from '../../context/ToastContext';
 import { SkeletonGroup, OrderCardSkeleton, repeat } from '../Skeleton';
@@ -167,7 +167,7 @@ export default function CommandesTab({ initialSearch = '' }: { initialSearch?: s
                 <p className="text-xs font-mono text-gray-500 font-bold truncate">{order.id}</p>
                 <h4 className="font-bold text-gray-800 text-base truncate">{order.customerName}</h4>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
-                  <p className="text-xs text-gray-500">{order.customerPhone} · {order.city}</p>
+                  <p className="text-xs text-gray-500">{formatMaliPhone(order.customerPhone)} · {order.city}</p>
                   <span aria-hidden="true" className="hidden sm:inline text-gray-300">|</span>
                   <div className="flex items-center gap-1">
                     {paymentLogos[order.paymentMethod]}
@@ -250,7 +250,7 @@ export default function CommandesTab({ initialSearch = '' }: { initialSearch?: s
               <div className="bg-gray-50 p-3 rounded-2xl">
                 <p className="text-[10px] font-bold text-gray-400 uppercase mb-1">👤 Client</p>
                 <p className="text-sm font-bold text-gray-800">{selectedOrderDetails.customerName}</p>
-                <p className="text-xs text-gray-500">{selectedOrderDetails.customerPhone}</p>
+                <p className="text-xs text-gray-500">{formatMaliPhone(selectedOrderDetails.customerPhone)}</p>
               </div>
               <div className="bg-gray-50 p-3 rounded-2xl">
                 <p className="text-[10px] font-bold text-gray-400 uppercase mb-1">📍 Livraison</p>

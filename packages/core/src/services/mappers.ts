@@ -14,6 +14,7 @@ export function toUser(r: Row): User {
     id: String(r.id),
     name: r.name ?? '',
     email: r.email ?? '',
+    pendingEmail: r.pending_email ?? '',
     phone: r.phone ?? '',
     phoneVerified: !!r.phone_verified,
     hasPassword: r.has_password !== false,

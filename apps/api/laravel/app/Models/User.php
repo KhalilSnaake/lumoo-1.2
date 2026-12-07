@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Notifications\ResetPasswordLink;
+use App\Support\PersonName;
+use App\Support\PhoneNumber;
 use App\Support\PrivateFile;
 use App\Support\PublicImage;
 use Database\Factories\UserFactory;
@@ -43,6 +45,18 @@ class User extends Authenticatable
     ];
 
     /** Une image de l'API est toujours enregistrée avec l'adresse canonique (voir PublicImage). */
+    /** Nom normalisé (PersonName), sauf ancien nom renvoyé inchangé. */
+    protected function name(): Attribute
+    {
+        return Attribute::make(set: fn (mixed $value) => PersonName::forStorage($value, $this->getOriginal('name')));
+    }
+
+    /** Numéro malien toujours enregistré au format +223XXXXXXXX (autre numéro : tel quel). */
+    protected function phone(): Attribute
+    {
+        return Attribute::make(set: fn (mixed $value) => PhoneNumber::forStorage($value));
+    }
+
     protected function avatar(): Attribute
     {
         return Attribute::make(set: fn (?string $value) => PublicImage::toStored($value));

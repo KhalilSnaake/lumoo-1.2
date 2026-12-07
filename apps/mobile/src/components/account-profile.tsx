@@ -1,8 +1,8 @@
-import { useState, type ReactNode } from "react";
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useRef, useState, type ReactNode } from "react";
+import { AccessibilityInfo, ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
-import { ChevronRight, KeyRound, LogOut, MessageCircle, Package, Pencil, Trash2, Truck } from "lucide-react-native";
-import { useAuth, apiDeleteOwnAccount, formatMaliPhone } from "@lumoo/core";
+import { ChevronRight, CircleAlert, KeyRound, LogOut, MessageCircle, Package, Pencil, Trash2, Truck } from "lucide-react-native";
+import { useAuth, apiDeleteOwnAccount, formatMaliPhone, errorMessage, ApiError } from "@lumoo/core";
 import { MaliPhoneInput } from "@/components/MaliPhoneInput";
 import { CityPicker } from "@/components/CityPicker";
 import { NotificationPreferences } from "@/components/notification-preferences";
@@ -22,6 +22,37 @@ const CARD_SHADOW = {
   elevation: 3,
 } as const;
 
+// « Modifier mes infos » : une erreur par champ, affichée SOUS le champ (persistante), lue avec le
+// champ (accessibilityHint), annoncée, et focus ramené sur le premier champ en erreur.
+type ProfileField = "name" | "email" | "phone" | "address" | "city" | "form";
+type ProfileErrors = Partial<Record<ProfileField, string>>;
+const FIELD_ORDER: ProfileField[] = ["name", "email", "phone", "address", "city", "form"];
+const API_FIELDS: Record<string, ProfileField> = {
+  name: "name", email: "email", phone: "phone", address: "address", city: "city",
+};
+
+function profileErrorsFrom(err: unknown, fallback: string): ProfileErrors {
+  const errors: ProfileErrors = {};
+  if (err instanceof ApiError) {
+    for (const [key, messages] of Object.entries(err.fieldErrors)) {
+      const field = API_FIELDS[key];
+      if (field && messages?.[0] && !errors[field]) errors[field] = messages[0];
+    }
+  }
+  if (Object.keys(errors).length === 0) errors.form = errorMessage(err, fallback);
+  return errors;
+}
+
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <View className="ml-1 mt-1.5 flex-row items-start gap-1.5" accessibilityLiveRegion="polite">
+      <CircleAlert size={16} color="#b91c1c" style={{ marginTop: 2 }} />
+      <Text className="flex-1 font-body-semibold text-sm text-red-700">{message}</Text>
+    </View>
+  );
+}
+
 export function AccountProfile() {
   const { user, logout, updateUser } = useAuth();
 
@@ -32,7 +63,11 @@ export function AccountProfile() {
   const [editAddress, setEditAddress] = useState("");
   const [editCity, setEditCity] = useState("");
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<ProfileErrors>({});
+  const nameRef = useRef<TextInput>(null);
+  const emailRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+  const addressRef = useRef<TextInput>(null);
   const [deleting, setDeleting] = useState(false);
 
   if (!user) return null;
@@ -74,18 +109,37 @@ export function AccountProfile() {
     setEditEmail(user.email || user.pendingEmail || "");
     setEditAddress(user.address || "");
     setEditCity(user.city || "");
-    setError(null);
+    setErrors({});
     setEditing(true);
   };
 
+  const showErrors = (next: ProfileErrors) => {
+    setErrors(next);
+    const first = FIELD_ORDER.find((f) => next[f]);
+    if (!first) return;
+    const ref = { name: nameRef, email: emailRef, phone: phoneRef, address: addressRef }[first as string];
+    ref?.current?.focus();
+    AccessibilityInfo.announceForAccessibility(next[first] as string);
+  };
+
+  const clearError = (field: ProfileField) => {
+    if (errors[field] || errors.form) setErrors(({ [field]: _removed, form: _form, ...rest }) => rest);
+  };
+
   const save = async () => {
-    if (!editName.trim() || !editPhone.trim()) return;
+    const local: ProfileErrors = {};
+    if (!editName.trim()) local.name = "Saisis ton nom complet.";
+    if (!user.phoneVerified && editPhone.replace(/\D/g, "").length < 11) local.phone = "Saisis les 8 chiffres de ton numéro.";
+    if (Object.keys(local).length > 0) {
+      showErrors(local);
+      return;
+    }
     // Un compte sans e-mail (créé par code) peut en ajouter un : il reste « en attente » jusqu'au
     // clic sur le lien de confirmation reçu à cette adresse ; il ne se change plus ensuite.
     const typedEmail = editEmail.trim().toLowerCase();
     const newPendingEmail = !user.email && typedEmail && typedEmail !== user.pendingEmail ? typedEmail : "";
     setSaving(true);
-    setError(null);
+    setErrors({});
     try {
       const res = await updateUser(user.id, {
         name: editName.trim(),
@@ -96,9 +150,9 @@ export function AccountProfile() {
         city: editCity,
       });
       if (res) setEditing(false);
-      else setError("La mise à jour a échoué. Réessaie.");
+      else showErrors({ form: "La mise à jour a échoué. Réessaie." });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Une erreur est survenue. Réessaie.");
+      showErrors(profileErrorsFrom(e, "Une erreur est survenue. Réessaie."));
     } finally {
       setSaving(false);
     }
@@ -145,27 +199,34 @@ export function AccountProfile() {
           <Text className="mb-3 font-display text-base text-gray-900">Modifier mes infos</Text>
           <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Nom complet</Text>
           <TextInput
+            ref={nameRef}
             value={editName}
-            onChangeText={setEditName}
+            onChangeText={(t) => { setEditName(t); clearError("name"); }}
             placeholder="Votre nom"
             placeholderTextColor="#9CA3AF"
+            autoComplete="name"
             accessibilityLabel="Nom complet"
-            className="min-h-12 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 font-body text-gray-900"
+            accessibilityHint={errors.name}
+            className={`min-h-12 rounded-2xl border ${errors.name ? "border-red-600" : "border-gray-200"} bg-gray-50 px-4 py-3 font-body text-gray-900`}
           />
+          <FieldError message={errors.name} />
           {!user.email ? (
             <>
               <Text className="mb-1 ml-1 mt-3 font-body-semibold text-xs text-muted">E-mail (facultatif)</Text>
               <TextInput
+                ref={emailRef}
                 value={editEmail}
-                onChangeText={setEditEmail}
+                onChangeText={(t) => { setEditEmail(t); clearError("email"); }}
                 placeholder="ton@email.com"
                 placeholderTextColor="#6B7280"
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoComplete="email"
                 accessibilityLabel="E-mail (facultatif)"
-                className="min-h-12 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 font-body text-gray-900"
+                accessibilityHint={errors.email}
+                className={`min-h-12 rounded-2xl border ${errors.email ? "border-red-600" : "border-gray-200"} bg-gray-50 px-4 py-3 font-body text-gray-900`}
               />
+              <FieldError message={errors.email} />
               <Text className="ml-1 mt-1 font-body text-xs text-gray-600">
                 {user.pendingEmail
                   ? `En attente : ouvre le lien envoyé à ${user.pendingEmail} (valable 60 minutes).`
@@ -181,26 +242,43 @@ export function AccountProfile() {
                 <Text className="ml-1 mt-1 font-body text-xs text-gray-600">Pour en changer, utilise « Changer de numéro » ci-dessous.</Text>
               </>
             ) : (
-              <MaliPhoneInput value={editPhone} onChange={setEditPhone} label="Téléphone" />
+              <MaliPhoneInput
+                value={editPhone}
+                onChange={(v) => { setEditPhone(v); clearError("phone"); }}
+                label="Téléphone"
+                invalid={!!errors.phone}
+                errorMessage={errors.phone}
+                inputRef={phoneRef}
+              />
             )}
+            <FieldError message={errors.phone} />
           </View>
           <Text className="mb-1 ml-1 mt-3 font-body-semibold text-xs text-muted">Adresse de livraison</Text>
           <TextInput
+            ref={addressRef}
             value={editAddress}
-            onChangeText={setEditAddress}
+            onChangeText={(t) => { setEditAddress(t); clearError("address"); }}
             placeholder="Ex : Badalabougou, près de la pharmacie…"
             placeholderTextColor="#9CA3AF"
             accessibilityLabel="Adresse de livraison"
+            accessibilityHint={errors.address}
             multiline
             style={{ textAlignVertical: "top" }}
-            className="min-h-20 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 font-body text-gray-900"
+            className={`min-h-20 rounded-2xl border ${errors.address ? "border-red-600" : "border-gray-200"} bg-gray-50 px-4 py-3 font-body text-gray-900`}
           />
+          <FieldError message={errors.address} />
           <Text className="mb-1 ml-1 mt-3 font-body-semibold text-xs text-muted">Ville</Text>
-          <CityPicker value={editCity} onChange={setEditCity} />
-          {error ? <Text className="mt-2 font-body text-sm text-red-600">{error}</Text> : null}
+          <CityPicker value={editCity} onChange={(v) => { setEditCity(v); clearError("city"); }} />
+          <FieldError message={errors.city} />
+          {errors.form ? (
+            <View className="mt-3 flex-row items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-3" accessibilityLiveRegion="polite">
+              <CircleAlert size={20} color="#991b1b" />
+              <Text className="flex-1 font-body-semibold text-sm text-red-800">{errors.form}</Text>
+            </View>
+          ) : null}
           <View className="mt-4 flex-row gap-3">
             <Pressable
-              onPress={() => { setEditing(false); setError(null); }}
+              onPress={() => { setEditing(false); setErrors({}); }}
               accessibilityRole="button"
               className="h-12 flex-1 items-center justify-center rounded-2xl bg-gray-100 active:opacity-80"
             >
@@ -208,9 +286,10 @@ export function AccountProfile() {
             </Pressable>
             <Pressable
               onPress={save}
-              disabled={saving || !editName.trim() || !editPhone.trim()}
+              disabled={saving}
               accessibilityRole="button"
-              className={`h-12 flex-1 flex-row items-center justify-center rounded-2xl bg-brand active:opacity-80 ${saving || !editName.trim() || !editPhone.trim() ? "opacity-50" : ""}`}
+              accessibilityState={{ disabled: saving, busy: saving }}
+              className={`h-12 flex-1 flex-row items-center justify-center rounded-2xl bg-brand active:opacity-80 ${saving ? "opacity-50" : ""}`}
             >
               {saving ? <ActivityIndicator color="#ffffff" /> : <Text className="font-display-semibold text-white">Enregistrer</Text>}
             </Pressable>

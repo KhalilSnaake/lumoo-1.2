@@ -26,3 +26,19 @@ export async function clearToken(): Promise<void> {
 export function __resetTokenCacheForTests(): void {
   cached = undefined;
 }
+
+// Preuve « appareil connu » (mode 'token') : renvoyée par l'API à chaque connexion réussie, renvoyée
+// au login suivant. Si l'identifiant est bloqué après trop d'échecs (attaque d'un tiers), elle laisse
+// encore entrer le titulaire avec le bon mot de passe sur ce téléphone. Gardée après la déconnexion
+// (c'est son but). Ce n'est pas un identifiant : le mot de passe reste exigé. Sur le site, c'est un
+// cookie HttpOnly posé par l'API : rien côté JavaScript.
+const DEVICE_TRUST_KEY = 'lumoo.device_trust';
+
+export async function getDeviceTrust(): Promise<string | null> {
+  const { storage } = getConfig();
+  return storage ? storage.getItem(DEVICE_TRUST_KEY) : null;
+}
+
+export async function setDeviceTrust(proof: string): Promise<void> {
+  await getConfig().storage?.setItem(DEVICE_TRUST_KEY, proof);
+}

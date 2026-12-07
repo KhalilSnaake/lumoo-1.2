@@ -56,7 +56,11 @@ final class PrivateFile
         }
     }
 
-    /** Lien de lecture signé, valable $minutes minutes. */
+    /**
+     * Lien de lecture signé, valable $minutes minutes. Toujours sur APP_URL (URL::forceRootUrl dans
+     * AppServiceProvider), jamais sur l'en-tête Host : un appareil qui joint l'API par une autre
+     * adresse (IP du réseau local) reçoit donc un lien vers APP_URL.
+     */
     public static function temporaryUrl(string $path, int $minutes = 5): string
     {
         return URL::temporarySignedRoute('private-file', now()->addMinutes($minutes), [

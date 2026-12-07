@@ -67,6 +67,26 @@ class PhoneVerificationTest extends TestCase
         $this->postJson('/api/v1/auth/phone/login', ['phone' => '70112233', 'code' => $first, 'device_name' => 'a'])->assertOk();
     }
 
+    public function test_un_code_brule_ne_permet_pas_d_en_redemander_un_avant_une_minute(): void
+    {
+        $this->send()->assertNoContent();
+        $wrong = $this->sentCode === '000000' ? '111111' : '000000';
+
+        // 5 essais faux, puis le 6ᵉ efface le code (code_hash à null).
+        foreach (range(1, 6) as $i) {
+            $this->postJson('/api/v1/auth/phone/login', ['phone' => '70112233', 'code' => $wrong], ['REMOTE_ADDR' => "10.3.0.$i"]);
+        }
+        $this->assertNull(PhoneVerification::first()->code_hash);
+
+        // Avant : code « brûlé » = plus de code récent → nouvel envoi immédiat (règle des 60 s contournée).
+        $this->send()->assertNoContent();
+        $this->assertSame(1, $this->sendCount);
+
+        $this->travel(61)->seconds();
+        $this->send()->assertNoContent();
+        $this->assertSame(2, $this->sendCount);
+    }
+
     public function test_apres_une_minute_un_nouveau_code_remplace_l_ancien(): void
     {
         $this->send();

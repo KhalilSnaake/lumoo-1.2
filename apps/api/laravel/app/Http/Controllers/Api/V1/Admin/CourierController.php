@@ -8,6 +8,7 @@ use App\Http\Resources\UserResource;
 use App\Models\CourierProfile;
 use App\Models\User;
 use App\Support\PrivateFile;
+use App\Support\PersonName;
 use App\Support\PublicImage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,7 +27,7 @@ class CourierController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:120'],
+            'name' => PersonName::rules('required'),
             'email' => ['required', 'string', 'email', 'max:254', 'unique:users,email'],
             'phone' => ['required', 'string', self::PHONE],
             'password' => ['required', AuthController::passwordRule()],
@@ -75,7 +76,7 @@ class CourierController extends Controller
         $profile = $user->courierProfile;
 
         $data = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:120'],
+            'name' => PersonName::rules('required', $user->name),
             'email' => ['required', 'string', 'email', 'max:254', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => ['required', 'string', self::PHONE],
             'password' => ['nullable', AuthController::passwordRule()],

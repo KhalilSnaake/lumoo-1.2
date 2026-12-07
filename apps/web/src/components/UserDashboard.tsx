@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useAuth, useOrders, apiGetLivreurOrders, apiConfirmDelivery, apiDeleteOwnAccount, apiUploadImage, errorMessage, formatMaliPhone } from '@lumoo/core';
+import { useAuth, useOrders, apiGetLivreurOrders, apiConfirmDelivery, apiDeleteOwnAccount, apiUploadImage, errorMessage, formatMaliPhone, ApiError } from '@lumoo/core';
 import type { Order, OrderStatus } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
 import Logo from './Logo';
@@ -25,6 +25,59 @@ const paymentLogos = {
   livraison: <CashLogo className="w-4 h-4" />,
 };
 
+// Formulaire « Modifier mon profil » : une erreur par champ, affichée SOUS le champ (persistante),
+// liée par aria-describedby, champ marqué aria-invalid, et focus ramené sur le premier champ en erreur.
+type ProfileField = 'name' | 'email' | 'phone' | 'address' | 'city' | 'gps' | 'password' | 'current_password' | 'form';
+type ProfileErrors = Partial<Record<ProfileField, string>>;
+
+/** Ordre du formulaire : le focus va au premier champ en erreur. `form` = message général près du bouton. */
+const PROFILE_FIELD_IDS: [ProfileField, string][] = [
+  ['name', 'profile-name'],
+  ['email', 'profile-email'],
+  ['phone', 'profile-phone'],
+  ['address', 'profile-address'],
+  ['city', 'profile-city'],
+  ['gps', 'profile-gps-title'],
+  ['password', 'profile-password'],
+  ['current_password', 'profile-current-password'],
+  ['form', 'profile-form-error'],
+];
+
+/** Champs renvoyés par l'API (422) → champ du formulaire. */
+const API_PROFILE_FIELDS: Record<string, ProfileField> = {
+  name: 'name', email: 'email', phone: 'phone', address: 'address', city: 'city',
+  gps_lat: 'gps', gps_lng: 'gps', avatar: 'form', password: 'password', current_password: 'current_password',
+};
+
+function profileErrorsFrom(err: unknown, fallback: string): ProfileErrors {
+  const errors: ProfileErrors = {};
+  if (err instanceof ApiError) {
+    for (const [key, messages] of Object.entries(err.fieldErrors)) {
+      const field = API_PROFILE_FIELDS[key];
+      if (field && messages?.[0] && !errors[field]) errors[field] = messages[0];
+    }
+  }
+  if (Object.keys(errors).length === 0) errors.form = errorMessage(err, fallback);
+  return errors;
+}
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p id={id} className="mt-1.5 flex items-start gap-1.5 text-sm font-semibold text-red-700">
+      {/* Icône Lucide « circle-alert » */}
+      <svg aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line x1="12" x2="12.01" y1="16" y2="16" /></svg>
+      <span>{message}</span>
+    </p>
+  );
+}
+
+/** aria-describedby : texte d'aide éventuel + message d'erreur s'il y en a un. */
+function describedBy(...ids: (string | false | undefined)[]): string | undefined {
+  const list = ids.filter(Boolean).join(' ');
+  return list || undefined;
+}
+
 export default function UserDashboard({ onClose, initialOrderId }: { onClose: () => void; initialOrderId?: string }) {
   const { user, logout, updateUser, updateOwnPassword } = useAuth();
   const { orders, refreshOrders, loading: ordersLoading } = useOrders();
@@ -47,7 +100,8 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
   const [editGps, setEditGps] = useState<{ lat?: number | null; lng?: number | null }>({});
   const [showPassword, setShowPassword] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
+  const [profileErrors, setProfileErrors] = useState<ProfileErrors>({});
+const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -77,6 +131,10 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
       setEditGps({ lat: user.gps_lat, lng: user.gps_lng });
     }
   }, [user, editingProfile]);
+
+  useEffect(() => {
+    setProfileErrors({});
+  }, [editingProfile]);
 
   if (!user) return null;
 
@@ -127,19 +185,36 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
     }
   };
 
+  /** Affiche les erreurs sous les champs et ramène le focus (et l'écran) sur le premier en erreur. */
+  const showProfileErrors = (errors: ProfileErrors) => {
+    setProfileErrors(errors);
+    const first = PROFILE_FIELD_IDS.find(([field]) => errors[field]);
+    if (!first) return;
+    requestAnimationFrame(() => {
+      const el = document.getElementById(first[1]);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center' });
+      el.focus({ preventScroll: true });
+    });
+  };
+
+  const clearProfileError = (field: ProfileField) => {
+    if (profileErrors[field] || profileErrors.form) setProfileErrors(({ [field]: _removed, form: _form, ...rest }) => rest);
+  };
+
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editName.trim() || !editPhone) return;
-    
-    if (editPassword && editPassword.length < 8) {
-      showToast('Le mot de passe doit faire au moins 8 caractères', 'error');
-      return;
-    }
+    const localErrors: ProfileErrors = {};
+    if (!editName.trim()) localErrors.name = 'Saisissez votre nom complet.';
+    if (!user.phoneVerified && editPhone.replace(/\D/g, '').length < 11) localErrors.phone = 'Saisissez les 8 chiffres de votre numéro.';
+    if (editPassword && editPassword.length < 8) localErrors.password = 'Le mot de passe doit faire au moins 8 caractères.';
     // Compte créé par code WhatsApp : il définit son premier mot de passe sans « mot de passe actuel ».
-    if (editPassword && user.hasPassword && !editCurrentPassword) {
-      showToast('Saisissez votre mot de passe actuel pour le changer', 'error');
+    if (editPassword && user.hasPassword && !editCurrentPassword) localErrors.current_password = 'Saisissez votre mot de passe actuel pour le changer.';
+    if (Object.keys(localErrors).length > 0) {
+      showProfileErrors(localErrors);
       return;
     }
+    setProfileErrors({});
 
     const typedEmail = editEmail.trim().toLowerCase();
     const newPendingEmail = !user.email && typedEmail && typedEmail !== user.pendingEmail ? typedEmail : '';
@@ -165,11 +240,8 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
         try {
           await updateOwnPassword(editCurrentPassword, editPassword);
         } catch (error) {
-          showToast(
-            'Profil enregistré, mais le mot de passe n’a pas pu être modifié : '
-              + (error instanceof Error ? error.message : 'réessayez.'),
-            'error',
-          );
+          const errors = profileErrorsFrom(error, 'Le mot de passe n’a pas pu être modifié. Réessayez.');
+          showProfileErrors({ ...errors, form: 'Profil enregistré, mais le mot de passe n’a pas été modifié' + (errors.form ? ' : ' + errors.form : '.') });
           return;
         }
       }
@@ -180,7 +252,7 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
       setEditPassword('');
       setEditCurrentPassword('');
     } catch (error) {
-      showToast('Erreur : ' + (error instanceof Error ? error.message : 'Impossible de mettre à jour le profil.'), 'error');
+      showProfileErrors(profileErrorsFrom(error, 'Impossible de mettre à jour le profil. Réessayez.'));
     } finally {
       setIsSaving(false);
     }
@@ -300,7 +372,7 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                     <button type="button" onClick={() => setEditingProfile(false)} className="min-h-11 rounded-lg px-3 text-sm font-bold text-gray-700 transition-colors hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-500">Annuler</button>
                   </div>
                   
-                  <form onSubmit={handleUpdateProfile} className="space-y-4">
+                  <form onSubmit={handleUpdateProfile} noValidate className="space-y-4">
                     <div>
                       <label className="mb-2 ml-1 block text-sm font-bold text-gray-800">Photo de profil</label>
                       <div className="flex items-center gap-4">
@@ -330,12 +402,15 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                         id="profile-name"
                         type="text" 
                         value={editName} 
-                        onChange={e => setEditName(e.target.value)} 
+                        onChange={e => { setEditName(e.target.value); clearProfileError('name'); }}
                         maxLength={120}
                         autoComplete="name"
-                        className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100"
+                        aria-invalid={profileErrors.name ? true : undefined}
+                        aria-describedby={describedBy(profileErrors.name && 'profile-name-error')}
+                        className={`min-h-11 w-full rounded-xl border ${profileErrors.name ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
                         required
                       />
+                      <FieldError id="profile-name-error" message={profileErrors.name} />
                     </div>
                     <div>
                       {user.email ? (
@@ -347,8 +422,11 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                             value={user.email}
                             readOnly
                             autoComplete="email"
+                            aria-invalid={profileErrors.email ? true : undefined}
+                            aria-describedby={describedBy(profileErrors.email && 'profile-email-error')}
                             className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-100 px-4 py-3 text-base text-gray-700"
                           />
+                          <FieldError id="profile-email-error" message={profileErrors.email} />
                         </>
                       ) : (
                         <>
@@ -357,12 +435,14 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                             id="profile-email"
                             type="email"
                             value={editEmail}
-                            onChange={e => setEditEmail(e.target.value)}
+                            onChange={e => { setEditEmail(e.target.value); clearProfileError('email'); }}
                             autoComplete="email"
                             maxLength={254}
-                            aria-describedby="profile-email-help"
-                            className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100"
+                            aria-invalid={profileErrors.email ? true : undefined}
+                            aria-describedby={describedBy(profileErrors.email && 'profile-email-error', 'profile-email-help')}
+                            className={`min-h-11 w-full rounded-xl border ${profileErrors.email ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
                           />
+                          <FieldError id="profile-email-error" message={profileErrors.email} />
                           <p id="profile-email-help" className="mt-1 text-sm text-gray-600">
                             {user.pendingEmail
                               ? `En attente de confirmation : ouvrez le lien envoyé à ${user.pendingEmail} (valable 60 minutes). Pour une autre adresse, modifiez-la puis enregistrez.`
@@ -380,18 +460,25 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                             type="tel"
                             value={user.phone}
                             readOnly
-                            aria-describedby="profile-phone-help"
+                            aria-invalid={profileErrors.phone ? true : undefined}
+                            aria-describedby={describedBy(profileErrors.phone && 'profile-phone-error', 'profile-phone-help')}
                             className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-100 px-4 py-3 text-base text-gray-700"
                           />
+                          <FieldError id="profile-phone-error" message={profileErrors.phone} />
                           <p id="profile-phone-help" className="mt-1 text-sm text-gray-600">Numéro vérifié : pour en changer, utilisez « Changer de numéro » sur votre profil.</p>
                         </>
                       ) : (
-                        <MaliPhoneInput
-                          id="profile-phone"
-                          value={editPhone}
-                          onChange={setEditPhone}
-                          required
-                        />
+                        <>
+                          <MaliPhoneInput
+                            id="profile-phone"
+                            value={editPhone}
+                            onChange={(value) => { setEditPhone(value); clearProfileError('phone'); }}
+                            required
+                            invalid={!!profileErrors.phone}
+                            describedBy={describedBy(profileErrors.phone && 'profile-phone-error')}
+                          />
+                          <FieldError id="profile-phone-error" message={profileErrors.phone} />
+                        </>
                       )}
                     </div>
 
@@ -400,31 +487,37 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                       <textarea
                         id="profile-address"
                         value={editAddress}
-                        onChange={e => setEditAddress(e.target.value)}
+                        onChange={e => { setEditAddress(e.target.value); clearProfileError('address'); }}
                         autoComplete="street-address"
                         maxLength={500}
                         minLength={5}
                         rows={2}
                         placeholder="Ex: Badalabougou, près de la pharmacie..."
-                        className="w-full resize-y rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100"
+                        aria-invalid={profileErrors.address ? true : undefined}
+                        aria-describedby={describedBy(profileErrors.address && 'profile-address-error')}
+                        className={`w-full resize-y rounded-xl border ${profileErrors.address ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
                       />
+                      <FieldError id="profile-address-error" message={profileErrors.address} />
                     </div>
                     <div>
                       <label htmlFor="profile-city" className="mb-1 block text-sm font-semibold text-gray-800">Ville</label>
                       <select
                         id="profile-city"
                         value={editCity}
-                        onChange={e => setEditCity(e.target.value)}
-                        className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100"
+                        onChange={e => { setEditCity(e.target.value); clearProfileError('city'); }}
+                        aria-invalid={profileErrors.city ? true : undefined}
+                        aria-describedby={describedBy(profileErrors.city && 'profile-city-error')}
+                        className={`min-h-11 w-full rounded-xl border ${profileErrors.city ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
                       >
                         <option value="">Sélectionner une ville</option>
                         {['Bamako', 'Sikasso', 'Kayes', 'Ségou', 'Mopti', 'Gao', 'Tombouctou', 'Koulikoro'].map(c => <option key={c} value={c}>{c}</option>)}
                       </select>
+                      <FieldError id="profile-city-error" message={profileErrors.city} />
                     </div>
 
                     <section className="space-y-3 rounded-2xl border border-green-100 bg-green-50/60 p-4" aria-labelledby="profile-gps-title">
                       <div>
-                        <h3 id="profile-gps-title" className="text-base font-bold text-gray-900">Localisation GPS (facultatif)</h3>
+                        <h3 id="profile-gps-title" tabIndex={-1} className="text-base font-bold text-gray-900 focus:outline-none">Localisation GPS (facultatif)</h3>
                         <p className="mt-1 text-sm leading-6 text-gray-700">
                           Partagez votre position pour aider le livreur à trouver votre adresse. Votre navigateur vous demandera l’autorisation ; la position ne sera enregistrée qu’après avoir sauvegardé le profil.
                         </p>
@@ -432,8 +525,9 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                       <LocationPicker
                         currentLat={editGps.lat ?? undefined}
                         currentLng={editGps.lng ?? undefined}
-                        onLocationSelect={(lat, lng) => setEditGps({ lat, lng })}
+                        onLocationSelect={(lat, lng) => { setEditGps({ lat, lng }); clearProfileError('gps'); }}
                       />
+                      <FieldError id="profile-gps-error" message={profileErrors.gps} />
                       {editGps.lat != null && editGps.lng != null && (
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className="text-sm font-medium text-gray-800">
@@ -457,12 +551,14 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                           id="profile-password"
                           type={showPassword ? "text" : "password"} 
                           value={editPassword} 
-                          onChange={e => setEditPassword(e.target.value)} 
+                          onChange={e => { setEditPassword(e.target.value); clearProfileError('password'); }}
                           placeholder={user.hasPassword ? "Laisser vide pour garder l'actuel" : '8 caractères, lettres et chiffres'}
                           autoComplete="new-password"
                           minLength={8}
                           maxLength={128}
-                          className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 pr-12 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100"
+                          aria-invalid={profileErrors.password ? true : undefined}
+                          aria-describedby={describedBy(profileErrors.password && 'profile-password-error')}
+                          className={`min-h-11 w-full rounded-xl border ${profileErrors.password ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 pr-12 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
                         />
                         <button 
                           type="button"
@@ -477,6 +573,7 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                           )}
                         </button>
                       </div>
+                      <FieldError id="profile-password-error" message={profileErrors.password} />
                     </div>
 
                     {editPassword && user.hasPassword && (
@@ -486,15 +583,25 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                           id="profile-current-password"
                           type={showPassword ? "text" : "password"}
                           value={editCurrentPassword}
-                          onChange={e => setEditCurrentPassword(e.target.value)}
+                          onChange={e => { setEditCurrentPassword(e.target.value); clearProfileError('current_password'); }}
                           autoComplete="current-password"
                           required
-                          className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100"
+                          aria-invalid={profileErrors.current_password ? true : undefined}
+                          aria-describedby={describedBy(profileErrors.current_password && 'profile-current-password-error')}
+                          className={`min-h-11 w-full rounded-xl border ${profileErrors.current_password ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
                         />
+                        <FieldError id="profile-current-password-error" message={profileErrors.current_password} />
                       </div>
                     )}
                     
-                    <button 
+                    {profileErrors.form && (
+                      <div id="profile-form-error" role="alert" tabIndex={-1} className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800 focus:outline-none">
+                        <svg aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line x1="12" x2="12.01" y1="16" y2="16" /></svg>
+                        <span>{profileErrors.form}</span>
+                      </div>
+                    )}
+
+                    <button
                       type="submit"
                       disabled={isSaving}
                       className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-green-700 py-4 text-base font-bold text-white shadow-lg transition-colors hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-green-700 focus:ring-offset-2 disabled:cursor-wait disabled:opacity-60"

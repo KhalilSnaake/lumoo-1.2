@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Support\Notifier;
+use App\Support\PhoneNumber;
 use App\Support\PrivateFile;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -50,6 +52,12 @@ class Order extends Model
     public $incrementing = false;
 
     protected $keyType = 'string';
+
+    /** Numéro malien toujours enregistré au format +223XXXXXXXX (autre numéro : tel quel). */
+    protected function customerPhone(): Attribute
+    {
+        return Attribute::make(set: fn (mixed $value) => PhoneNumber::forStorage($value));
+    }
 
     protected function casts(): array
     {

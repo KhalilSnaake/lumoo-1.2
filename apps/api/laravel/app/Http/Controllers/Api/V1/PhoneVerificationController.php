@@ -30,8 +30,9 @@ class PhoneVerificationController extends Controller
     /**
      * Envoi d'un code. Limites (en plus de celle de la route par adresse IP, large à cause du NAT
      * des opérateurs mobiles) :
-     * - un code encore valable envoyé il y a moins de `resend_seconds` n'est pas remplacé : 204 sans
-     *   nouvel envoi (même réponse qu'un envoi : on ne révèle pas qu'un code est en cours) ;
+     * - un code envoyé il y a moins de `resend_seconds` (même déjà utilisé ou « brûlé » par 5 essais
+     *   faux) n'est pas remplacé : 204 sans nouvel envoi (même réponse qu'un envoi : on ne révèle pas
+     *   qu'un code est en cours) ;
      * - par couple (numéro, IP) : un tiers qui insiste n'épuise que SON quota pour ce numéro ;
      * - par numéro et par jour, toutes origines : plafond de coût.
      */

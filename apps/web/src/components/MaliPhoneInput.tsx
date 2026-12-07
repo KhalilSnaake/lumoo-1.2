@@ -7,9 +7,13 @@ interface PhoneInputProps {
   placeholder?: string;
   className?: string;
   required?: boolean;
+  /** Champ en erreur (aria-invalid + bordure rouge). */
+  invalid?: boolean;
+  /** id du texte d'aide ou du message d'erreur lié au champ. */
+  describedBy?: string;
 }
 
-export default function MaliPhoneInput({ value, onChange, id, placeholder = "84 00 72 00", className = "", required = false }: PhoneInputProps) {
+export default function MaliPhoneInput({ value, onChange, id, placeholder = "84 00 72 00", className = "", required = false, invalid = false, describedBy }: PhoneInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const digits = value.replace(/^\+223\s*/, '').replace(/\D/g, '').slice(0, 8);
   const displayValue = digits.match(/.{1,2}/g)?.join(' ') ?? '';
@@ -50,7 +54,9 @@ export default function MaliPhoneInput({ value, onChange, id, placeholder = "84 
         required={required}
         autoComplete="tel-national"
         maxLength={11}
-        className="w-full min-h-11 pl-24 pr-12 py-3 bg-gray-50 border border-gray-200 rounded-xl text-base font-bold text-gray-900 placeholder:text-gray-500 focus:ring-2 focus:ring-green-600 focus:bg-white outline-none transition-colors duration-200"
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+        className={`w-full min-h-11 pl-24 pr-12 py-3 bg-gray-50 border ${invalid ? 'border-red-600' : 'border-gray-200'} rounded-xl text-base font-bold text-gray-900 placeholder:text-gray-500 focus:ring-2 focus:ring-green-600 focus:bg-white outline-none transition-colors duration-200`}
       />
       
       {/* 8-digits indicator (optional visual hint) */}

@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\EnsureUserIsNotBlocked;
+use App\Support\DeviceTrust;
 use App\Support\WaitDelay;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -26,6 +27,20 @@ return Application::configure(basePath: dirname(__DIR__))
         // l'application mobile par jeton. Les deux passent par le garde « sanctum ».
         $middleware->statefulApi();
         $middleware->throttleApi('api');
+        // Preuve « appareil connu » : déjà chiffrée et authentifiée par DeviceTrust (Crypt), lue aussi
+        // sur les requêtes non « stateful » (où EncryptCookies ne passe pas).
+        $middleware->encryptCookies(except: [DeviceTrust::COOKIE]);
+        // En-tête Host accepté : hôte de APP_URL et ses sous-domaines (subdomains: true). Hors
+        // production, aussi localhost, 127.0.0.1 et les IP du réseau local (téléphone de test qui
+        // appelle http://192.168.x.x:8091). Laravel n'applique pas ce filtre en APP_ENV=local ni
+        // pendant les tests. Les liens signés ne dépendent de toute façon pas du Host
+        // (URL::forceRootUrl dans AppServiceProvider).
+        $middleware->trustHosts(at: fn () => app()->isProduction() ? [] : [
+            '^localhost$',
+            '^127\.0\.0\.1$',
+            '^192\.168\.\d{1,3}\.\d{1,3}$',
+            '^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$',
+        ], subdomains: true);
         $middleware->alias([
             'role' => EnsureRole::class,
             'not_blocked' => EnsureUserIsNotBlocked::class,

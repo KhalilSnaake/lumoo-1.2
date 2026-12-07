@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Support\MailText;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -49,7 +50,7 @@ class ResetPasswordLink extends ResetPassword implements ShouldQueue, ShouldBeEn
 
         return (new MailMessage)
             ->subject('Lumoo — Réinitialisation de votre mot de passe')
-            ->greeting('Bonjour '.$notifiable->name.',')
+            ->greeting(MailText::line('Bonjour {name},', ['name' => $notifiable->name]))
             ->line('Vous avez demandé à réinitialiser le mot de passe de votre compte Lumoo.')
             ->action('Choisir un nouveau mot de passe', $this->resetUrl($notifiable))
             ->line("Ce lien expire dans {$minutes} minutes.")

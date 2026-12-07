@@ -23,12 +23,15 @@ class PhoneVerification extends Model
         ];
     }
 
-    /** Un code encore valable a été envoyé il y a moins de `$seconds` secondes. */
+    /**
+     * Un code a été envoyé il y a moins de `$seconds` secondes, qu'il soit encore valable ou non.
+     * Seul `code_sent_at` compte : un code « brûlé » (5 essais faux → code_hash effacé) ou déjà
+     * utilisé ne permet pas d'en redemander un aussitôt (sinon la règle des 60 s se contournait).
+     * Un envoi en échec remet `code_sent_at` à null : on peut alors réessayer tout de suite.
+     */
     public function hasRecentCode(int $seconds): bool
     {
-        return $this->code_hash !== null
-            && $this->code_expires_at?->isFuture()
-            && $this->code_sent_at !== null
+        return $this->code_sent_at !== null
             && $this->code_sent_at->gt(now()->subSeconds($seconds));
     }
 

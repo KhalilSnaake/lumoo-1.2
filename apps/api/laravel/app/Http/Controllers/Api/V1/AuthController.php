@@ -6,6 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Notifications\ConfirmEmailLink;
+use App\Notifications\EmailAlreadyRegistered;
+use App\Support\DeviceTrust;
+use App\Support\LoginThrottle;
+use App\Support\PersonName;
 use App\Support\PhoneAccounts;
 use App\Support\PhoneNumber;
 use App\Support\PublicImage;
@@ -22,7 +26,6 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Sleep;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -34,6 +37,12 @@ use Laravel\Sanctum\PersonalAccessToken;
  */
 class AuthController extends Controller
 {
+    /** Échecs de connexion tolérés pour un même identifiant, toutes IP confondues… */
+    public const MAX_LOGIN_FAILURES = 10;
+
+    /** …sur cette durée (secondes). */
+    public const LOGIN_FAILURE_WINDOW = 900;
+
     public static function passwordRule(): Password
     {
         return Password::min(8)->letters()->numbers();
@@ -42,7 +51,7 @@ class AuthController extends Controller
     public function register(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:120'],
+            'name' => PersonName::rules('required'),
             'email' => ['required', 'string', 'email', 'max:254', 'unique:users,email'],
             'phone' => ['required', 'string', 'regex:/^\+?[0-9 ]{8,16}$/'],
             'password' => ['required', 'confirmed', self::passwordRule()],
@@ -78,6 +87,22 @@ class AuthController extends Controller
 
         // L'erreur est rendue sur le champ que le client a envoyé.
         $field = filled($data['login'] ?? null) ? 'login' : 'email';
+
+        // Échecs par identifiant, toutes IP confondues (attaque répartie) : 10 par 15 minutes.
+        // Seuls les échecs comptent ; ils sont remis à zéro par une connexion réussie, une
+        // réinitialisation du mot de passe ou une connexion par code WhatsApp (LoginThrottle).
+        // Compté de la même façon que le compte existe ou non (aucune différence visible).
+        $failKey = LoginThrottle::failureKey(self::normalizeLogin((string) $data[$field]));
+        $locked = RateLimiter::tooManyAttempts($failKey, self::MAX_LOGIN_FAILURES);
+
+        // Identifiant bloqué : seul un appareil où CE compte s'est déjà connecté (DeviceTrust) peut
+        // encore essayer. Sans cette preuve, 429 tout de suite, sans vérifier aucun mot de passe :
+        // même réponse, même temps, que le compte existe ou non et que le mot de passe soit bon ou non.
+        $trust = $locked ? DeviceTrust::fromRequest($request) : null;
+        if ($locked && $trust === null) {
+            return $this->tooManyLoginFailures($failKey);
+        }
+
         $user = self::findByLogin((string) $data[$field]);
 
         // Identifiant inconnu : on calcule quand même un hachage (factice), pour que le temps de
@@ -85,9 +110,21 @@ class AuthController extends Controller
         if (! $user) {
             Hash::check($data['password'], self::dummyHash());
         }
+        $ok = $user && self::checkPassword($data['password'], $user);
 
-        // Même message dans tous les cas : on ne révèle pas quels comptes existent.
-        if (! $user || ! self::checkPassword($data['password'], $user)) {
+        if ($locked) {
+            // Preuve d'un autre compte, ou trop d'échecs depuis cet appareil (5 par 15 minutes) : 429.
+            $deviceKey = 'login-fail-device:'.$trust['d'];
+            if (! $user || $user->getKey() !== $trust['u'] || RateLimiter::tooManyAttempts($deviceKey, 5)) {
+                return $this->tooManyLoginFailures($failKey);
+            }
+            if (! $ok) {
+                RateLimiter::hit($deviceKey, self::LOGIN_FAILURE_WINDOW);
+                throw ValidationException::withMessages([$field => 'Identifiant ou mot de passe incorrect.']);
+            }
+        } elseif (! $ok) {
+            // Même message dans tous les cas : on ne révèle pas quels comptes existent.
+            RateLimiter::hit($failKey, self::LOGIN_FAILURE_WINDOW);
             throw ValidationException::withMessages([$field => 'Identifiant ou mot de passe incorrect.']);
         }
 
@@ -95,7 +132,19 @@ class AuthController extends Controller
             return response()->json(['message' => 'Votre compte est bloqué. Contactez un administrateur.'], 423);
         }
 
+        LoginThrottle::clearFor($user);
+
         return $this->startSession($request, $user);
+    }
+
+    private function tooManyLoginFailures(string $failKey): JsonResponse
+    {
+        $retryAfter = RateLimiter::availableIn($failKey);
+
+        return response()->json([
+            'message' => 'Trop de tentatives de connexion pour cet identifiant. Réessayez '.WaitDelay::human($retryAfter).', ou utilisez « Mot de passe oublié ».',
+            'retry_after' => $retryAfter,
+        ], 429, ['Retry-After' => $retryAfter]);
     }
 
     /** E-mail (contient « @ ») ou numéro malien vérifié. Utilisé aussi pour la clé de limite `auth`. */
@@ -131,7 +180,9 @@ class AuthController extends Controller
         $phone = PhoneVerificationController::phone($request);
         $data = $request->validate([
             'code' => ['required', 'string', 'digits:6'],
-            'name' => ['nullable', 'string', 'min:2', 'max:120'],
+            // Nom saisi au passage en caisse : sert seulement à la création du compte. Hors format
+            // (chiffres, lien…), il est ignoré plutôt que de bloquer la connexion d'un client existant.
+            'name' => ['nullable', 'string', 'max:120'],
             'device_name' => ['nullable', 'string', 'max:100'],
         ]);
 
@@ -144,7 +195,7 @@ class AuthController extends Controller
             ], 422);
         }
 
-        $user = PhoneAccounts::findOrCreate($phone, isset($data['name']) ? trim($data['name']) : null);
+        $user = PhoneAccounts::findOrCreate($phone, PersonName::isValid($data['name'] ?? null) ? PersonName::normalize($data['name']) : null);
 
         if ($user->role !== User::ROLE_CLIENT) {
             return response()->json([
@@ -155,6 +206,9 @@ class AuthController extends Controller
         if ($user->blocked) {
             return response()->json(['message' => 'Votre compte est bloqué. Contactez un administrateur.'], 423);
         }
+
+        // Le code WhatsApp prouve le titulaire : ses compteurs d'échecs de connexion sont remis à zéro.
+        LoginThrottle::clearFor($user, $request->ip());
 
         return $this->startSession($request, $user);
     }
@@ -200,9 +254,11 @@ class AuthController extends Controller
     {
         $user = $request->user();
         $data = $request->validate([
-            'name' => ['sometimes', 'string', 'min:2', 'max:120'],
+            'name' => PersonName::rules('sometimes', $user->name),
             // Un compte sans e-mail (créé par code) peut en ajouter un ; il ne se change pas ensuite ici.
-            'email' => ['sometimes', 'nullable', 'string', 'email', 'max:254', Rule::unique('users', 'email')->ignore($user->id)],
+            // Pas de Rule::unique : une adresse déjà prise est acceptée en apparence (voir plus bas),
+            // sinon le profil servirait à tester quelles adresses ont un compte.
+            'email' => ['sometimes', 'nullable', 'string', 'email', 'max:254'],
             'phone' => ['sometimes', 'string', 'regex:/^\+?[0-9 ]{8,16}$/'],
             // Avatar : uniquement une image envoyée à l'API (pas d'URL externe arbitraire).
             'avatar' => ['sometimes', 'nullable', 'string', 'max:500', PublicImage::rule()],
@@ -226,6 +282,7 @@ class AuthController extends Controller
             } elseif ($email === null) {
                 $user->pending_email = null; // demande annulée
             } elseif ($email !== $user->pending_email) {
+                // Limite AVANT toute recherche de l'adresse : 5 adresses par heure et par compte.
                 $key = 'email-confirm:'.$user->id;
                 if (RateLimiter::tooManyAttempts($key, 5)) {
                     throw ValidationException::withMessages([
@@ -252,12 +309,19 @@ class AuthController extends Controller
         if (array_key_exists('gps_lng', $data)) $user->gps_lng = $data['gps_lng'];
         $user->save();
 
+        // Adresse déjà utilisée par un autre compte : même réponse (elle apparaît « en attente »), mais
+        // c'est un avertissement qui part à cette adresse, pas un lien de confirmation. Les deux mails
+        // passent par la file : même temps de réponse.
         if ($sendConfirmation !== null) {
-            Notification::route('mail', $sendConfirmation)->notify(new ConfirmEmailLink($user->name, URL::temporarySignedRoute(
-                'email.confirm',
-                now()->addMinutes(ConfirmEmailLink::MINUTES),
-                ['user' => $user->id, 'hash' => sha1($sendConfirmation)],
-            )));
+            Notification::route('mail', $sendConfirmation)->notify(
+                User::where('email', $sendConfirmation)->exists()
+                    ? new EmailAlreadyRegistered()
+                    : new ConfirmEmailLink(URL::temporarySignedRoute(
+                        'email.confirm',
+                        now()->addMinutes(ConfirmEmailLink::MINUTES),
+                        ['user' => $user->id, 'hash' => sha1($sendConfirmation)],
+                    )),
+            );
         }
 
         return new UserResource($user);
@@ -267,29 +331,26 @@ class AuthController extends Controller
      * Lien de confirmation de l'e-mail (signé, `ConfirmEmailLink::MINUTES` minutes). `hash` lie le lien
      * à l'adresse demandée : un ancien lien ne confirme pas une adresse saisie depuis. Ouvert dans le
      * navigateur depuis la boîte mail : répond par une page HTML.
+     *
+     * GET n'enregistre rien : les messageries et antivirus ouvrent les liens tout seuls pour les
+     * analyser. Il affiche un bouton qui renvoie la MÊME adresse signée en POST ; c'est le POST
+     * (un clic de la personne) qui confirme. Seule donnée du compte sur la page : un indice pour
+     * reconnaître le compte demandeur (numéro masqué ou initiale, voir accountHint), avec « Ce n'est
+     * pas vous ? Fermez cette page. » : la personne qui reçoit le lien d'un inconnu le comprend.
      */
+    public function showEmailConfirmation(Request $request, int $user): Response
+    {
+        return $this->emailConfirmationState($request, $user)
+            ?? $this->confirmationPage('Confirmer votre adresse e-mail', 'Appuyez sur le bouton pour ajouter cette adresse e-mail à votre compte Lumoo.', 200, $request->getRequestUri(), self::accountHint(User::findOrFail($user)));
+    }
+
     public function confirmEmail(Request $request, int $user): Response
     {
-        $page = fn (string $title, string $text, int $status = 200) => response()
-            ->view('email-confirmation', ['title' => $title, 'text' => $text], $status);
-        $invalid = fn () => $page('Lien non valable', "Ce lien de confirmation n'est plus valable. Ajoutez à nouveau votre adresse depuis votre profil Lumoo.", 410);
-
-        $account = User::find($user);
-        $hash = (string) $request->query('hash');
-        if (! $account) {
-            return $invalid();
-        }
-        if ($account->email !== null && hash_equals(sha1($account->email), $hash)) {
-            return $page('Adresse déjà confirmée', 'Votre adresse e-mail est déjà confirmée. Vous pouvez fermer cette page.');
-        }
-        if ($account->email !== null || $account->pending_email === null || ! hash_equals(sha1($account->pending_email), $hash)) {
-            return $invalid();
+        if ($state = $this->emailConfirmationState($request, $user)) {
+            return $state;
         }
 
-        $taken = fn () => $page('Adresse déjà utilisée', 'Cette adresse e-mail est déjà utilisée par un autre compte Lumoo. Contactez Lumoo si elle est à vous.', 409);
-        if (User::where('email', $account->pending_email)->exists()) {
-            return $taken();
-        }
+        $account = User::findOrFail($user);
 
         try {
             $account->email = $account->pending_email;
@@ -297,10 +358,70 @@ class AuthController extends Controller
             $account->email_verified_at = now();
             $account->save();
         } catch (UniqueConstraintViolationException) {
-            return $taken(); // confirmée au même instant par un autre compte
+            return $this->addressTakenPage(); // confirmée au même instant par un autre compte
         }
 
-        return $page('Adresse confirmée', 'Votre adresse e-mail est confirmée. Vous pouvez maintenant vous connecter avec elle. Vous pouvez fermer cette page.');
+        return $this->confirmationPage('Adresse confirmée', 'Votre adresse e-mail est confirmée. Vous pouvez maintenant vous connecter avec elle. Vous pouvez fermer cette page.');
+    }
+
+    /**
+     * Page à afficher si le lien ne peut pas (ou plus) confirmer l'adresse ; null s'il le peut.
+     * Les mêmes contrôles servent au GET (affichage du bouton) et au POST (confirmation).
+     */
+    private function emailConfirmationState(Request $request, int $user): ?Response
+    {
+        $invalid = fn () => $this->confirmationPage('Lien non valable', "Ce lien de confirmation n'est plus valable. Ajoutez à nouveau votre adresse depuis votre profil Lumoo.", 410);
+
+        $account = User::find($user);
+        $hash = (string) $request->query('hash');
+        if (! $account) {
+            return $invalid();
+        }
+        if ($account->email !== null && hash_equals(sha1($account->email), $hash)) {
+            return $this->confirmationPage('Adresse déjà confirmée', 'Votre adresse e-mail est déjà confirmée. Vous pouvez fermer cette page.');
+        }
+        if ($account->email !== null || $account->pending_email === null || ! hash_equals(sha1($account->pending_email), $hash)) {
+            return $invalid();
+        }
+        if (User::where('email', $account->pending_email)->exists()) {
+            return $this->addressTakenPage();
+        }
+
+        return null;
+    }
+
+    private function addressTakenPage(): Response
+    {
+        return $this->confirmationPage('Adresse déjà utilisée', 'Cette adresse e-mail est déjà utilisée par un autre compte Lumoo. Contactez Lumoo si elle est à vous.', 409);
+    }
+
+    /**
+     * Indice du compte qui a demandé l'ajout de l'adresse : numéro masqué « +223 •• •• 22 33 », sinon
+     * l'initiale du nom (une seule lettre : pas de texte libre du demandeur sur une page Lumoo).
+     */
+    private static function accountHint(User $account): ?string
+    {
+        if ($masked = PhoneNumber::mask($account->phone)) {
+            return 'le compte Lumoo du numéro '.$masked;
+        }
+        $initial = mb_strtoupper(mb_substr(PersonName::normalize($account->name), 0, 1));
+
+        return preg_match('/^\pL$/u', $initial) ? "le compte Lumoo « {$initial}. »" : null;
+    }
+
+    /**
+     * $action : adresse (relative, signature comprise) du formulaire de confirmation, ou null (pas de bouton).
+     * $hint : indice du compte demandeur (page avec bouton seulement).
+     */
+    private function confirmationPage(string $title, string $text, int $status = 200, ?string $action = null, ?string $hint = null): Response
+    {
+        return response()
+            ->view('email-confirmation', ['title' => $title, 'text' => $text, 'action' => $action, 'hint' => $hint], $status)
+            // Page liée à une adresse signée : jamais en cache (Referer : <meta name="referrer"> de la vue).
+            ->header('Cache-Control', 'no-store')
+            // Jamais affichée dans un cadre d'un autre site (faire cliquer le bouton à l'insu de la personne).
+            ->header('X-Frame-Options', 'DENY')
+            ->header('Content-Security-Policy', "frame-ancestors 'none'");
     }
 
     public function updatePassword(Request $request): Response
@@ -415,14 +536,19 @@ class AuthController extends Controller
     private function startSession(Request $request, User $user, int $status = 200): JsonResponse
     {
         $payload = ['user' => new UserResource($user)];
+        // Preuve « appareil connu » (DeviceTrust) : champ pour l'application, cookie HttpOnly pour le site.
+        $proof = DeviceTrust::issue($user);
 
         if ($request->filled('device_name')) {
             $payload['token'] = $user->createToken($request->string('device_name')->limit(100)->toString())->plainTextToken;
-        } else {
-            Auth::guard('web')->login($user);
-            $request->session()->regenerate(); // protection contre la fixation de session
+            $payload[DeviceTrust::FIELD] = $proof;
+
+            return response()->json($payload, $status);
         }
 
-        return response()->json($payload, $status);
+        Auth::guard('web')->login($user);
+        $request->session()->regenerate(); // protection contre la fixation de session
+
+        return response()->json($payload, $status)->withCookie(DeviceTrust::cookie($request, $proof));
     }
 }

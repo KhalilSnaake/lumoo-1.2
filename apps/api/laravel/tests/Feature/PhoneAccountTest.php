@@ -283,7 +283,7 @@ class PhoneAccountTest extends TestCase
         }
 
         $this->postJson('/api/v1/auth/login', ['login' => 'AWA@example.com', 'password' => 'Faux12345'], ['REMOTE_ADDR' => '10.2.0.99'])
-            ->assertStatus(429)->assertJsonPath('message', fn (string $m) => str_starts_with($m, 'Trop de demandes. Réessayez dans '));
+            ->assertStatus(429)->assertJsonPath('message', fn (string $m) => str_starts_with($m, 'Trop de tentatives de connexion pour cet identifiant. Réessayez dans '));
 
         // Un autre identifiant depuis la même adresse n'est pas touché.
         $this->postJson('/api/v1/auth/login', ['login' => 'moussa@example.com', 'password' => 'Faux12345'], ['REMOTE_ADDR' => '10.2.0.99'])
@@ -319,19 +319,24 @@ class PhoneAccountTest extends TestCase
         $this->postJson('/api/v1/auth/login', ['login' => 'awa@example.com', 'password' => 'Motdepasse1', 'device_name' => 'a'])->assertOk();
     }
 
-    public function test_un_email_deja_pris_est_refuse_comme_a_l_inscription(): void
+    public function test_un_email_deja_pris_n_est_jamais_ajoute(): void
     {
+        Notification::fake();
         User::factory()->create(['email' => 'pris@example.com']);
         $token = $this->phoneLogin()->json('token');
 
-        $profile = $this->withToken($token)->patchJson('/api/v1/auth/me', ['email' => 'pris@example.com'])
-            ->assertUnprocessable()->assertJsonValidationErrors('email');
-        $register = $this->postJson('/api/v1/auth/register', [
+        // Le profil ne révèle pas que l'adresse a un compte (voir SecurityHardeningTest) : elle reste
+        // « en attente », aucun lien de confirmation n'est envoyé, et elle n'est jamais ajoutée.
+        $this->withToken($token)->patchJson('/api/v1/auth/me', ['email' => 'pris@example.com'])->assertOk()
+            ->assertJsonPath('data.email', null);
+        Notification::assertSentOnDemandTimes(ConfirmEmailLink::class, 0);
+        $this->assertNull(User::where('phone', self::PHONE)->value('email'));
+
+        // L'inscription, elle, refuse toujours une adresse prise (422).
+        $this->postJson('/api/v1/auth/register', [
             'name' => 'Awa', 'email' => 'pris@example.com', 'phone' => '70112233', 'device_name' => 'a',
             'password' => 'Motdepasse1', 'password_confirmation' => 'Motdepasse1',
-        ])->assertUnprocessable();
-
-        $this->assertSame($register->json('errors.email'), $profile->json('errors.email'));
+        ])->assertUnprocessable()->assertJsonValidationErrors('email');
     }
 
     public function test_l_email_ajoute_reste_en_attente_jusqu_au_lien(): void
@@ -379,7 +384,7 @@ class PhoneAccountTest extends TestCase
         $this->get($current)->assertForbidden();
         $this->travelBack();
 
-        $this->get($current)->assertOk()->assertSee('Adresse confirmée');
+        $this->post($current)->assertOk()->assertSee('Adresse confirmée');
         $this->assertSame('seconde@example.com', $user->fresh()->email);
         $this->assertNull($user->fresh()->pending_email);
         $this->assertNotNull($user->fresh()->email_verified_at);
@@ -406,7 +411,7 @@ class PhoneAccountTest extends TestCase
     {
         $this->withToken($token)->patchJson('/api/v1/auth/me', ['email' => $email])->assertOk()
             ->assertJsonPath('data.email', null);
-        $this->get($this->confirmationUrl(strtolower($email)))->assertOk();
+        $this->post($this->confirmationUrl(strtolower($email)))->assertOk();
         $this->app['auth']->forgetGuards(); // le garde des tests garde sinon l'ancien utilisateur en mémoire
     }
 

@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Support\PersonName;
 use App\Support\PublicImage;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -39,7 +40,7 @@ class UserController extends Controller
     public function store(Request $request): UserResource
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:120'],
+            'name' => PersonName::rules('required'),
             'email' => ['required', 'string', 'email', 'max:254', 'unique:users,email'],
             'phone' => ['required', 'string', 'regex:/^\+?[0-9 ]{8,16}$/'],
             'password' => ['required', AuthController::passwordRule()],
@@ -64,7 +65,7 @@ class UserController extends Controller
     public function update(Request $request, User $user): UserResource
     {
         $data = $request->validate([
-            'name' => ['sometimes', 'string', 'min:2', 'max:120'],
+            'name' => PersonName::rules('sometimes', $user->name),
             'phone' => ['sometimes', 'string', 'regex:/^\+?[0-9 ]{8,16}$/'],
             // Devenir livreur exige un dossier d'identité : pas de changement de rôle vers « livreur » ici.
             'role' => ['sometimes', Rule::in($user->role === User::ROLE_COURIER ? User::ROLES : [User::ROLE_CLIENT, User::ROLE_ADMIN])],

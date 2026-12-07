@@ -1,7 +1,7 @@
 import type { User, RegisterInput } from '../types/auth';
 import { getConfig } from '../lib/config';
 import { http, ApiError, type Wrapped } from '../lib/http';
-import { clearToken, setToken } from '../lib/tokenStore';
+import { clearToken, getDeviceTrust, setDeviceTrust, setToken } from '../lib/tokenStore';
 import { toUser } from './mappers';
 import { normalizeMaliPhone } from './phone';
 
@@ -9,10 +9,11 @@ import { normalizeMaliPhone } from './phone';
 // Web (mode 'cookie') : la session vit dans un cookie HttpOnly posé par Laravel.
 // Mobile (mode 'token') : on envoie `device_name`, Laravel renvoie un jeton personnel.
 
-type AuthResponse = { user: Record<string, unknown>; token?: string };
+type AuthResponse = { user: Record<string, unknown>; token?: string; device_trust?: string };
 
 async function storeSession(res: AuthResponse): Promise<User> {
   if (res.token) await setToken(res.token);
+  if (res.device_trust) await setDeviceTrust(res.device_trust);
   return toUser(res.user);
 }
 
@@ -29,7 +30,14 @@ function deviceField(): { device_name?: string } {
 export async function apiLogin(identifier: string, password: string): Promise<User | null> {
   const login = identifier.includes('@') ? identifier.trim().toLowerCase() : identifier.trim();
   try {
-    const res = await http.post<AuthResponse>('/auth/login', { login, password, ...deviceField() });
+    // Mobile : preuve « appareil connu » (voir tokenStore) ; le site l'envoie par cookie.
+    const deviceTrust = getConfig().authMode === 'token' ? await getDeviceTrust() : null;
+    const res = await http.post<AuthResponse>('/auth/login', {
+      login,
+      password,
+      ...deviceField(),
+      ...(deviceTrust ? { device_trust: deviceTrust } : {}),
+    });
     return storeSession(res);
   } catch (err) {
     // 422 = identifiants incorrects (message générique côté API, sans dire lequel est faux).

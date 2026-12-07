@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Jobs\SendPasswordResetLink;
 use App\Models\User;
+use App\Support\LoginThrottle;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
@@ -46,11 +47,14 @@ class PasswordResetController extends Controller
 
         $status = Password::reset(
             [...$data, 'email' => strtolower($data['email'])],
-            function (User $user, string $password) {
+            function (User $user, string $password) use ($request) {
                 $user->password = $password;
                 $user->has_password = true; // compte créé par code qui a ajouté un e-mail
                 $user->save();
                 $user->tokens()->delete(); // déconnecte tous les appareils
+                // Le lien du mail prouve le titulaire : ses échecs de connexion (blocage de 15 min) et la
+                // limite d'une minute de cette IP sont vidés, il se connecte tout de suite.
+                LoginThrottle::clearFor($user, $request->ip());
             },
         );
 

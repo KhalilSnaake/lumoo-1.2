@@ -48,11 +48,14 @@ Route::get('/files/{file}', [PrivateFileController::class, 'show'])
     ->name('private-file');
 
 // Connexion, inscription, mot de passe oublié : fréquence limitée (anti force brute).
-Route::middleware('throttle:auth')->prefix('auth')->group(function () {
-    Route::post('/register', [AuthController::class, 'register']);
-    Route::post('/login', [AuthController::class, 'login']);
-    Route::post('/forgot-password', [PasswordResetController::class, 'forgot']);
-    Route::post('/reset-password', [PasswordResetController::class, 'reset']);
+// Chaque usage a ses propres compteurs : un tiers qui insiste sur la connexion d'un compte ne
+// bloque pas son « mot de passe oublié ». Les ÉCHECS de connexion sont en plus comptés par
+// identifiant dans AuthController::login (remis à zéro après une connexion réussie).
+Route::prefix('auth')->group(function () {
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:auth');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:auth');
+    Route::post('/forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:password-forgot');
+    Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:password-reset');
 });
 
 // Connexion par code WhatsApp (sans mot de passe) : le code est limité à 5 essais et à usage unique,
@@ -60,11 +63,15 @@ Route::middleware('throttle:auth')->prefix('auth')->group(function () {
 Route::post('/auth/phone/login', [AuthController::class, 'phoneLogin'])->middleware('throttle:phone-verify');
 
 // Lien de confirmation de l'e-mail ajouté depuis le profil (signé, 60 min) : ouvert depuis la boîte
-// mail, sans session. Répond par une petite page HTML.
-Route::get('/auth/email/confirm/{user}', [AuthController::class, 'confirmEmail'])
-    ->middleware(['signed', 'throttle:auth'])
-    ->whereNumber('user')
-    ->name('email.confirm');
+// mail, sans session. Répond par une petite page HTML. GET n'affiche qu'un bouton (les robots des
+// messageries ouvrent les liens) ; le POST sur la même adresse signée confirme.
+Route::middleware(['signed', 'throttle:email-confirm'])->group(function () {
+    Route::get('/auth/email/confirm/{user}', [AuthController::class, 'showEmailConfirmation'])
+        ->whereNumber('user')
+        ->name('email.confirm');
+    Route::post('/auth/email/confirm/{user}', [AuthController::class, 'confirmEmail'])
+        ->whereNumber('user');
+});
 
 // ─── Connecté (session web ou jeton mobile) ──────────────────────────────────
 Route::middleware(['auth:sanctum', 'not_blocked'])->group(function () {

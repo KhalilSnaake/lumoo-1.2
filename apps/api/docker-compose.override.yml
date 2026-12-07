@@ -1,0 +1,27 @@
+# Ports ouverts sur la machine de développement uniquement.
+# « docker compose » charge ce fichier tout seul en local ; la production désigne ses
+# fichiers (-f docker-compose.yml -f docker-compose.prod.yml) et ne le lit jamais :
+# base de données, Redis et Mailpit n'y sont pas exposés.
+# Ports différents de SO-MOTO (8080/5433/6380/8025) pour pouvoir lancer les deux projets.
+#
+# Sécurité : base, Redis (sans mot de passe) et Mailpit ne sont publiés que sur 127.0.0.1,
+# donc inaccessibles depuis le Wi-Fi (café, maison partagée…). Seule l'API reste ouverte.
+services:
+  nginx:
+    ports:
+      # Ouvert sur tout le réseau local EXPRÈS : le téléphone de test (Expo) appelle l'API par
+      # l'adresse IP du PC (ex. http://192.168.1.14:8091). Ne pas restreindre à 127.0.0.1.
+      - "8091:80"   # 8090 est souvent pris sous Windows (ex. Wondershare NativePush)
+
+  database:
+    ports:
+      - "127.0.0.1:5434:5432"
+
+  redis:
+    ports:
+      # Redis n'a pas de mot de passe en local : ne jamais l'ouvrir au réseau.
+      - "127.0.0.1:6381:6379"
+
+  mailpit:
+    ports:
+      - "127.0.0.1:8026:8025"

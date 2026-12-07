@@ -1,0 +1,580 @@
+# Lumoo — État du projet
+
+> Fichier tenu à jour par l'agent `darlie` (`.claude/agents/darlie.md`).
+> Demandez-lui « où en est-on ? », « comment je démarre le projet ? » ou « mets à jour l'état ».
+> Jamais de secret ici (mots de passe, clés, contenu des `.env`).
+
+**Dernière mise à jour : 2026-12-05**
+
+---
+
+## 1. Où on en est
+
+On remplace **Supabase** par une **API Laravel** à nous. Le site et l'appli mobile ne parlent plus
+qu'à cette API (via `packages/core`).
+
+- **En ligne aujourd'hui (lumoo.ml)** : l'ancienne version, encore branchée sur Supabase.
+- **En cours** : branche `feat/api-laravel`, **poussée sur GitHub le 2026-12-03** (commits `622de0d`
+  API, `ae6d071` front, `940359f` docs). Pas encore fusionnée dans `main` : Pull Request à ouvrir.
+  Les commits `42d7fd8` et `dbbd53b` ont été poussés le 2026-12-04. Les commits `f6b9341`
+  (Sprint 2) et `1cb5cee` (livreurs réservés à l'admin), du 2026-12-04, ne sont **pas encore poussés**.
+- **Installation chez Khalil (Windows 11)** : faite et fonctionnelle le 2026-12-04 (API, site, vrai
+  catalogue). L'appli mobile y est configurée (`apps/mobile/.env`) ; la recette sur téléphone reste à
+  faire (pare-feu Windows à régler, voir « Retours de test »).
+- **Sprint 2 terminé** le 2026-12-04 : site léger et accessible (voir § 3).
+
+### Livré sur `feat/api-laravel` (testé en local)
+
+| Partie | Ce qui marche |
+|---|---|
+| API | Docker (PHP 8.4, Laravel 13, PostgreSQL 16, Redis, Mailpit, file d'attente). Comptes et connexion (Sanctum : cookie pour le site, jeton pour le mobile), réinitialisation du mot de passe par e-mail. |
+| API | Catalogue, catégories, publicités, moyens de paiement ; commandes client et invité, suivi par numéro ; espace livreur (missions, code de livraison à 4 chiffres). |
+| API | Admin : commandes, assignation des livreurs, produits, utilisateurs, livreurs (pièces d'identité en stockage privé), preuves de paiement, statistiques, messages de contact avec réponse par e-mail. |
+| API | Notifications (en base + push Expo via la file Redis, y compris pour les invités grâce au `device_id`). |
+| API | Images : envoi réencodé en WebP ; l'adresse renvoyée s'adapte à l'appareil (site ou téléphone). Commande `supabase:import-images` qui rapatrie les images de l'ancien Supabase. |
+| API | Commande `supabase:import-users [--dry-run]` (commit `42d7fd8`) : importe les comptes Supabase (`auth.users` + `profiles`) en **lecture seule** via `SUPABASE_DB_URL` (chaîne « Session pooler »). Chacun garde son mot de passe (hash bcrypt `$2a$` → `$2y$`). Un compte local de même e-mail n'est jamais modifié ; relançable sans doublon. La correspondance id Supabase → id local est gardée dans `storage/app/private/supabase-import/users-map.json`, pour l'import futur des commandes. |
+| API | 126 tests automatiques, tous verts (2026-12-04) : import des comptes, miniatures, rôle livreur, droits de stockage compris. |
+| Sécurité | Un livreur ne peut être créé que par un admin, depuis l'onglet **Livreurs** du tableau de bord (`POST /admin/couriers`, avec pièce d'identité et garant). `/admin/users` refuse le rôle livreur (création et changement de rôle). L'inscription publique crée toujours un client. (commit `1cb5cee`) |
+| Site web | Toutes les pages branchées sur l'API. Chargement « façon LinkedIn » (squelettes animés). Image de remplacement quand une photo manque. |
+| Mobile | Écrans branchés sur l'API (catalogue, panier, commande, suivi, compte, livraisons, notifications). `device_id` généré par expo-crypto. |
+| Données | Vrai catalogue importé depuis Supabase en local : 18 produits (17 publiés ; « Gombo Frais Local » est non publié côté Supabase), 5 catégories, 4 publicités, 22 photos en WebP. Les 15 produits de démo sont masqués. Les 3 preuves de paiement sont archivées en privé. |
+| Données | Comptes Supabase importés en local (2026-12-04) : 8 comptes (3 admins, 2 livreurs, 3 clients). Les commandes Supabase ne sont pas encore importées. |
+
+Contrat de toutes les routes : [`docs/api/CONTRAT_API.md`](api/CONTRAT_API.md).
+
+### Points ouverts
+
+- 🔴 **URGENT — mot de passe de la base Supabase** : il a circulé dans une conversation. Il faut le
+  réinitialiser (Supabase → Project Settings → Database → Reset database password), puis mettre la
+  nouvelle chaîne dans `SUPABASE_DB_URL` seulement le temps d'un import. Seul le propriétaire du
+  compte Supabase peut le faire.
+- 🔴 **Sécurité Supabase (production actuelle)** : la clé publique du site permet de lister et de
+  télécharger les preuves de paiement du bucket `documents`. À corriger dans le tableau de bord
+  Supabase (Storage → `documents` → Policies : retirer la lecture `anon`). Seul le propriétaire du
+  compte Supabase peut le faire.
+- 🟠 Vérification du téléphone par **WhatsApp** : code fait (Sprint 4). Côté Meta (2026-12-07) : le
+  +223 84 00 72 00 est connecté à l'API **en coexistence** (il reste dans l'appli WhatsApp Business),
+  nom « Lumoo », moyen de paiement ajouté ; envoi testé avec succès depuis le numéro de test. Reste :
+  créer le modèle d'authentification (refus « pas l'autorisation » à recréer après l'ajout du paiement),
+  jeton permanent (utilisateur système), puis `PHONE_VERIFICATION_DRIVER=whatsapp`. Webhooks : à la mise en ligne.
+- 🟡 **Sécurité — revérification Seydou (2026-12-06) : corrigé le 2026-12-07 par Khalil, à revérifier par Seydou**
+  (non commité). Liens fabriqués sur `APP_URL` (forceRootUrl) + `trustHosts` hors local ; données
+  saisies neutralisées dans les e-mails (`MailText`) et format du nom durci (`PersonName`, anciens noms
+  tolérés s'ils restent inchangés) ; seuls les échecs de connexion comptent par identifiant (remis à zéro
+  au succès), limites propres à mot de passe oublié / réinitialisation ; lien de confirmation : GET = page
+  avec bouton, POST = confirmation, limite par compte + IP ; profil : adresse déjà prise acceptée en
+  apparence + mail d'avertissement au titulaire ; règle des 60 s sur `code_sent_at` seul. Plafond
+  10 codes/jour/numéro conservé (décision du propriétaire). **Reste** : `/auth/register` révèle toujours
+  qu'une adresse a un compte (422, limité par `auth`) ; `server_name` strict dans nginx à faire en
+  production (voir Sprint 5, « Côté serveur »).
+  **Revérification Seydou + retest Sarah du 2026-12-07 : corrigés le 2026-12-07 par Khalil (non commité),
+  à revérifier.** Blocage par identifiant levé par la réinitialisation et par la connexion par code (+ limite
+  1 min de l'IP vidée) ; identifiant bloqué : seul un « appareil connu » du compte (`DeviceTrust` : cookie
+  HttpOnly `lumoo_device` sur le site, `device_trust` dans l'appli) peut encore entrer avec le bon mot de
+  passe, 5 échecs / 15 min par appareil ; sinon 429 immédiat, identique compte existant ou non. Mail de
+  confirmation d'e-mail sans nom (« Bonjour, ») ; page du lien avec indice du compte (numéro masqué) +
+  « Ce n'est pas vous ? » + `X-Frame-Options: DENY`. `MailText` : `.` entre deux lettres/chiffres → `[.]`,
+  `:` collé → `[:]`, NFKC, invisibles retirés, références numériques au lieu des « \ » (texte brut propre) ;
+  réponse au contact : objet neutralisé, message du visiteur plus cité. `PersonName` : NFKC, blancs → une
+  espace, ≤ 2 diacritiques par lettre, une écriture par mot (latin, arabe, N'Ko), nom enregistré normalisé.
+  Numéros maliens enregistrés partout en `+223XXXXXXXX` (mutateurs User/Order) + migration réversible
+  `2026_12_07_000001_normalize_phone_numbers` (lancée en local : 10 lignes, aucun doublon).
+- 🟠 Le push sur un vrai téléphone n'a pas encore été testé avec l'API Laravel. Il faut un build
+  EAS (development ou preview), pas Expo Go.
+- 🟡 Squelettes, tirer pour actualiser et hors connexion faits sur le mobile (Sprint 3) ; à voir sur un vrai téléphone.
+- 🟡 Le seeder recrée des produits de **démonstration**. En local, ils ont été masqués après l'import
+  du vrai catalogue (voir § 2, étape 5).
+- 🟠 **Import des commandes Supabase** : pas encore écrit. Il s'appuiera sur la correspondance des
+  comptes gardée par `supabase:import-users`.
+- 🟡 Appli mobile : `apps/mobile/.env` en place chez Khalil ; reste à tester sur un vrai téléphone.
+- 🟡 `apps/web/src/components/UserManagement.tsx` est du **code mort** (jamais affiché), avec encore
+  des boutons emoji. À supprimer.
+- 🟡 La Pull Request `feat/api-laravel` → `main` n'est **toujours pas ouverte**.
+- 🟡 Excel : réimporter un fichier exporté crée des **doublons** (l'import ne met pas à jour les
+  produits existants).
+- ⚪ **Paiement NG Pay** (NG System, xtransfert.net) : étudié, **rien intégré** (décision du
+  2026-12-04 : ne rien intégrer pour l'instant). 2 adresses (`/ngpay/payLink`,
+  `/ngpay/check/status`) ; Orange Money, Moov, Sama Money, Wave, carte. Limites : pas d'environnement
+  de test, filtrage par adresse IP, le retour automatique (callback) n'a ni signature ni montant :
+  il faudra toujours revérifier par `check/status`. Questions à poser à NG System : frais, adresse de
+  retour du client, valeurs possibles de `etat`, montant dans `check/status`, signature du callback,
+  remboursements.
+
+---
+
+## 2. Démarrer le projet chez un collègue
+
+Prérequis : **Git**, **Node.js 20+**, **Docker Desktop** (démarré). Pas besoin de PHP ni de Composer.
+Sous Windows, il peut falloir mettre WSL à jour (voir « Pièges connus »).
+Pour le mobile : l'appli **Expo Go** sur le téléphone, ou un build EAS pour les notifications push.
+
+### Étape 1 — Récupérer le code
+```bash
+git clone https://github.com/KhalilSnaake/lumoo-1.2.git
+cd lumoo-1.2
+git checkout feat/api-laravel
+npm install
+```
+
+### Étape 2 — L'API (Docker)
+```bash
+cd apps/api
+cp .env.example .env                    # choisir un mot de passe PostgreSQL
+cp laravel/.env.example laravel/.env    # mettre le même mot de passe dans DB_PASSWORD
+```
+Dans `laravel/.env`, renseigner aussi `ADMIN_EMAIL` et `ADMIN_PASSWORD` (12 caractères minimum).
+C'est le compte administrateur local.
+```bash
+docker compose up -d --build
+docker compose exec php composer install
+docker compose exec php php artisan key:generate
+docker compose exec php php artisan migrate --seed
+docker compose exec php php artisan test          # doit afficher « passed », aucun « failed »
+```
+
+| Service | Adresse |
+|---|---|
+| API | http://localhost:8091/api/v1 |
+| E-mails de test (Mailpit) | http://localhost:8026 |
+| PostgreSQL | localhost:5434 |
+| Redis | localhost:6381 |
+
+Seule l'API (8091) est joignable depuis le réseau local (le téléphone de test en a besoin).
+PostgreSQL, Redis et Mailpit n'écoutent que sur la machine elle-même (127.0.0.1) : voir
+`apps/api/docker-compose.override.yml`.
+
+### Étape 3 — Le site web
+À la racine du dépôt :
+```bash
+cp .env.example .env        # VITE_API_URL=http://localhost:8091
+npm run dev:web             # http://localhost:5173 (obligatoirement ce port : autorisé par l'API)
+```
+
+### Étape 4 — L'appli mobile
+```bash
+cp apps/mobile/.env.example apps/mobile/.env
+```
+Dans `apps/mobile/.env`, mettre `EXPO_PUBLIC_API_URL=http://<IP du PC>:8091`. L'IP se trouve avec
+`ipconfig`, adresse IPv4 du Wi-Fi. Jamais `localhost` : sur le téléphone, ça désigne le téléphone
+lui-même. Le téléphone et le PC doivent être sur le même Wi-Fi.
+```bash
+cd apps/mobile
+npx expo start               # scanner le QR code avec Expo Go
+```
+
+### Étape 5 — Le vrai catalogue (facultatif)
+Le seed ne crée que des produits de démonstration, sans photo. Pour avoir le vrai catalogue :
+1. Dans `apps/api/laravel/.env`, remplir `SUPABASE_URL` et `SUPABASE_KEY`. La clé **publique**
+   (publishable) suffit. Elle se trouve dans Supabase → Project Settings → API, ou auprès de l'équipe.
+2. Lancer :
+   ```bash
+   docker compose exec php php artisan supabase:import-images --create-missing
+   docker compose exec php php artisan tinker --execute="App\Models\Product::where('image_url','')->update(['published'=>false]);"
+   ```
+   La 2e commande masque les produits de démo, sans les supprimer.
+3. Vider les deux lignes `SUPABASE_*`.
+
+### Étape 6 — Les comptes Supabase (facultatif)
+Pour retrouver les vrais comptes (chacun garde son mot de passe) :
+1. Dans `apps/api/laravel/.env`, remplir `SUPABASE_DB_URL` avec la chaîne **« Session pooler »**
+   (Supabase → Connect). Le projet est sur `aws-0-eu-west-1.pooler.supabase.com`. L'adresse directe
+   `db.<ref>.supabase.co` ne marche pas depuis Docker (IPv6 seulement).
+2. Lancer :
+   ```bash
+   docker compose exec php php artisan config:clear
+   docker compose exec php php artisan supabase:import-users --dry-run   # aperçu, n'écrit rien
+   docker compose exec php php artisan supabase:import-users
+   ```
+3. Vider `SUPABASE_DB_URL`, puis `config:clear`.
+
+### Pièges connus
+- **« WSL update required »** au lancement de Docker Desktop (Windows) : ouvrir un terminal en
+  administrateur, taper `wsl --update`, puis relancer Docker Desktop.
+- **Port 8090 interdit** sur certains PC Windows : un logiciel Wondershare l'occupe. Lumoo utilise
+  donc **8091**.
+- **Ports locaux** : seule l'API (8091) est ouverte au réseau local, pour le téléphone de test.
+  PostgreSQL (5434), Redis (6381, sans mot de passe) et Mailpit (8026) ne répondent que sur
+  `127.0.0.1` (2026-12-05). Si `docker compose up -d` échoue avec « ports are not available » juste
+  après ce changement, relancer la commande, puis `docker compose restart nginx` si l'API ne répond plus.
+- Après une modification du PHP : `docker compose restart queue`. Le conteneur de file d'attente
+  garde l'ancien code en mémoire.
+- `vendor/` est dans un volume Docker : Composer se lance toujours **dans** le conteneur.
+- 401 sur `/auth/me` dans la console du navigateur quand on n'est pas connecté : c'est normal.
+- `docker compose exec` lance les commandes en **root** (administrateur du serveur). Les dossiers
+  qu'elles créent n'étaient alors plus modifiables par le site. Désormais, `storage/app` est rendu
+  automatiquement à `www-data` à la fin d'une commande artisan. Si l'erreur
+  **« mkdir(): Permission denied »** réapparaît :
+  `docker compose exec php chown -R www-data:www-data storage`.
+
+---
+
+## 3. Sprints prévus (site web et appli mobile)
+
+Proposition à valider ensemble. Durée indicative : 1 à 2 semaines par sprint. Chaque tâche a son
+critère « fini quand ». Les sprints portent sur le **site** et le **mobile**. Le serveur (API) est
+déjà prêt, sauf la mise en ligne (voir « Côté serveur » plus bas).
+
+### Sprint 0 — Mise en commun (en cours)
+- [x] Commiter et pousser `feat/api-laravel` (2026-12-03).
+- [x] Installation chez le collègue avec l'agent `darlie`. *Fini quand* le site s'ouvre chez
+  lui avec le vrai catalogue. (2026-12-04, chez Khalil, Windows 11 ; mobile pas encore configuré.)
+- [x] Pousser le commit `42d7fd8` (import des comptes Supabase). (2026-12-04, avec `dbbd53b`.)
+- [ ] Réinitialiser le mot de passe de la base Supabase (§ 1, urgent).
+- [ ] Corriger la faille du bucket `documents` sur le Supabase en ligne (§ 1).
+
+### Sprint 1 — Recette : tout tester et corriger
+Objectif : site et mobile sans bug bloquant sur la nouvelle API.
+- [ ] **Site, parcours client** : catalogue, recherche, filtres, panier, commande invité et connecté,
+  suivi par numéro, compte, mot de passe oublié, formulaire de contact.
+- [ ] **Site, admin** : tableau de bord, commandes (statut, assignation), produits avec photo,
+  publicités, utilisateurs, livreurs, preuves de paiement, messages.
+- [ ] **Site, livreur** : missions, validation par code à 4 chiffres.
+- [ ] **Mobile sur un vrai téléphone Android** (Expo Go) : accueil, catalogue, fiche produit,
+  panier, commande (les 3 étapes), suivi, « Mes commandes », compte, notifications, livraisons.
+- [ ] Le site testé sur petit écran (largeur 375 px) et sur un Android d'entrée de gamme.
+- [ ] Chaque problème est noté dans « Retours de test », puis corrigé. *Fini quand* tous les
+  retours sont cochés.
+
+> Déjà testé et corrigé le 2026-12-04 (le reste de la recette reste à faire) :
+> - tous les liens du site : la recherche de l'en-tête et les catégories du pied de page mènent à la
+>   grille des produits ; les liens morts du pied de page ont été retirés ;
+> - import et export Excel du catalogue (voir Sprint 2) ;
+> - cartes de commande de l'admin : les boutons débordaient de la carte ;
+> - création d'un livreur : erreur serveur à l'envoi de la photo. Cause : dossier de stockage créé
+>   par root. Corrigé par `App\Support\StorageOwnership` (voir § 2, « Pièges connus »).
+
+### Sprint 2 — Site rapide sur les réseaux du Mali (terminé le 2026-12-04)
+Objectif : un site léger, qui s'ouvre vite en 3G, et propre côté accessibilité.
+- [x] **Arrêter le « fichier unique »** : `vite-plugin-singlefile` retiré, découpage normal de Vite,
+  React dans un fichier à part, cache long des fichiers du site (`vercel.json`). Premier chargement :
+  ~409 Ko → **~111 Ko**.
+- [x] **Charger l'admin à part** (`React.lazy`) : l'admin n'est téléchargé qu'à l'ouverture, et la
+  bibliothèque Excel seulement avec l'onglet Produits. Ouverture de l'admin : **~5 Ko** au lieu de 55 Ko.
+- [x] **Découper `AdminPanel.tsx`** : un fichier par onglet dans `apps/web/src/components/admin/`
+  (+ `shared.tsx` pour les éléments communs).
+- [x] **Icônes** : nouveau composant `ActionButton` (icône Lucide + texte) à la place des boutons emoji.
+- [x] **Accessibilité** : contrastes, zones cliquables de 44 px, `aria-label`, ordre des titres.
+- [x] **Excel** : l'export marche. L'import était cassé (`read-excel-file` v9 renvoie la liste des
+  feuilles) : corrigé avec `readSheet`. Limite connue : réimporter un export crée des doublons (pas
+  de mise à jour des produits existants).
+- [x] *Fini quand* atteint : Lighthouse mobile **Performance 97**, **Accessibilité 100** (Bonnes
+  pratiques 96, SEO 83 mesuré avant l'ajout de la meta description et de `robots.txt`).
+
+### Sprint 3 — Mobile au niveau du site (prochain sprint, en cours)
+Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un réseau faible.
+- [ ] **Configurer le mobile chez Khalil** : téléphone Android avec Expo Go, sur le même Wi-Fi que
+  le PC (§ 2, étape 4).
+- [x] **Squelettes de chargement** sur l'accueil, le catalogue, « Mes commandes », les notifications et
+  les livraisons (`components/skeleton.tsx`, pulsation en opacité, figée si « réduire les animations »).
+  (2026-12-04, vérifié sur Expo web ; reste à voir sur téléphone.)
+- [x] **Tirer pour actualiser** sur le catalogue, l'accueil, les commandes, les notifications et les
+  livraisons (2026-12-04). La liste « commandes récentes » d'un invité est locale : rien à actualiser.
+- [x] **Hors connexion** : la première page de l'accueil et de chaque catégorie est gardée dans
+  AsyncStorage (`lib/catalog-cache.ts`, `hooks/use-product-list.ts`). Sans réseau : bandeau « Pas de
+  connexion » + bouton Réessayer ; sans copie, message « Impossible de charger les produits ». Le
+  panier était déjà sauvegardé sur l'appareil. (2026-12-04, vérifié sur Expo web avec coupure réseau.)
+- [ ] **Paiement en ligne** (moyen de type « lien » dans `checkout.tsx`) : tester l'aller-retour vers
+  la page de paiement, et vérifier que le statut vient bien du serveur, pas du retour de l'appli.
+- [ ] **Build EAS `preview`** (fichier APK), installé sur un vrai téléphone. Build terminé le
+  2026-12-04 (23:47) ; **reste à l'installer et à l'essayer sur le téléphone**
+  (compte `lumoo-mobile`, projet `@lumoo-mobile/lumoo`). L'adresse de l'API vient de la variable EAS
+  `EXPO_PUBLIC_API_URL` (environnement `preview`, = `http://<IP du PC>:8091`, **à refaire si l'IP du PC
+  change**). `app.config.js` autorise le HTTP en clair hors `production` (sinon Android bloque l'API).
+  L'APK ne marche donc que sur le même Wi-Fi que le PC, tant que l'API n'est pas en ligne en https.
+  Le push demande en plus les identifiants FCM côté Expo (`eas credentials`).
+- [ ] **Notifications push de bout en bout** :
+  - client : changement de statut de sa commande ;
+  - invité : sa commande, retrouvée grâce au `device_id` ;
+  - livreur : nouvelle mission ;
+  - admin : nouvelle commande.
+- *Fini quand* : les 4 notifications arrivent sur le téléphone, appli fermée.
+
+### Sprint 4 — Vérification du téléphone par WhatsApp (site et mobile) — code fait, envoi réel à brancher
+- [x] **Décision (2026-12-04)** : le code à 6 chiffres est envoyé par **WhatsApp** (API Cloud de Meta),
+  pas par SMS. Vérification **facultative pour l'instant**, activable par un réglage.
+- [x] API : `GET /phone/requirements`, `POST /phone/send-code`, `/phone/verify`, `/phone/status`
+  (3 codes par heure et par numéro, 5 essais par code, code valable 10 min, numéro vérifié valable
+  90 jours). 6 tests dans `PhoneVerificationTest` ; 132 tests verts au total.
+- [x] Réglage `PHONE_VERIFICATION_REQUIRED` (`false` par défaut) : à `true`, `POST /orders` refuse un
+  numéro non vérifié. `PHONE_VERIFICATION_DRIVER=log` écrit le code dans `storage/logs/laravel.log`
+  (développement) ; `whatsapp` envoie pour de vrai et est **obligatoire en production** (l'API refuse
+  de démarrer l'envoi en `log` en production).
+- [x] Front : `usePhoneVerification` (`packages/core`) + boîte « Vérifiez votre numéro » dans la commande
+  du site (`CartBuilder`, `CartSidebar`) et du mobile (`checkout.tsx`). Elle n'apparaît que si
+  l'API l'exige ; « Continuer vers le paiement » reste bloqué tant que le numéro n'est pas vérifié.
+  Testé sur le site avec le réglage activé : code faux refusé, bon code accepté, renvoi après 60 s.
+- [ ] ⚠️ **À faire par le propriétaire du compte Meta** : créer un compte WhatsApp Business (API Cloud),
+  un modèle de message **Authentification** (nom `lumoo_code`, langue `fr`, bouton « Copier le code »)
+  approuvé par Meta, puis renseigner `WHATSAPP_TOKEN` et `WHATSAPP_PHONE_NUMBER_ID` dans le `.env`
+  et passer `PHONE_VERIFICATION_DRIVER=whatsapp`. Non testé avec un vrai envoi.
+- [ ] Vérification à l'**inscription** : non faite (seule la commande l'exige pour l'instant).
+- *Fini quand* : avec `PHONE_VERIFICATION_REQUIRED=true` et l'envoi WhatsApp branché, un nouveau client
+  ne peut pas commander sans avoir validé son numéro.
+
+- [ ] **Modèles WhatsApp** (décision du 2026-12-07) : un seul modèle **Authentification** `lumoo_code`
+  pour tous les codes (connexion, commande sans compte, vérification du numéro ; jamais de mot de
+  passe envoyé). Puis 4 modèles **Utilitaire** envoyés automatiquement au changement de statut :
+  `commande_confirmee` (n°, total, code de remise, lien de suivi), `commande_en_route` (livreur et
+  son numéro), `commande_livree`, `paiement_recu`. Marketing (promotions) plus tard, avec accord du client.
+- [ ] **Numéros encore à normaliser** en +223XXXXXXXX (décision du 2026-12-07) : garant du livreur,
+  `payment_phone`, numéro du formulaire de contact ; recherche admin qui trouve un numéro saisi avec espaces.
+- Décision (2026-12-07) : noms limités aux écritures latine, arabe et N'Ko ; pas de tifinagh pour l'instant.
+
+### Sprint 5 — Mise en ligne du site et de l'appli
+- [ ] Site (Vercel) : `VITE_API_URL` vers l'API de production, test complet sur le vrai domaine.
+- [ ] Mobile : build EAS `production` avec l'adresse de l'API de production, fiche Play Store
+  (captures, description, politique de confidentialité déjà dans `legal/`), publication en test
+  interne, puis en production.
+- [ ] Recette finale sur la production (parcours du Sprint 1, en accéléré).
+- [ ] Arrêt de Supabase, une fois que tout tourne.
+
+### Côté serveur (prérequis du Sprint 5, hors site et mobile)
+- Héberger l'API (serveur Docker, domaine du type `api.lumoo.ml`, HTTPS), avec sauvegarde de la base
+  et file d'attente surveillée.
+- Migrer les comptes et l'historique des commandes depuis Supabase. Comptes : commande
+  `supabase:import-users` prête (testée en local). Commandes : import à écrire.
+- En production, lancer **une fois** `php artisan images:thumbnails` : elle crée les miniatures
+  400 px des photos déjà en ligne. Sinon le champ `image_thumb_url` de l'API reste vide (nul).
+- Production : `APP_ENV=production` et `APP_URL=https://api…` (liens signés et `trustHosts` en dépendent).
+  nginx : `server_name` strict (le domaine de l'API) + un `server` par défaut qui répond 444 aux autres
+  hôtes. Pas fait dans `docker/nginx/default.conf` : le même fichier sert en local, où le téléphone
+  appelle l'API par l'IP du PC (192.168.x.x).
+- CI GitHub Actions : tests de l'API, vérification des types du site et du mobile à chaque envoi.
+- Nettoyage : fichiers SQL Supabase, dossier `supabase/`, fichiers parasites à la racine
+  (`out_index.html`, `tatus`, `tsc_errors.txt`).
+
+### Plus tard (backlog)
+- Paiement mobile automatique (Orange Money, Moov Money, Wave) à la place des preuves envoyées à la
+  main. Piste NG Pay étudiée le 2026-12-04, en attente des réponses de NG System (§ 1).
+- Espace admin dans l'appli mobile, si l'équipe en a besoin sur le terrain.
+- **Historique des commandes sans compte** (version actuelle) — *proposé, pas encore lancé* : un
+  ticket secret par commande gardé sur l'appareil ; rattachement de ces commandes au compte à
+  l'inscription ; puis retrouver ses commandes par numéro de téléphone vérifié par code WhatsApp.
+
+### Version 2.0 — Diaspora (reportée)
+Décision du propriétaire (2026-12-05) : « Commander pour un proche » (un client à l'étranger commande
+pour sa famille à Bamako) est reporté à la **version 2.0**. Audit en lecture seule, ce qui manque :
+- une table des **bénéficiaires** distincts du payeur (commande liée à un payeur **et** à un bénéficiaire) ;
+  le code de remise doit partir au bénéficiaire, pas au payeur ;
+- les **numéros internationaux** : seul le +223 est normalisé (`App\Support\PhoneNumber`) ;
+  décision (2026-12-05) : l'indicatif +223 reste imposé à l'inscription jusqu'à la v2.0. Les numéros
+  sont déjà stockés au format international (+223XXXXXXXX) : il suffira d'ajouter un choix du pays ;
+- le **paiement en ligne** : Orange Money, Wave et Moov sont manuels (preuve déposée par l'admin), pas
+  de table `payments` ni de webhook ; pas de **frais de livraison** dans le code ;
+- les notifications : seulement in-app + push Expo, rien en WhatsApp/SMS vers un bénéficiaire sans
+  compte ; aucun parcours rupture / remplacement / remboursement.
+- Risques : fraude carte depuis l'étranger (3-D Secure, validation seulement après webhook signé),
+  RGPD probable pour les payeurs dans l'UE, le livreur ne doit voir que le bénéficiaire.
+- Questions ouvertes : prestataires de paiement (cartes + Mobile Money), frais de livraison,
+  fournisseur SMS.
+- Source : brief « Lumoo_Brief_Claude_Code.md » fourni par le propriétaire (non versionné dans le dépôt).
+
+---
+
+## Retours de test
+
+> Problèmes trouvés en testant, notés par l'agent `darlie` (« note ce problème », puis « envoie
+> mes retours »). Format : date — où — ce qui se passe — ce qu'on attendait. Cocher quand c'est corrigé.
+
+_(recette mobile du 2026-12-04, faite sur Expo web à 375 px ; la recette sur téléphone reste à faire)_
+
+- [x] 2026-12-04 — Mobile, « Mes commandes » (invité) — le bouton « Retirer » était dans le bouton
+  « Suivre » (HTML invalide, accessibilité) — deux boutons côte à côte. Corrigé dans `commandes.tsx`.
+- [x] 2026-12-04 — Mobile, panier et fiche produit — « Augmenter » / « Diminuer la quantité » sans rôle
+  bouton — ajout de `accessibilityRole="button"`. Corrigé.
+- [x] 2026-12-04 — Mobile, `livraisons.tsx` ouvert par un client — erreur 403 non gérée — l'erreur
+  s'affiche dans l'écran. Corrigé.
+- [x] 2026-12-04 — Mobile, changer le mot de passe — « GO_BACK not handled » à l'arrivée directe
+  sur la page — retour au compte si pas d'écran précédent. Corrigé.
+- [ ] 2026-12-04 — Mobile — **à tester sur téléphone** (impossible sur le web) : confirmation de
+  « Retirer la commande » et de « Supprimer mon compte » (`Alert.alert` ne marche pas sur le web),
+  notifications push, GPS, bouton WhatsApp, mode hors connexion.
+- [ ] 2026-12-04 — Mobile, Expo Go — « Failed to Load Page » depuis le téléphone : le réseau Wi-Fi est
+  classé « Public » (pare-feu Windows). Passer en « Privé » ou autoriser le port Expo.
+
+Parcours vérifiés OK sur Expo web : accueil, catalogue, recherche, fiche produit, panier, commande
+invité (paiement à la livraison), suivi (bon et mauvais code), inscription (validation), connexion
+(mauvais mot de passe refusé), changement de mot de passe, préférences de notification, déconnexion,
+contact, À propos, CGU. Non testés : écrans livreur, mot de passe oublié, Google, push.
+
+Comportements voulus (pas des bugs) : la fenêtre « Créez votre compte » s'ouvre à chaque lancement
+de l'appli pour un visiteur ; `GET /auth/me` répond 401 à un visiteur.
+
+_(recette site du 2026-12-05 par Sarah, connexion par numéro et code WhatsApp (commit `fd144ff`),
+Edge en 1366 et 375 px ; chaque problème vu deux fois)_
+
+- [x] 2026-12-05 — site, « Créer mon panier » (gênant) — étapes : commande sans compte jusqu'à
+  « Commande réussie », puis « Confirmer par WhatsApp ». Le message WhatsApp préparé contient
+  « Articles : » vide et « Total : 0 FCFA », parce que le panier est vidé avant (`clearCart()` puis lecture de
+  `items` / `totalPrice` dans `CartBuilder.tsx`) — on attendait la liste des articles et le vrai total. Corrigé : le message est construit à partir de la commande renvoyée par l'API (`orderWhatsAppUrl`, `packages/core`), site et mobile.
+- [x] 2026-12-05 — site, connexion et profil (mineur) — quand la limite d'envois est atteinte (3ᵉ code
+  demandé dans la minute depuis la même adresse IP, ou 11ᵉ essai de code dans la minute), le message
+  sous le bouton est en anglais : « Too Many Attempts. » (429 du middleware `throttle`) — on attendait
+  un message en français, par exemple « Trop de demandes. Réessayez dans 1 minute. ». Corrigé : toutes les limites répondent « Trop de demandes. Réessayez dans N min. » (`bootstrap/app.php`), site et mobile l'affichent.
+- [x] 2026-12-05 — site, panier latéral « Mon panier » → « Valider la commande » (mineur) — aux étapes
+  formulaire, paiement et confirmation, la croix du panier est cachée sous l'écran de commande : il ne
+  reste qu'une flèche retour de 32 px sans `aria-label`. En 375 px, il faut deux appuis pour fermer, et
+  Échap ne ferme pas — on attendait une croix « Fermer » visible à chaque étape (≥ 44 px, avec `aria-label`).
+  La croix de l'en-tête du panier n'a pas non plus d'`aria-label` et fait 32 px. Corrigé : croix « Fermer le panier » de 44 px à chaque étape, flèche retour de 44 px avec `aria-label`, Échap ferme, focus gardé dans le panier.
+- [x] 2026-12-05 — site, fenêtre de connexion (mineur, accessibilité) — elle n'a ni `role="dialog"` ni
+  `aria-modal`, et le focus reste sur la page : la touche Tab parcourt d'abord la page derrière
+  (« Créer mon panier », produits…). Les onglets « Mot de passe / Code WhatsApp » ne répondent pas aux
+  flèches (modèle `tablist`) — on attendait le focus placé dans la fenêtre et gardé dedans, et des
+  onglets qui changent avec ← →. Corrigé : `AuthDialog.tsx` (`role="dialog"`, `aria-modal`, focus piégé et rendu, Échap) ; onglets au clavier (← → Début Fin).
+- [x] 2026-12-05 — site, commande sans compte (mineur) — après le bon code, la boîte « Vérifiez votre
+  numéro » disparaît sans message, parce que le client est maintenant connecté et que la boîte n'est plus
+  exigée. Rien n'indique « Numéro vérifié » ni qu'on est connecté — on attendait « Numéro vérifié » affiché. Corrigé : « Numéro vérifié — vous êtes connecté » reste affiché et est annoncé (`role="status"`), site et mobile.
+- [x] 2026-12-05 — site, connexion en 375 px (mineur) — « Mot de passe oublié ? » et « Pas de mot de passe ? »
+  passent sur deux lignes et se touchent, sans espace entre eux — on attendait deux liens bien séparés. Corrigé : liens séparés (retour à la ligne avec espace).
+- [x] 2026-12-05 — site, champs mot de passe (mineur, Edge) — deux icônes « œil » s'affichent dans
+  le champ quand on tape : celle de Lumoo et celle d'Edge (`::-ms-reveal`). Cela se voit à la connexion
+  et dans le profil — on attendait une seule icône. Corrigé : `::-ms-reveal` masqué (`index.css`).
+- [x] 2026-12-05 — site, profil (mineur) — le numéro d'un compte créé par code s'affiche « +22370000001 »,
+  celui d'un compte inscrit « +223 70000002 » — on attendait le même format partout, par exemple
+  « +223 70 00 00 01 ». Corrigé : `formatMaliPhone` (`packages/core`) partout à l'affichage, site et mobile ; stockage inchangé.
+- [x] 2026-12-05 — site, commande (mineur, accessibilité) — les champs « Nom », « Adresse » et « Ville »
+  de « Créer mon panier » n'ont qu'un texte d'exemple, sans étiquette. Dans le panier latéral, les
+  étiquettes existent mais ne sont pas reliées à leur champ (pas de `htmlFor`) — on attendait une
+  étiquette liée à chaque champ. Corrigé : étiquettes reliées (`htmlFor`/`id`) dans « Créer mon panier » et le panier latéral.
+- [x] 2026-12-05 — API, à arbitrer (risque en production) — l'envoi de code est limité à 2 par minute et
+  10 par heure **par adresse IP**. Au Mali, beaucoup de clients d'un même opérateur mobile sortent
+  par la même adresse IP (NAT d'opérateur). Ils pourraient être bloqués entre eux — on attendait une limite
+  surtout par numéro, et plus large par IP. Corrigé : code récent (60 s) non remplacé, 5/h par couple (numéro, IP), 10/jour par numéro, 30/h par IP.
+
+_(retest par Sarah des corrections ci-dessus, Edge en 1366 et 375 px, chaque point vu deux fois)_
+
+- [x] 2026-12-05 — site, retest — **confirmé corrigé** : commande sans compte de bout en bout ; « Numéro vérifié — vous
+  êtes connecté » affiché et annoncé (`role="status"`) ; le message « Confirmer par WhatsApp » (URL wa.me) contient le
+  numéro de commande, chaque article avec sa quantité et le vrai total (54 000 FCFA en 1366, 43 000 FCFA en 375).
+- [x] 2026-12-05 — site, retest — **confirmé corrigé** : panier latéral. Croix « Fermer le panier » de 44 × 44 px
+  visible aux étapes liste, formulaire, paiement et confirmation (un seul appui ferme) ; flèches retour de 44 px avec
+  `aria-label` ; Échap ferme à chaque étape ; Tab et Maj+Tab restent dans le panier ; focus rendu au bouton du panier.
+- [x] 2026-12-05 — site, retest — **confirmé corrigé** : fenêtre de connexion (`role="dialog"`, `aria-modal`, focus
+  placé sur « Fermer », Tab piégé, Échap ferme) ; onglets Mot de passe / Code WhatsApp avec ← → Début Fin.
+- [x] 2026-12-05 — site, retest — **confirmé corrigé** : en 375 px, « Mot de passe oublié ? » et « Pas de mot de
+  passe ? » l'un sous l'autre, 8 px d'écart, 44 px de haut ; une seule icône œil dans Edge (connexion).
+- [x] 2026-12-05 — site, retest — **confirmé corrigé** : profil, numéro affiché « +223 70 00 00 11 » (en-tête du
+  profil et encart « Numéro vérifié ») ; e-mail ajouté → « en attente de confirmation » → lien reçu dans Mailpit →
+  page « Adresse confirmée » → e-mail affiché dans le profil. Le suivi de commande du site n'affiche que le numéro du
+  livreur : non vérifié (aucun livreur assigné sur les commandes de test).
+- [x] 2026-12-05 — site, retest — **confirmé corrigé** : étiquettes Nom / Adresse / Ville / Téléphone reliées à leur
+  champ dans « Créer mon panier » et dans le panier latéral (clic sur l'étiquette = focus dans le champ).
+- [x] 2026-12-05 — site, retest — **confirmé corrigé** : 11ᵉ essai de code dans la minute → « Trop de demandes.
+  Réessayez dans 1 min. », en français, sous le champ du code.
+- [ ] 2026-12-05 — site, fenêtre de connexion en 375 px (mineur, accessibilité) — ouverte depuis « Menu » →
+  « Connexion / Inscription », puis fermée par Échap : le focus retombe sur le haut de la page (`body`), car l'entrée
+  du menu a disparu — on attendait le focus rendu au bouton « Menu ». (En 1366, il revient bien sur « Connexion ».)
+- [ ] 2026-12-05 — site, panier latéral (mineur) — à l'étape paiement, Échap (ou la croix) puis réouverture du
+  panier : l'adresse et la ville saisies sont effacées (le nom et le numéro reviennent du profil), « Continuer vers le
+  paiement » reste grisé jusqu'à les ressaisir — on attendait le formulaire gardé, comme dans « Créer mon panier ».
+- [ ] 2026-12-05 — site / API, commandes (mineur) — le numéro du client n'est pas enregistré au même format selon
+  le parcours : « +223 70000011 » (avec espace) pour une commande passée par « Créer mon panier », « +22370000013 »
+  pour une commande passée par le panier latéral (vu sur 2 commandes de chaque). L'affichage est correct grâce à
+  `formatMaliPhone`, mais une recherche par numéro peut en manquer — on attendait le format international
+  « +223XXXXXXXX » partout (normalisé par l'API).
+- [ ] 2026-12-05 — mobile — retest **non fait** : pas de téléphone disponible.
+
+Parcours OK le 2026-12-05 (1366 et 375 px) :
+- commande sans compte avec code faux (« Code incorrect. Il vous reste 4 essais. », sous le champ),
+  puis bon code ;
+- connexion automatique, champs du formulaire gardés, commande passée, message « Retrouvez vos
+  commandes… », commande visible dans « Mes commandes » ;
+- croix de « Créer mon panier » à chaque étape ;
+- déconnexion puis connexion par « Code WhatsApp », commande retrouvée ;
+- profil : mot de passe défini sans mot de passe actuel, e-mail ajouté. Connexion ensuite par numéro
+  (« 70 00 00 01 », « 70000001 » ou « +22370000001 ») + mot de passe, et par e-mail + mot de passe ;
+- inscription par e-mail, numéro vérifié dans le profil, puis connexion numéro + mot de passe.
+
+Contraste du bouton vert WhatsApp (texte gris foncé sur `#25D366`) : environ 8,9:1, OK. Hauteur 48 px,
+focus visible.
+
+Non testés :
+- admin, onglet Utilisateurs : Sarah n'a pas les identifiants admin, qui ne sont que dans le `.env`, et
+  la création d'un admin de test a été refusée. Dans le code, « (vérifié par code WhatsApp) » n'apparaît
+  que dans « Voir le profil », pas sur la carte de la liste. L'API renvoie bien `email: null` et
+  `phone_verified` pour un compte sans e-mail ;
+- mobile sur téléphone.
+
+_(retest par Sarah des corrections de sécurité non commitées, Edge en 1366 et 375 px, chaque problème vu
+deux fois ; comptes e-mail + mot de passe, Mailpit local)_
+
+- [x] 2026-12-07 — site, connexion (gênant) — étapes : 10 mauvais mots de passe pour un même e-mail
+  (5, attendre 1 min, 5, attendre 1 min), 11ᵉ essai → « Trop de tentatives de connexion pour cet identifiant.
+  Réessayez dans 12 min, ou utilisez « Mot de passe oublié ». » ; faire « Mot de passe oublié » → lien reçu →
+  nouveau mot de passe enregistré → se connecter avec le nouveau mot de passe : toujours refusé avec le même
+  message (encore vu 1 min plus tard, « dans 11 min »). Le compteur d'échecs par identifiant n'est pas remis à
+  zéro par la réinitialisation — on attendait la connexion acceptée juste après la réinitialisation, comme le
+  message le suggère. → **Corrigé le 2026-12-07 (Khalil)** : la réinitialisation (et la connexion par code)
+  remet à zéro les échecs du compte ; vérifié en local (blocage + reset par le lien du mail → connexion 200).
+- [x] 2026-12-07 — site, connexion (mineur) — étapes : 5 mauvais mots de passe en moins d'une minute, puis
+  aussitôt « Mot de passe oublié », réinitialisation et connexion avec le nouveau mot de passe : « Trop de
+  demandes. Réessayez dans 1 min. » (limite 5/min par identifiant et IP, qui compte aussi les essais d'avant la
+  réinitialisation). Ça passe une minute plus tard — on attendait la connexion acceptée tout de suite après la
+  réinitialisation. → **Corrigé le 2026-12-07 (Khalil)** : la limite 1 min (identifiant + IP) est vidée aussi.
+- [x] 2026-12-07 — site, profil → « Modifier mes informations » (mineur, accessibilité) — un nom refusé
+  (« Awa 2 », « site.com », « [x](y) ») affiche « Erreur : Le nom ne peut contenir que des lettres… » dans une
+  bulle en haut à droite qui disparaît après 3 s, sans annonce aux lecteurs d'écran ; le champ « Nom complet » est
+  hors de l'écran (en haut du formulaire, l'écran reste sur le bouton « Enregistrer ») et n'est pas marqué en
+  erreur — on attendait le message sous le champ « Nom complet », gardé à l'écran, avec le focus ramené sur le
+  champ. (À l'inscription, le message s'affiche bien en haut du formulaire, visible.) → **Corrigé le 2026-12-07
+  (Khalil)** : message sous le champ, persistant, `aria-invalid` + `aria-describedby`, focus ramené sur le
+  champ ; idem pour les autres champs du formulaire et sur le mobile (« Modifier mes infos »). À retester.
+
+Confirmé corrigé le 2026-12-07 (1366 et 375 px) :
+- inscription : « Aïssata Traoré », « N'Golo Kanté » (et « N’Golo Kanté »), « Jean-Baptiste », « M. Diarra »
+  acceptés ; « Awa 2 », « site.com », « [x](y) » refusés avec « Le nom ne peut contenir que des lettres, des
+  espaces et les signes - ' . », en français, visible au-dessus du formulaire. Mêmes résultats dans le profil ;
+- profil, ajout d'un e-mail : « en attente de confirmation » → mail « Confirmez votre adresse e-mail » → le lien
+  ouvre une page en français (`lang="fr"`) avec le bouton « Confirmer mon adresse » ; rien n'est confirmé avant le
+  clic (l'adresse reste en attente) ; après le clic « Adresse confirmée » et adresse visible dans le profil.
+  Bouton 48 px de haut (66 px en 375, texte sur deux lignes), texte 16 px, contour de focus de 3 px au clavier,
+  pas de défilement horizontal en 375 ;
+- profil, adresse déjà utilisée par un autre compte : même écran « en attente » ; l'adresse reçoit « Cette
+  adresse a déjà un compte », sans lien de confirmation ;
+- 5 mauvais mots de passe → « Identifiant ou mot de passe incorrect. » ; « Mot de passe oublié » juste après →
+  mail reçu, réinitialisation acceptée (voir la limite d'une minute ci-dessus) ;
+- noms dans les mails (confirmation, réinitialisation) : « N'Golo Kanté », « N’Golo Kanté », « Sékou Koné »,
+  « M. Diarra », « Jean-Baptiste » corrects, sans `\` ni entité HTML ;
+- non-régression : accueil, ajout au panier et panier latéral, suivi (numéro inconnu → « Commande introuvable »),
+  sans erreur JavaScript.
+
+Non testés le 2026-12-07 : connexion par code WhatsApp et commande sans compte (modèle Meta pas encore créé :
+envoi réel impossible, et pas d'envoi vers un numéro qui pourrait appartenir à quelqu'un) ; admin (pas
+d'identifiants) ; mobile (pas de téléphone).
+
+---
+
+## 4. Règles de travail
+
+- Interface en **français**. Design : `CLAUDE.md` à la racine (vert `#16a34a`, accessibilité,
+  contraintes Mali). Mobile : `apps/mobile/CLAUDE.md`. API : `apps/api/laravel/CLAUDE.md`.
+- Toute route ajoutée ou modifiée → `docs/api/CONTRAT_API.md`.
+- On commite et on pousse seulement quand c'est décidé. Jamais de `.env`, de clé ni de mot de passe
+  dans git.
+- Les problèmes résolus et leur cause sont notés dans `docs/JOURNAL.md`.
+
+## 5. Journal des mises à jour
+
+- **2026-12-03** — Création du fichier. API Laravel complète en local, site branché, import des
+  images Supabase, adresses d'images adaptées au mobile. Branche `feat/api-laravel` poussée
+  (3 commits) ; Pull Request vers `main` à ouvrir.
+- **2026-12-04** — Sprints recentrés sur le site et le mobile, avec un critère « fini quand » par sprint.
+- **2026-12-04** — Installation chez Khalil (Windows 11) faite : Node.js, Docker Desktop et mise à
+  jour WSL nécessaires. Vrai catalogue importé (18 produits, 5 catégories, 4 publicités, 22 photos).
+  Nouvelle commande `supabase:import-users` (commit `42d7fd8`, non poussé, 116 tests verts) ;
+  8 comptes importés en local. Mot de passe de la base Supabase à réinitialiser (urgent). NG Pay
+  étudié, rien intégré.
+- **2026-12-04** — Commits `42d7fd8` et `dbbd53b` poussés. **Sprint 2 terminé** (commit `f6b9341`) :
+  site découpé et mis en cache (~111 Ko au premier chargement au lieu de ~409 Ko), admin chargé à
+  la demande et découpé par onglet, boutons `ActionButton`, accessibilité, import Excel réparé ;
+  Lighthouse mobile Performance 97, Accessibilité 100. Livreurs créés **uniquement par l'admin**
+  (commit `1cb5cee`) et correctif des droits du dossier de stockage (`StorageOwnership`). Premiers
+  tests du site corrigés (liens, cartes de commande admin, création de livreur). Ces 2 commits ne
+  sont pas encore poussés. Sprint 3 (mobile) est le prochain.
+- **2026-12-05** — Décision du propriétaire : « Commander pour un proche » (diaspora) reporté à la
+  **version 2.0** ; constats de l'audit notés au § 3. Nouvelle piste proposée (non lancée) :
+  historique des commandes sans compte.
+- **2026-12-07** — Poussé sur GitHub. Fusion avec le commit `d960032` (yaksonyak, autre version du
+  Sprint 2) : notre version est gardée (plus complète), on reprend son rechargement automatique
+  (`apps/web/src/utils/lazy.ts`, `lazyWithReload`) pour les fenêtres et onglets admin chargés à part.
+  WhatsApp : +223 84 00 72 00 connecté à l'API en coexistence ; modèle de code encore à créer.

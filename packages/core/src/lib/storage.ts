@@ -1,6 +1,6 @@
-// Contrat compatible avec l'option `auth.storage` de supabase-js,
-// satisfait par localStorage (web, via wrapper) et AsyncStorage (mobile).
-// Structurellement compatible avec le type `SupportedStorage` de supabase-js (passable à `auth.storage`).
+// Stockage clé/valeur asynchrone injecté par l'application hôte :
+// AsyncStorage (ou SecureStore) sur mobile, localStorage (via un petit adaptateur) sur le web.
+// Sert au jeton de connexion (mode 'token') et à la sauvegarde du panier.
 export interface AsyncStorageLike {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;

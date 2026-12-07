@@ -116,6 +116,7 @@ export default function ProductDetailScreen() {
             onPress={() => setQty((q) => Math.max(1, q - 1))}
             disabled={qty <= 1}
             hitSlop={6}
+            accessibilityRole="button"
             accessibilityLabel="Diminuer la quantité"
             className={`h-10 w-10 items-center justify-center rounded-xl ${qty <= 1 ? "opacity-40" : "active:opacity-70"}`}
           >
@@ -126,6 +127,7 @@ export default function ProductDetailScreen() {
             onPress={() => setQty((q) => Math.min(maxQty, q + 1))}
             disabled={qty >= maxQty}
             hitSlop={6}
+            accessibilityRole="button"
             accessibilityLabel="Augmenter la quantité"
             className={`h-10 w-10 items-center justify-center rounded-xl ${qty >= maxQty ? "opacity-40" : "active:opacity-70"}`}
           >

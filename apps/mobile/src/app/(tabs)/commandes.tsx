@@ -1,17 +1,18 @@
 import { memo, useCallback, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   Text,
   View,
 } from "react-native";
 import { router, useFocusEffect } from "expo-router";
-import { MapPin, Package, ShoppingBag, Trash2 } from "lucide-react-native";
+import { MapPin, Package, ShoppingBag, Smartphone, Trash2 } from "lucide-react-native";
 import { useAuth, useOrders, type Order, type OrderStatus } from "@lumoo/core";
 import { getRecentOrders, removeRecentOrder, type RecentOrder } from "@/lib/recent-orders";
+import { CardListSkeleton } from "@/components/skeleton";
 
 const CARD_SHADOW = {
   shadowColor: "#0F172A",
@@ -80,6 +81,14 @@ export default function CommandesScreen() {
             <Text className="font-display-semibold text-white">📍 Suivre ma commande</Text>
           </Pressable>
           <Pressable
+            onPress={() => router.push({ pathname: "/compte", params: { connexion: "code" } })}
+            accessibilityRole="button"
+            className="mt-3 h-12 w-full flex-row items-center justify-center gap-2 rounded-2xl border-2 border-brand bg-white px-6 active:opacity-80"
+          >
+            <Smartphone size={18} color="#15803d" />
+            <Text className="font-display-semibold text-green-800">Retrouver mes commandes avec mon numéro</Text>
+          </Pressable>
+          <Pressable
             onPress={() => router.replace("/catalogue")}
             accessibilityRole="button"
             className="mt-3 h-12 w-full items-center justify-center rounded-2xl bg-gray-100 px-6 active:opacity-80"
@@ -107,33 +116,48 @@ export default function CommandesScreen() {
         }
         renderItem={({ item }) => <RecentOrderCard order={item} onRemoved={loadRecent} />}
         ListFooterComponent={
-          <Pressable
-            onPress={() => router.push("/suivi")}
-            accessibilityRole="button"
-            className="mt-1 h-12 items-center justify-center rounded-2xl bg-gray-100 active:opacity-80"
-          >
-            <Text className="font-body-semibold text-gray-700">Suivre une autre commande (n° + code)</Text>
-          </Pressable>
+          <View>
+            <Pressable
+              onPress={() => router.push("/suivi")}
+              accessibilityRole="button"
+              className="mt-1 h-12 items-center justify-center rounded-2xl bg-gray-100 active:opacity-80"
+            >
+              <Text className="font-body-semibold text-gray-700">Suivre une autre commande (n° + code)</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => router.push({ pathname: "/compte", params: { connexion: "code" } })}
+              accessibilityRole="button"
+              className="mt-3 h-12 w-full flex-row items-center justify-center gap-2 rounded-2xl border-2 border-brand bg-white px-6 active:opacity-80"
+            >
+              <Smartphone size={18} color="#15803d" />
+              <Text className="font-display-semibold text-green-800">Retrouver mes commandes avec mon numéro</Text>
+            </Pressable>
+          </View>
         }
       />
     );
   }
 
-  // ───── Connecté : commandes serveur (RLS Supabase + filtre user_id) ─────
+  // ───── Connecté : commandes renvoyées par l’API (uniquement les siennes) ─────
   const myOrders = orders.filter((o) => o.userId === user.id);
 
   if (loading && myOrders.length === 0) {
     return (
-      <View className="flex-1 items-center justify-center bg-gray-50">
-        <ActivityIndicator color="#16a34a" />
-        <Text className="mt-2 font-body text-gray-500">Chargement de tes commandes…</Text>
+      <View className="flex-1 bg-gray-50">
+        <CardListSkeleton label="Chargement de tes commandes" />
       </View>
     );
   }
 
   if (myOrders.length === 0) {
     return (
-      <View className="flex-1 items-center justify-center bg-gray-50 px-8">
+      <ScrollView
+        className="flex-1 bg-gray-50"
+        contentContainerClassName="flex-grow items-center justify-center px-8"
+        refreshControl={
+          <RefreshControl refreshing={loading} onRefresh={refreshOrders} tintColor="#16a34a" colors={["#16a34a"]} />
+        }
+      >
         <View className="h-20 w-20 items-center justify-center rounded-full bg-green-50">
           <ShoppingBag size={40} color="#16a34a" />
         </View>
@@ -151,7 +175,7 @@ export default function CommandesScreen() {
         >
           <Text className="font-display-semibold text-white">Découvrir les produits</Text>
         </Pressable>
-      </View>
+      </ScrollView>
     );
   }
 
@@ -242,41 +266,42 @@ const RecentOrderCard = memo(function RecentOrderCard({
     );
   };
 
+  // Le bouton « Retirer » est un frère (et non un enfant) du bouton « Suivre » : un bouton ne peut pas en contenir un autre.
   return (
-    <Pressable
-      onPress={() => router.push({ pathname: "/suivi", params: { id: order.id, code: order.code } })}
-      accessibilityRole="button"
-      accessibilityLabel={`Suivre la commande ${order.id}`}
-      className="mb-3 rounded-3xl bg-white p-4 active:opacity-90"
-      style={CARD_SHADOW}
-    >
-      <View className="flex-row items-center justify-between">
-        <Text className="font-display text-gray-900">{order.id}</Text>
-        <View className="flex-row items-center gap-2">
+    <View className="mb-3">
+      <Pressable
+        onPress={() => router.push({ pathname: "/suivi", params: { id: order.id, code: order.code } })}
+        accessibilityRole="button"
+        accessibilityLabel={`Suivre la commande ${order.id}`}
+        className="rounded-3xl bg-white p-4 active:opacity-90"
+        style={CARD_SHADOW}
+      >
+        <View className="flex-row items-center justify-between pr-11">
+          <Text className="font-display text-gray-900">{order.id}</Text>
           <View className="flex-row items-center gap-1 rounded-full bg-green-50 px-3 py-1">
             <MapPin size={13} color="#16a34a" />
             <Text className="text-xs font-bold text-green-700">Suivre</Text>
           </View>
-          <Pressable
-            onPress={remove}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel={`Retirer la commande ${order.id}`}
-            className="h-9 w-9 items-center justify-center rounded-full active:bg-gray-100"
-          >
-            <Trash2 size={16} color="#9CA3AF" />
-          </Pressable>
         </View>
-      </View>
 
-      {!!order.date && <Text className="mt-1 text-xs text-gray-400">{formatDate(order.date)}</Text>}
+        {!!order.date && <Text className="mt-1 text-xs text-gray-400">{formatDate(order.date)}</Text>}
 
-      {order.total > 0 ? (
-        <View className="mt-3 flex-row items-center justify-between border-t border-gray-100 pt-3">
-          <Text className="font-body text-gray-500">Total</Text>
-          <Text className="font-display text-lg text-brand">{formatFCFA(order.total)}</Text>
-        </View>
-      ) : null}
-    </Pressable>
+        {order.total > 0 ? (
+          <View className="mt-3 flex-row items-center justify-between border-t border-gray-100 pt-3">
+            <Text className="font-body text-gray-500">Total</Text>
+            <Text className="font-display text-lg text-brand">{formatFCFA(order.total)}</Text>
+          </View>
+        ) : null}
+      </Pressable>
+      <Pressable
+        onPress={remove}
+        hitSlop={10}
+        accessibilityRole="button"
+        accessibilityLabel={`Retirer la commande ${order.id}`}
+        className="absolute right-3 top-3 h-11 w-11 items-center justify-center rounded-full active:bg-gray-100"
+      >
+        <Trash2 size={16} color="#9CA3AF" />
+      </Pressable>
+    </View>
   );
 });

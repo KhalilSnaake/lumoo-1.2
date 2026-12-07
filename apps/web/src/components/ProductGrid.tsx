@@ -1,14 +1,16 @@
-import { useState } from 'react';
-import { useProducts, useCategories } from '@lumoo/core';
+import { useProducts, useCategories, useSearch } from '@lumoo/core';
 import ProductCard from './ProductCard';
+import { SkeletonGroup, ProductCardSkeleton, repeat } from './Skeleton';
 
 type CategoryFilter = 'all' | number;
 
 export default function ProductGrid() {
   const { products, loading } = useProducts();
   const { categories } = useCategories();
-  const [filter, setFilter] = useState<CategoryFilter>('all');
-  const [search, setSearch] = useState('');
+  // État partagé (SearchContext) : la recherche de l'en-tête et les catégories du pied de page
+  // pilotent cette grille.
+  const { search, setSearch, selectedCategory: filter, setSelectedCategory } = useSearch();
+  const setFilter = (value: CategoryFilter) => setSelectedCategory(value);
 
   const q = search.toLowerCase().trim();
 
@@ -35,7 +37,7 @@ export default function ProductGrid() {
   }, {});
 
 
-  // Boutons = catégories venant de Supabase (CategoryContext)
+  // Boutons = catégories venant de l’API (CategoryContext)
   // On exclut les catégories qui n'ont aucun produit publié.
   const dynamicCategories = categories.filter((c) => (categoryCounts[c.id] ?? 0) > 0);
 
@@ -47,17 +49,17 @@ export default function ProductGrid() {
           {/* Section Title */}
           <div className="text-center mb-8">
             <h2 className="text-3xl font-extrabold text-gray-800 mb-2">Nos Produits</h2>
-            <p className="text-gray-400 text-sm">Sélectionnés avec soin pour vous</p>
+            <p className="text-gray-500 text-sm">Sélectionnés avec soin pour vous</p>
           </div>
 
-      {/* Encart de diagnostic (uniquement en dev) */}
-      {products.length === 0 && !loading && (
+      {/* Encart de diagnostic : uniquement en développement, jamais montré aux clients */}
+      {import.meta.env.DEV && products.length === 0 && !loading && (
         <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-xl text-xs text-yellow-800">
-          <strong>Diagnostic :</strong> 0 produit chargé depuis Supabase.
+          <strong>Diagnostic (dev) :</strong> 0 produit reçu de l'API.
           <ul className="list-disc ml-5 mt-1">
-            <li>Vérifiez que la table <code>products</code> existe dans Supabase (Table Editor).</li>
-            <li>Vérifiez la policy RLS : <code>SELECT USING (true)</code> sur <code>products</code>.</li>
-            <li>Console navigateur (F12) : cherchez les messages <code>[fetchProducts]</code>.</li>
+            <li>Vérifiez que l'API tourne : <code>docker compose ps</code> dans <code>apps/api</code>.</li>
+            <li>Vérifiez <code>VITE_API_URL</code> dans le fichier <code>.env</code> à la racine.</li>
+            <li>Données de test : <code>docker compose exec php php artisan db:seed</code>.</li>
           </ul>
         </div>
       )}
@@ -65,7 +67,7 @@ export default function ProductGrid() {
       {/* Search */}
       <div className="mb-4">
         <div className="relative max-w-md mx-auto">
-          <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
           <input
@@ -96,11 +98,15 @@ export default function ProductGrid() {
               onClick={() => setFilter(key)}
               className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${
                 filter === key
-                  ? 'bg-green-500 text-white shadow-lg'
+                  ? 'bg-green-700 text-white shadow-lg'
                   : 'bg-white text-gray-600 border border-gray-200 hover:bg-green-50'
               }`}
             >
-              {label} <span className="ml-1 text-xs opacity-75">({count})</span>
+              {label}
+              {/* Pas de « (0) » trompeur pendant le premier chargement. */}
+              {loading && products.length === 0
+                ? <span aria-hidden="true" className="skeleton ml-1.5 inline-block h-3 w-4 rounded-full align-middle" />
+                : <span className="ml-1 text-xs">({count})</span>}
             </button>
           ));
         })()}
@@ -108,17 +114,17 @@ export default function ProductGrid() {
 
       {/* Product Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-        {loading ? (
-          Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-64 bg-gray-100 rounded-2xl animate-pulse" />
-          ))
+        {loading && products.length === 0 ? (
+          <SkeletonGroup label="Chargement des produits…" className="contents">
+            {repeat(10, (i) => <ProductCardSkeleton key={i} />)}
+          </SkeletonGroup>
         ) : filteredProducts.map(product => (
           <ProductCard key={product.id} product={product} />
         ))}
       </div>
 
-      {!loading && filteredProducts.length === 0 && (
-        <div className="text-center py-16 text-gray-400">
+      {!(loading && products.length === 0) && filteredProducts.length === 0 && (
+        <div className="text-center py-16 text-gray-500">
           <span className="text-5xl block mb-4">🔍</span>
           <p className="text-lg font-medium">Aucun produit trouvé</p>
         </div>

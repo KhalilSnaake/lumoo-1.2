@@ -1,0 +1,101 @@
+# API Lumoo — Laravel + PostgreSQL + Redis (même organisation que SO-MOTO).
+# Les ports ne sont ouverts qu'en local, via docker-compose.override.yml.
+services:
+  php:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: lumoo_php
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - ./laravel:/var/www/html
+      # vendor/ dans un volume Docker, hors du dossier Windows monté : sinon chaque requête
+      # relit des milliers de fichiers à travers le montage (~6 s par requête au lieu de ~0,3 s).
+      # Dépendances installées DANS le conteneur : docker compose exec php composer install
+      - lumoo_vendor:/var/www/html/vendor
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - lumoo_network
+
+  # File d'attente (Redis) : envoi des notifications push hors des requêtes HTTP.
+  # Après une modification du code PHP : docker compose restart queue
+  queue:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: lumoo_queue
+    restart: unless-stopped
+    # Même utilisateur que php-fpm : les fichiers qu'il crée dans storage/ restent lisibles par l'API.
+    user: www-data
+    working_dir: /var/www/html
+    command: ["php", "artisan", "queue:work", "--sleep=3", "--max-time=3600", "--memory=128"]
+    volumes:
+      - ./laravel:/var/www/html
+      - lumoo_vendor:/var/www/html/vendor
+    depends_on:
+      php:
+        condition: service_started
+      redis:
+        condition: service_started
+    networks:
+      - lumoo_network
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: lumoo_nginx
+    restart: unless-stopped
+    volumes:
+      - ./laravel:/var/www/html
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - php
+    networks:
+      - lumoo_network
+
+  database:
+    image: postgres:16-alpine
+    container_name: lumoo_database
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - lumoo_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - lumoo_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: lumoo_redis
+    restart: unless-stopped
+    volumes:
+      - lumoo_redis_data:/data
+    networks:
+      - lumoo_network
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: lumoo_mailpit
+    restart: unless-stopped
+    networks:
+      - lumoo_network
+
+networks:
+  lumoo_network:
+    driver: bridge
+
+volumes:
+  lumoo_vendor:
+  lumoo_postgres_data:
+  lumoo_redis_data:

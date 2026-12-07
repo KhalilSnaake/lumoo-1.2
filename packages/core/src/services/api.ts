@@ -1,82 +1,18 @@
-import { Order, OrderStatus, CreateOrderInput, PaymentMethod } from '../types';
-import { getSupabase } from '../lib/supabaseClient';
-import { getEffectiveProductPrice } from '../utils/pricing';
+import type { Order, OrderStatus, CreateOrderInput, PaymentMethod } from '../types';
+import { http, ApiError, type Wrapped } from '../lib/http';
+import { toOrder } from './mappers';
 
-function generateOrderId(): string {
-  const timestamp = Date.now().toString(36).toUpperCase();
-  // SÉCURITÉ : le suivi par numéro seul impose un suffixe imprévisible (CSPRNG, 8 car. base36)
-  let random = '';
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    const bytes = new Uint8Array(8);
-    crypto.getRandomValues(bytes);
-    random = Array.from(bytes, (b) => (b % 36).toString(36)).join('').toUpperCase();
-  } else {
-    random = Math.random().toString(36).substring(2, 10).toUpperCase();
-  }
-  return `LUM-${timestamp}-${random}`;
-}
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
-// SÉCURITÉ : Code de retrait généré avec un CSPRNG (Web Crypto API) pour éviter toute prévisibilité
-function generateSecureDeliveryCode(): string {
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    const array = new Uint32Array(1);
-    crypto.getRandomValues(array);
-    return (1000 + (array[0] % 9000)).toString();
-  }
-  return Math.floor(1000 + Math.random() * 9000).toString();
-}
-
-function rowToOrder(row: any, items: any[]): Order {
-  return {
-    id: row.id,
-    userId: row.user_id,
-    items: items.map((i: any) => ({
-      productId: i.product_id,
-      name: i.name,
-      emoji: i.emoji || '📦',
-      price: i.price,
-      quantity: i.quantity,
-      unit: i.unit,
-    })),
-    customerName: row.customer_name,
-    customerPhone: row.customer_phone,
-    address: row.address,
-    city: row.city,
-    gps_lat: row.gps_lat,
-    gps_lng: row.gps_lng,
-    paymentMethod: row.payment_method,
-    paymentPhone: row.payment_phone || '',
-    totalPrice: row.total_price,
-    status: row.status,
-    livreurId: row.livreur_id,
-    deliveryCode: row.delivery_code || '',
-    receivedBy: row.received_by || '',
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    // Payment proof fields
-    paymentProofUrl: row.payment_proof_url,
-    paymentProofFileName: row.payment_proof_file_name,
-    paymentProofUploadedAt: row.payment_proof_uploaded_at,
-  };
-}
-
-// ─── API Functions ───
+// ─── Commandes ───
+// Le front n'envoie que les produits, les quantités et les coordonnées de livraison.
+// L'API calcule elle-même les prix, le total, le numéro et le code de livraison :
+// rien de ce qui touche à l'argent n'est décidé par l'appareil du client.
 
 export async function apiCreateOrder(input: CreateOrderInput): Promise<Order> {
-  const supabase = getSupabase();
-  const orderId = generateOrderId();
-  const deliveryCode = generateSecureDeliveryCode(); 
-  const now = new Date().toISOString();
-  
-  const totalPrice = input.items.reduce((sum, item) => {
-    return sum + (getEffectiveProductPrice(item.product) * item.quantity);
-  }, 0);
-
-  // Insert order
-  const { error: orderError } = await supabase.from('orders').insert({
-    id: orderId,
-    user_id: input.userId,
+  const res = await http.post<Wrapped<any>>('/orders', {
     device_id: input.deviceId,
+    items: input.items.map((i) => ({ product_id: i.product.id, quantity: i.quantity })),
     customer_name: input.customerName,
     customer_phone: input.customerPhone,
     address: input.address,
@@ -85,235 +21,163 @@ export async function apiCreateOrder(input: CreateOrderInput): Promise<Order> {
     gps_lng: input.gps_lng,
     payment_method: input.paymentMethod,
     payment_phone: input.paymentPhone,
-    total_price: totalPrice,
-    status: 'en_attente',
-    delivery_code: deliveryCode,
-    created_at: now,
-    updated_at: now,
   });
-
-  if (orderError) throw orderError;
-
-  // Insert order items
-  const orderItems = input.items.map(item => ({
-    order_id: orderId,
-    product_id: item.product.id,
-    name: item.product.name,
-    price: getEffectiveProductPrice(item.product),
-    quantity: item.quantity,
-    unit: item.product.unit,
-  }));
-
-  const { error: itemsError } = await supabase.from('order_items').insert(orderItems);
-  if (itemsError) throw itemsError;
-
-  return {
-    id: orderId,
-    userId: input.userId,
-    items: orderItems.map(i => ({
-      productId: i.product_id,
-      name: i.name,
-      emoji: '📦',
-      price: i.price,
-      quantity: i.quantity,
-      unit: i.unit,
-    })),
-    customerName: input.customerName,
-    customerPhone: input.customerPhone,
-    address: input.address,
-    city: input.city,
-    paymentMethod: input.paymentMethod,
-    paymentPhone: input.paymentPhone,
-    totalPrice,
-    status: 'en_attente',
-    deliveryCode,
-    createdAt: now,
-    updatedAt: now,
-  };
+  return toOrder(res.data);
 }
 
-// Suivi sécurisé d'une commande (invité) : la RLS verrouille `orders`,
-// on passe par la fonction SECURITY DEFINER `track_order(numéro, code?)`.
-// Numéro seul → vue limitée (sans données personnelles ni code de livraison) ;
-// numéro + code → vue complète.
+/**
+ * Suivi d'une commande par son numéro (invité compris).
+ * Numéro seul → vue limitée (statut, articles, total) ; numéro + code → vue complète
+ * (nom, adresse, GPS, livreur). L'API ne renvoie jamais le code de livraison ici.
+ * Renvoie null si introuvable ou si le code est faux. Trop de codes faux pour cette
+ * commande, ou trop de recherches → ApiError 429 (message en français : errorMessage()).
+ */
 export async function apiTrackOrder(orderId: string, deliveryCode?: string): Promise<any | null> {
-  const supabase = getSupabase();
-  const code = deliveryCode?.trim();
-  const { data, error } = await supabase.rpc('track_order', {
-    p_order_id: orderId.trim().toUpperCase(),
-    p_delivery_code: code ? code : null,
-  });
-  if (error || !data) return null;
-  return data;
+  try {
+    const res = await http.post<Wrapped<any>>('/orders/track', {
+      order_id: orderId.trim().toUpperCase(),
+      delivery_code: deliveryCode?.trim() || undefined,
+    });
+    const d = res.data;
+    return {
+      id: d.id,
+      status: d.status,
+      city: d.city,
+      paymentMethod: d.payment_method,
+      totalPrice: d.total_price,
+      createdAt: d.created_at,
+      limited: !!d.limited,
+      customerName: d.customer_name,
+      address: d.address,
+      gps_lat: d.gps_lat,
+      gps_lng: d.gps_lng,
+      livreur: d.livreur ?? null,
+      items: d.items ?? [],
+    };
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 404 || err.status === 422)) return null;
+    throw err;
+  }
 }
 
-// Livreur : liste de ses livraisons assignées SANS le code de livraison.
-// Passe par la fonction SECURITY DEFINER get_livreur_orders (la RLS n'autorise
-// plus le livreur à lire orders directement → le code ne lui est jamais exposé).
+/**
+ * Commandes visibles par l'utilisateur connecté : les siennes (client),
+ * ou toutes (admin, via /admin/orders).
+ */
+export async function apiGetOrders(scope: 'mine' | 'admin' = 'mine'): Promise<Order[]> {
+  const path = scope === 'admin' ? '/admin/orders' : '/orders';
+  const res = await http.get<{ data: any[] }>(path, { query: { per_page: 200 } });
+  return res.data.map(toOrder);
+}
+
+export async function apiGetOrder(orderId: string): Promise<Order | undefined> {
+  try {
+    const res = await http.get<Wrapped<any>>(`/orders/${encodeURIComponent(orderId)}`);
+    return toOrder(res.data);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return undefined;
+    throw err;
+  }
+}
+
+// ─── Livreur ───
+
+/**
+ * Livraisons assignées au livreur connecté. L'API (DeliveryResource) ne renvoie que l'utile :
+ * ni code de livraison, ni numéro ou preuve de paiement. Commande livrée ou annulée :
+ * téléphone, adresse et GPS du client arrivent vides.
+ */
 export async function apiGetLivreurOrders(): Promise<Order[]> {
-  const supabase = getSupabase();
-  const { data, error } = await supabase.rpc('get_livreur_orders');
-  if (error || !data) return [];
-  return (data as any[]).map((o) => rowToOrder(o, o.items || []));
+  const res = await http.get<{ data: any[] }>('/deliveries');
+  return res.data.map(toOrder);
 }
 
-// Livreur : validation de livraison côté SERVEUR. Le code est vérifié dans
-// confirm_delivery (SECURITY DEFINER) — jamais comparé dans l'app du livreur.
-// Renvoie true si validé, false si code incorrect / commande introuvable.
+export type DeliveryConfirmation = { ok: true } | { ok: false; message: string };
+
+/**
+ * Validation de livraison : le code est vérifié par l'API (5 essais au maximum par commande).
+ * Code faux ou champ invalide → { ok: false, message } à afficher sous le champ
+ * (le message indique les essais restants). Les autres refus (commande pas en livraison,
+ * trop d'essais, réseau) sont levés en ApiError : à afficher avec errorMessage().
+ */
 export async function apiConfirmDelivery(
   orderId: string,
   deliveryCode: string,
   receivedBy: string,
-): Promise<boolean> {
-  const supabase = getSupabase();
-  const { data, error } = await supabase.rpc('confirm_delivery', {
-    p_order_id: orderId,
-    p_delivery_code: deliveryCode.trim(),
-    p_received_by: receivedBy.trim(),
-  });
-  if (error) return false;
-  return data === true;
+): Promise<DeliveryConfirmation> {
+  try {
+    await http.post(`/deliveries/${encodeURIComponent(orderId)}/confirm`, {
+      delivery_code: deliveryCode.trim(),
+      received_by: receivedBy.trim(),
+    });
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 422) {
+      return { ok: false, message: err.field('delivery_code') ?? err.field('received_by') ?? err.message };
+    }
+    throw err;
+  }
 }
 
-export async function apiGetOrders(): Promise<Order[]> {
-  const supabase = getSupabase();
-  // Fetch orders
-  const { data: orders, error: ordersError } = await supabase
-    .from('orders')
-    .select('*')
-    .order('created_at', { ascending: false });
-
-  if (ordersError || !orders) return [];
-
-  // Fetch all order items
-  const orderIds = orders.map((o: any) => o.id);
-  const { data: items, error: itemsError } = await supabase
-    .from('order_items')
-    .select('*')
-    .in('order_id', orderIds);
-
-  if (itemsError || !items) return orders.map((o: any) => rowToOrder(o, []));
-
-  // Group items by order_id
-  const itemsByOrder: Record<string, any[]> = {};
-  items.forEach((item: any) => {
-    if (!itemsByOrder[item.order_id]) itemsByOrder[item.order_id] = [];
-    itemsByOrder[item.order_id].push(item);
-  });
-
-  return orders.map((o: any) => rowToOrder(o, itemsByOrder[o.id] || []));
-}
-
-export async function apiGetOrder(orderId: string): Promise<Order | undefined> {
-  const supabase = getSupabase();
-  const { data: order, error } = await supabase
-    .from('orders')
-    .select('*')
-    .eq('id', orderId)
-    .single();
-
-  if (error || !order) return undefined;
-
-  const { data: items } = await supabase
-    .from('order_items')
-    .select('*')
-    .eq('order_id', orderId);
-
-  return rowToOrder(order, items || []);
-}
+// ─── Administration des commandes ───
 
 export async function apiUpdateOrderStatus(orderId: string, status: OrderStatus): Promise<Order | null> {
-  const supabase = getSupabase();
-  const now = new Date().toISOString();
-
-  const { data, error } = await supabase
-    .from('orders')
-    .update({ status, updated_at: now })
-    .eq('id', orderId)
-    .select()
-    .single();
-
-  if (error || !data) return null;
-
-  const { data: items } = await supabase
-    .from('order_items')
-    .select('*')
-    .eq('order_id', orderId);
-
-  return rowToOrder(data, items || []);
+  const res = await http.patch<Wrapped<any>>(`/admin/orders/${encodeURIComponent(orderId)}/status`, { status });
+  return toOrder(res.data);
 }
 
-export async function apiUpdateOrder(orderId: string, updates: Partial<Omit<Order, 'id' | 'createdAt'>>): Promise<Order | null> {
-  const supabase = getSupabase();
-  const now = new Date().toISOString();
-  const updateData: any = { updated_at: now };
-
-  if (updates.userId !== undefined) updateData.user_id = updates.userId;
-  if (updates.customerName !== undefined) updateData.customer_name = updates.customerName;
-  if (updates.customerPhone !== undefined) updateData.customer_phone = updates.customerPhone;
-  if (updates.address !== undefined) updateData.address = updates.address;
-  if (updates.city !== undefined) updateData.city = updates.city;
-  if (updates.gps_lat !== undefined) updateData.gps_lat = updates.gps_lat;
-  if (updates.gps_lng !== undefined) updateData.gps_lng = updates.gps_lng;
-  if (updates.paymentMethod !== undefined) updateData.payment_method = updates.paymentMethod;
-  if (updates.paymentPhone !== undefined) updateData.payment_phone = updates.paymentPhone;
-  if (updates.totalPrice !== undefined) updateData.total_price = updates.totalPrice;
-  if (updates.status !== undefined) updateData.status = updates.status;
-  if (updates.livreurId !== undefined) updateData.livreur_id = updates.livreurId;
-  if (updates.receivedBy !== undefined) updateData.received_by = updates.receivedBy;
-  // Payment proof fields
-  if (updates.paymentProofUrl !== undefined) updateData.payment_proof_url = updates.paymentProofUrl;
-  if (updates.paymentProofFileName !== undefined) updateData.payment_proof_file_name = updates.paymentProofFileName;
-  if (updates.paymentProofUploadedAt !== undefined) updateData.payment_proof_uploaded_at = updates.paymentProofUploadedAt;
-
-  const { data, error } = await supabase
-    .from('orders')
-    .update(updateData)
-    .eq('id', orderId)
-    .select()
-    .single();
-
-  if (error || !data) return null;
-
-  // Update items if provided
-  if (updates.items && updates.items.length > 0) {
-    // Delete old items
-    await supabase.from('order_items').delete().eq('order_id', orderId);
-
-    // Insert new items
-    const newItems = updates.items.map(item => ({
-      order_id: orderId,
-      product_id: item.productId,
-      name: item.name,
-      price: item.price,
-      quantity: item.quantity,
-      unit: item.unit,
-    }));
-
-    await supabase.from('order_items').insert(newItems);
+/**
+ * Admin : modification d'une commande (coordonnées, livreur, articles…).
+ * Si des articles sont envoyés, l'API recalcule les prix et le total.
+ */
+export async function apiUpdateOrder(
+  orderId: string,
+  updates: Partial<Omit<Order, 'id' | 'createdAt'>>,
+): Promise<Order | null> {
+  const body: Record<string, unknown> = {};
+  if (updates.customerName !== undefined) body.customer_name = updates.customerName;
+  if (updates.customerPhone !== undefined) body.customer_phone = updates.customerPhone;
+  if (updates.address !== undefined) body.address = updates.address;
+  if (updates.city !== undefined) body.city = updates.city;
+  if (updates.gps_lat !== undefined) body.gps_lat = updates.gps_lat;
+  if (updates.gps_lng !== undefined) body.gps_lng = updates.gps_lng;
+  if (updates.paymentMethod !== undefined) body.payment_method = updates.paymentMethod;
+  if (updates.paymentPhone !== undefined) body.payment_phone = updates.paymentPhone;
+  if (updates.status !== undefined) body.status = updates.status;
+  if (updates.livreurId !== undefined) body.livreur_id = updates.livreurId || null;
+  if (updates.items !== undefined) {
+    body.items = updates.items.map((i) => ({ product_id: i.productId, quantity: i.quantity }));
   }
-
-  // Fetch updated order with items
-  const { data: items } = await supabase
-    .from('order_items')
-    .select('*')
-    .eq('order_id', orderId);
-
-  return rowToOrder(data, items || []);
+  const res = await http.patch<Wrapped<any>>(`/admin/orders/${encodeURIComponent(orderId)}`, body);
+  return toOrder(res.data);
 }
 
 export async function apiDeleteOrder(orderId: string): Promise<boolean> {
-  const supabase = getSupabase();
-  // order_items will be cascade deleted
-  const { error } = await supabase
-    .from('orders')
-    .delete()
-    .eq('id', orderId);
-
-  return !error;
+  await http.delete(`/admin/orders/${encodeURIComponent(orderId)}`);
+  return true;
 }
 
-// ─── Stats ───
+/** Admin : dépôt d'une preuve de paiement (image ou PDF, 5 Mo max, vérifié par l'API). */
+export async function apiUploadPaymentProof(orderId: string, file: Blob, fileName: string): Promise<Order> {
+  const form = new FormData();
+  form.append('file', file, fileName);
+  const res = await http.post<Wrapped<any>>(`/admin/orders/${encodeURIComponent(orderId)}/payment-proof`, form);
+  return toOrder(res.data);
+}
+
+/** Admin : suppression de la preuve de paiement (fichier et référence). */
+export async function apiDeletePaymentProof(orderId: string): Promise<Order> {
+  const res = await http.delete<Wrapped<any>>(`/admin/orders/${encodeURIComponent(orderId)}/payment-proof`);
+  return toOrder(res.data);
+}
+
+/** Admin : lien temporaire (quelques minutes) vers la preuve de paiement. */
+export async function apiGetPaymentProofUrl(orderId: string): Promise<string> {
+  const res = await http.get<{ url: string }>(`/admin/orders/${encodeURIComponent(orderId)}/payment-proof`);
+  return res.url;
+}
+
+// ─── Statistiques (calculées par l'API, pas dans le navigateur) ───
 
 export interface DashboardStats {
   totalOrders: number;
@@ -326,34 +190,20 @@ export interface DashboardStats {
 }
 
 export async function apiGetStats(): Promise<DashboardStats> {
-  const supabase = getSupabase();
-  const { data: orders } = await supabase
-    .from('orders')
-    .select('status, total_price, created_at');
-
-  const list = orders || [];
-  const today = new Date().toISOString().split('T')[0];
-
-  const byStatus = list.reduce((acc: any, o: any) => {
-    acc[o.status] = (acc[o.status] || 0) + 1;
-    return acc;
-  }, {} as Record<OrderStatus, number>);
-
-  const todayOrders = list.filter((o: any) => o.created_at?.startsWith(today));
-  const todayRevenue = todayOrders.reduce((s: number, o: any) => s + (o.total_price || 0), 0);
-
+  const res = await http.get<Wrapped<any>>('/admin/stats');
+  const d = res.data;
   return {
-    totalOrders: list.length,
-    totalRevenue: list.reduce((s: number, o: any) => s + (o.total_price || 0), 0),
-    pendingOrders: list.filter((o: any) => o.status === 'en_attente' || o.status === 'confirmee').length,
-    deliveredOrders: list.filter((o: any) => o.status === 'livree').length,
-    todayOrders: todayOrders.length,
-    todayRevenue,
-    byStatus,
+    totalOrders: d.total_orders,
+    totalRevenue: d.total_revenue,
+    pendingOrders: d.pending_orders,
+    deliveredOrders: d.delivered_orders,
+    todayOrders: d.today_orders,
+    todayRevenue: d.today_revenue,
+    byStatus: d.by_status ?? {},
   };
 }
 
-// ─── Méthodes de paiement (config pilotée par l'admin) ───
+// ─── Méthodes de paiement (configurées par l'admin) ───
 
 // 'cash' = à la livraison · 'manual' = numéro + WhatsApp · 'link' = page de paiement hébergée (pay_url)
 export type PaymentMethodType = 'cash' | 'manual' | 'link';
@@ -368,17 +218,8 @@ export type PaymentMethodConfig = {
   payUrl: string | null;
 };
 
-// Toutes les méthodes, triées. Le checkout filtre `enabled` ; l'admin voit tout.
-// Lecture publique (RLS) → disponible aussi pour l'invité. Renvoie [] si la table
-// n'existe pas encore → l'UI bascule alors sur sa liste par défaut (pas de casse).
-export async function apiGetPaymentMethods(): Promise<PaymentMethodConfig[]> {
-  const supabase = getSupabase();
-  const { data, error } = await supabase
-    .from('payment_methods')
-    .select('*')
-    .order('sort_order', { ascending: true });
-  if (error || !data) return [];
-  return data.map((r: any) => ({
+function toPaymentMethod(r: any): PaymentMethodConfig {
+  return {
     id: r.id as PaymentMethod,
     label: r.label,
     description: r.description ?? '',
@@ -386,22 +227,37 @@ export async function apiGetPaymentMethods(): Promise<PaymentMethodConfig[]> {
     sortOrder: r.sort_order ?? 0,
     type: (r.type ?? 'manual') as PaymentMethodType,
     payUrl: r.pay_url ?? null,
-  }));
+  };
 }
 
-// Mise à jour d'une méthode (admin uniquement, verrouillé par la RLS).
+/**
+ * Toutes les méthodes, triées. Le checkout filtre `enabled` ; l'admin voit tout.
+ * Renvoie [] en cas d'échec : l'interface bascule alors sur sa liste par défaut.
+ */
+export async function apiGetPaymentMethods(): Promise<PaymentMethodConfig[]> {
+  try {
+    const res = await http.get<{ data: any[] }>('/payment-methods');
+    return res.data.map(toPaymentMethod);
+  } catch {
+    return [];
+  }
+}
+
 export async function apiUpdatePaymentMethod(
   id: PaymentMethod,
   updates: Partial<Omit<PaymentMethodConfig, 'id'>>,
 ): Promise<boolean> {
-  const supabase = getSupabase();
-  const patch: any = {};
+  const patch: Record<string, unknown> = {};
   if (updates.label !== undefined) patch.label = updates.label;
   if (updates.description !== undefined) patch.description = updates.description;
   if (updates.enabled !== undefined) patch.enabled = updates.enabled;
   if (updates.sortOrder !== undefined) patch.sort_order = updates.sortOrder;
   if (updates.type !== undefined) patch.type = updates.type;
   if (updates.payUrl !== undefined) patch.pay_url = updates.payUrl;
-  const { error } = await supabase.from('payment_methods').update(patch).eq('id', id);
-  return !error;
+  try {
+    await http.patch(`/admin/payment-methods/${id}`, patch);
+    return true;
+  } catch {
+    return false;
+  }
 }

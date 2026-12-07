@@ -11,7 +11,7 @@ const roleLabels: Record<UserRole, { label: string; emoji: string; color: string
 };
 
 export default function UserManagement({ onClose }: { onClose: () => void }) {
-  const { users, updateUser, deleteUser, user: currentUser } = useAuth();
+  const { users, updateUser, deleteUser } = useAuth();
   const { showToast } = useToast();
   const [search, setSearch] = useState('');
   const [filterRole, setFilterRole] = useState<UserRole | 'all'>('all');
@@ -70,7 +70,7 @@ export default function UserManagement({ onClose }: { onClose: () => void }) {
               <p className="text-xs text-gray-400">{stats.total} utilisateurs</p>
             </div>
           </div>
-          <button onClick={onClose} className="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors">
+          <button onClick={onClose} aria-label="Fermer" className="relative after:absolute after:-inset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors">
             <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>

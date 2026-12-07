@@ -1,10 +1,12 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
-import { User, RegisterInput, AuthContextType } from '../types/auth';
-import { getSupabase } from '../lib/supabaseClient';
+import type { User, RegisterInput, AuthContextType, PasswordRecovery, LivreurDetails, LivreurUpdateInput } from '../types/auth';
+import { onUnauthorized } from '../lib/http';
 import {
-  apiLogin, apiRegister, apiCreateUser, apiLogout, apiGetCurrentUser,
-  apiGetAllUsers, apiUpdateUser, apiDeleteUser, apiUpdateOwnPassword, apiUpdateLivreur,
+  apiLogin, apiRegister, apiLogout, apiGetCurrentUser, apiGetAllUsers, apiUpdateUser,
+  apiUpdateProfile, apiDeleteUser, apiUpdateOwnPassword, apiResetPassword,
+  apiLoginWithPhoneCode, apiVerifyOwnPhone,
 } from '../services/auth';
+import { apiCreateCourier, apiCreateUserAsAdmin, apiUpdateCourier } from '../services/couriers';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -12,39 +14,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [showAuth, setShowAuth] = useState(false);
-  const [initialized, setInitialized] = useState(false);
-  const [passwordRecovery, setPasswordRecovery] = useState(false);
+  // Les écrans s'affichent tout de suite (catalogue visible) pendant qu'on vérifie la session :
+  // plus d'écran blanc sur réseau lent. `authLoading` permet d'afficher un indicateur si besoin.
+  const [authLoading, setAuthLoading] = useState(true);
+  const [passwordRecovery, setPasswordRecovery] = useState<PasswordRecovery | null>(null);
 
   useEffect(() => {
-    const supabase = getSupabase();
-    apiGetCurrentUser().then(u => {
-      setUser(u);
-      setInitialized(true);
-    });
+    let cancelled = false;
+    apiGetCurrentUser()
+      .then((u) => { if (!cancelled) setUser(u); })
+      .catch(() => { /* hors ligne : on reste en invité, nouvel essai au prochain lancement */ })
+      .finally(() => { if (!cancelled) setAuthLoading(false); });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY') {
-        setPasswordRecovery(true);
-      }
-      // Recharge l'utilisateur courant à chaque changement de session.
-      apiGetCurrentUser().then(setUser);
-    });
-
-    return () => { sub.subscription.unsubscribe(); };
+    // Session expirée pendant l'utilisation (réponse 401 de l'API) → retour en invité.
+    const unsubscribe = onUnauthorized(() => setUser(null));
+    return () => { cancelled = true; unsubscribe(); };
   }, []);
 
   const refreshUsers = useCallback(async () => {
-    const data = await apiGetAllUsers();
-    setUsers(data);
+    try {
+      setUsers(await apiGetAllUsers());
+    } catch {
+      // l'écran admin affichera la liste vide ; pas de plantage
+    }
   }, []);
 
   useEffect(() => {
-    if (user?.role === 'admin') refreshUsers();
+    if (user?.role === 'admin') void refreshUsers();
+    else setUsers([]);
   }, [user?.role, refreshUsers]);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const u = await apiLogin(email, password);
+  const login = useCallback(async (identifier: string, password: string) => {
+    const u = await apiLogin(identifier, password);
     if (u) { setUser(u); setShowAuth(false); }
+    return u;
+  }, []);
+
+  const loginWithPhoneCode = useCallback(async (phone: string, code: string, name?: string) => {
+    const u = await apiLoginWithPhoneCode(phone, code, name);
+    setUser(u);
+    setShowAuth(false);
+    return u;
+  }, []);
+
+  const verifyOwnPhone = useCallback(async (phone: string, code: string) => {
+    const u = await apiVerifyOwnPhone(phone, code);
+    setUser(u);
     return u;
   }, []);
 
@@ -54,10 +69,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { user: u, needsConfirmation };
   }, []);
 
-  const createUser = useCallback(async (input: RegisterInput) => {
-    const u = await apiCreateUser(input);
-    refreshUsers();
-    return u;
+  // Admin : création d'un compte. Un livreur est créé avec son dossier d'identité en une requête.
+  const createUser = useCallback(async (input: RegisterInput, livreur?: LivreurDetails): Promise<User | null> => {
+    // Un livreur n'existe qu'avec son dossier (formulaire « Nouveau livreur » du tableau de bord).
+    if (input.role === 'livreur' && !livreur) {
+      throw new Error("Un livreur se crée depuis l'onglet Livreurs, avec sa pièce d'identité et son garant.");
+    }
+    const created = input.role === 'livreur' && livreur
+      ? await apiCreateCourier(input, livreur)
+      : await apiCreateUserAsAdmin(input);
+    void refreshUsers();
+    return created;
   }, [refreshUsers]);
 
   const logout = useCallback(async () => {
@@ -66,46 +88,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateUser = useCallback(async (id: string, updates: Partial<User>) => {
-    const updated = await apiUpdateUser(id, updates);
+    // Son propre profil → /auth/me ; le compte de quelqu'un d'autre → route admin.
+    const updated = id === user?.id ? await apiUpdateProfile(updates) : await apiUpdateUser(id, updates);
     if (updated && user?.id === id) setUser(updated);
-    refreshUsers();
+    if (user?.role === 'admin') void refreshUsers();
     return updated;
-  }, [user?.id, refreshUsers]);
+  }, [user?.id, user?.role, refreshUsers]);
 
-  const deleteUser = useCallback(async (id: string) => {
+  // Les erreurs remontent à l'écran (toast) : une suppression ratée n'est plus affichée comme réussie.
+  const deleteUser = useCallback(async (id: string): Promise<string | undefined> => {
     await apiDeleteUser(id);
-    refreshUsers();
-    return true;
+    void refreshUsers();
+    return undefined;
   }, [refreshUsers]);
 
-  const updateLivreur = useCallback(async (livreurId: string, updates: Partial<any>) => {
-    const success = await apiUpdateLivreur(livreurId, updates);
-    if (success) refreshUsers();
-    return success;
+  const updateLivreur = useCallback(async (livreurId: string, input: LivreurUpdateInput) => {
+    await apiUpdateCourier(livreurId, input);
+    void refreshUsers();
   }, [refreshUsers]);
 
-  const deleteLivreur = useCallback(async (livreurId: string) => {
-    await apiDeleteUser(livreurId);
-    refreshUsers();
-    return true;
-  }, [refreshUsers]);
-
-  const clearPasswordRecovery = useCallback(() => setPasswordRecovery(false), []);
-  const updateOwnPassword = useCallback(async (newPassword: string) => {
-    await apiUpdateOwnPassword(newPassword);
+  const updateOwnPassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    await apiUpdateOwnPassword(currentPassword, newPassword);
+    setUser((u) => (u ? { ...u, hasPassword: true } : u));
   }, []);
 
-  if (!initialized) return null;
+  const startPasswordRecovery = useCallback((token: string, email: string) => {
+    setPasswordRecovery({ token, email });
+  }, []);
+  const clearPasswordRecovery = useCallback(() => setPasswordRecovery(null), []);
+
+  const resetPassword = useCallback(async (newPassword: string) => {
+    if (!passwordRecovery) throw new Error('Lien de réinitialisation manquant ou expiré.');
+    await apiResetPassword(passwordRecovery.token, passwordRecovery.email, newPassword);
+    setPasswordRecovery(null);
+  }, [passwordRecovery]);
 
   return (
     <AuthContext.Provider value={{
-      user, users, login, register, createUser, logout, updateUser, deleteUser, updateLivreur, deleteLivreur,
+      user, users, login, loginWithPhoneCode, verifyOwnPhone, register, createUser, logout, updateUser,
+      deleteUser, updateLivreur, deleteLivreur: deleteUser,
       isLoggedIn: !!user,
       isAdmin: user?.role === 'admin',
       isLivreur: user?.role === 'livreur',
       isClient: user?.role === 'client',
+      authLoading,
       showAuth, setShowAuth,
-      passwordRecovery, clearPasswordRecovery, updateOwnPassword,
+      passwordRecovery, startPasswordRecovery, clearPasswordRecovery, resetPassword,
+      updateOwnPassword,
     }}>
       {children}
     </AuthContext.Provider>

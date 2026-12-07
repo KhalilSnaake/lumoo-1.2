@@ -2,6 +2,32 @@
 
 Monorepo npm workspaces : `packages/core` (logique partagée), `apps/web` (Vite + Tailwind), `apps/mobile` (Expo Router + NativeWind). UI séparée par plateforme, logique partagée. E-commerce Mali ; la commande passe par **WhatsApp**.
 
+## État du projet
+
+Où on en est, installation chez un collègue et sprints prévus : `docs/ETAT_PROJET.md`.
+L'agent `darlie` (`.claude/agents/`) le lit et le tient à jour : l'utiliser en début de session
+et après un commit, un push ou une décision.
+
+## Équipe d'agents (`.claude/agents/`)
+
+La conversation principale joue le rôle de chef d'orchestre : un agent n'en appelle pas un autre.
+
+| Agent | Rôle | Écrit dans |
+|---|---|---|
+| `darlie` | installation, mémoire, sprints | `docs/ETAT_PROJET.md`, `.env` |
+| `khalil` | code web, mobile et API | le code (sans commit) |
+| `sarah` | parcours dans le navigateur, retours de test | « Retours de test » d'ETAT_PROJET |
+| `seydou` | audit et failles, en local seulement | rien : il rend un rapport |
+| `zeynab` | contenus, fiche Play Store, scénarios vidéo | `docs/marketing/` |
+
+Cycle type d'une correction :
+1. Sarah ou Seydou trouve le problème.
+2. Khalil corrige.
+3. Sarah ou Seydou revérifie.
+4. `darlie` met à jour l'état.
+
+Commit et push seulement sur demande de la personne.
+
 ## Règle d'or : utiliser le skill `ui-ux-pro-max` pour TOUT travail UI
 
 Avant de concevoir/coder un écran ou un composant, ou de revoir du design :

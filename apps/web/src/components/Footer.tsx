@@ -1,7 +1,7 @@
 import Logo from './Logo';
 import { OrangeMoneyLogo, WaveLogo, CashLogo } from './PaymentLogos';
 import type { Product, Category } from '@lumoo/core';
-import { LEGAL_DOC_LINKS } from '@lumoo/core';
+import { LEGAL_DOC_LINKS, useSearch } from '@lumoo/core';
 
 export default function Footer({
   onOpenTracker,
@@ -14,6 +14,15 @@ export default function Footer({
   products?: Product[];
   categories?: Category[];
 }) {
+  const { setSearch, setSelectedCategory } = useSearch();
+
+  // Affiche la grille filtrée sur la catégorie (ou tous les produits), puis y fait défiler.
+  const showCategory = (category: number | 'all') => {
+    setSearch('');
+    setSelectedCategory(category);
+    document.getElementById('produits')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
   // Compute product counts per category
   const categoryCounts = products.reduce<Record<number, number>>((acc, p) => {
     if (p.published === false) return acc;
@@ -49,7 +58,7 @@ export default function Footer({
 
           {/* Links */}
           <div>
-            <h4 className="font-bold text-white mb-4 text-sm">Produits</h4>
+            <h3 className="font-bold text-white mb-4 text-sm">Produits</h3>
             <ul className="space-y-2 text-sm">
               {topCategories.length > 0 ? (
                 topCategories.map((cat) => (
@@ -58,10 +67,7 @@ export default function Footer({
                       href={`#produits/${cat.slug || cat.id}`}
                       onClick={(e) => {
                         e.preventDefault();
-                        const section = document.getElementById('produits');
-                        if (section) {
-                          section.scrollIntoView({ behavior: 'smooth' });
-                        }
+                        showCategory(cat.id);
                       }}
                       className="hover:text-green-400 transition-colors"
                     >
@@ -70,19 +76,23 @@ export default function Footer({
                   </li>
                 ))
               ) : (
-                <>
-                  <li><a href="#" className="hover:text-green-400 transition-colors">Riz & Céréales</a></li>
-                  <li><a href="#" className="hover:text-green-400 transition-colors">Huiles & Graisses</a></li>
-                  <li><a href="#" className="hover:text-green-400 transition-colors">Sucre & Douceurs</a></li>
-                  <li><a href="#" className="hover:text-green-400 transition-colors">Légumes Frais</a></li>
-                </>
+                // Catalogue pas encore chargé (ou vide) : un seul lien, qui fonctionne.
+                <li>
+                  <a
+                    href="#produits"
+                    onClick={(e) => { e.preventDefault(); showCategory('all'); }}
+                    className="hover:text-green-400 transition-colors"
+                  >
+                    Tous nos produits
+                  </a>
+                </li>
               )}
             </ul>
           </div>
 
           {/* Payment */}
           <div>
-            <h4 className="font-bold text-white mb-4 text-sm">Paiement</h4>
+            <h3 className="font-bold text-white mb-4 text-sm">Paiement</h3>
               <ul className="space-y-4 text-sm">
                 <li className="flex items-center gap-3">
                   <OrangeMoneyLogo className="w-7 h-7 shadow-sm border border-gray-700" />
@@ -101,7 +111,7 @@ export default function Footer({
 
           {/* Contact */}
           <div>
-            <h4 className="font-bold text-white mb-4 text-sm">Contact</h4>
+            <h3 className="font-bold text-white mb-4 text-sm">Contact</h3>
             <ul className="space-y-2 text-sm">
               <li className="flex items-center gap-2">
                 <span>📞</span> +223 84 00 72 00
@@ -120,7 +130,7 @@ export default function Footer({
             {/* Suivi commande */}
             <button
               onClick={onOpenTracker}
-              className="mt-4 w-full px-4 py-2.5 bg-green-600 hover:bg-green-500 text-white text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2"
+              className="mt-4 w-full px-4 py-2.5 bg-green-700 hover:bg-green-600 text-white text-xs font-bold rounded-xl min-h-11 transition-all flex items-center justify-center gap-2"
             >
               📍 Suivre ma commande
             </button>
@@ -147,7 +157,7 @@ export default function Footer({
         </div>
 
         {/* Bottom */}
-        <div className="mt-6 flex flex-col sm:flex-row justify-between items-center text-xs text-gray-500">
+        <div className="mt-6 flex flex-col sm:flex-row justify-between items-center text-xs text-gray-400">
           <p>© 2025 Lumoo. Tous droits réservés.</p>
           <div className="flex items-center gap-3 mt-2 sm:mt-0">
             <p>Fait avec 💚 au Mali</p>

@@ -9,9 +9,11 @@ import {
   type TextInputProps,
   View,
 } from "react-native";
-import { ArrowLeft, Eye, EyeOff, Lock, Mail, Phone, User } from "lucide-react-native";
-import { router } from "expo-router";
-import { apiRequestPasswordReset, useAuth, LEGAL_DOC_LINKS } from "@lumoo/core";
+import { ArrowLeft, Eye, EyeOff, KeyRound, Lock, Mail, MessageCircle, Phone, User } from "lucide-react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { apiRequestPasswordReset, useAuth, usePhoneCode, LEGAL_DOC_LINKS } from "@lumoo/core";
+import { MaliPhoneInput } from "./MaliPhoneInput";
+import { PhoneCodeBox } from "./phone-verification";
 import { HomeBanner } from "./ad-banner";
 
 type Mode = "login" | "register" | "reset";
@@ -25,7 +27,24 @@ const CARD_SHADOW = {
 } as const;
 
 export function AuthForm() {
-  const { login, register } = useAuth();
+  const { login, register, loginWithPhoneCode } = useAuth();
+  // « Retrouver mes commandes avec mon numéro » (onglet Commandes) ouvre directement le code.
+  const params = useLocalSearchParams<{ connexion?: string }>();
+  const [loginMethod, setLoginMethod] = useState<"password" | "code">(params.connexion === "code" ? "code" : "password");
+  useEffect(() => {
+    if (params.connexion === "code") setLoginMethod("code");
+  }, [params.connexion]);
+
+  // Connexion par code WhatsApp : ouvre (ou crée) le compte lié au numéro.
+  const [codePhone, setCodePhone] = useState("");
+  const submitCode = useCallback(
+    async (normalized: string, code: string) => {
+      await loginWithPhoneCode(normalized, code);
+      return true as const;
+    },
+    [loginWithPhoneCode],
+  );
+  const phoneCode = usePhoneCode(codePhone, submitCode);
 
   const [mode, setMode] = useState<Mode>("login");
   const [name, setName] = useState("");
@@ -99,7 +118,8 @@ export function AuthForm() {
     setError(null);
     setInfo(null);
 
-    const mail = email.trim().toLowerCase();
+    // Connexion : e-mail OU numéro de téléphone (vérifié par code). Inscription / oubli : e-mail.
+    const mail = !isRegister && !isReset && !email.includes("@") ? email.trim() : email.trim().toLowerCase();
 
     if (isReset) {
       if (!mail) {
@@ -122,7 +142,7 @@ export function AuthForm() {
     }
 
     if (!mail || !password) {
-      setError("Renseigne ton email et ton mot de passe.");
+      setError(isRegister ? "Renseigne ton email et ton mot de passe." : "Renseigne ton e-mail (ou ton numéro) et ton mot de passe.");
       return;
     }
     if (isRegister && (!name.trim() || !phone.trim())) {
@@ -158,7 +178,7 @@ export function AuthForm() {
         }
       } else {
         const u = await login(mail, password);
-        if (!u) setError("Email ou mot de passe incorrect.");
+        if (!u) setError("Identifiant ou mot de passe incorrect.");
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Une erreur est survenue. Réessaie.");
@@ -231,6 +251,37 @@ export function AuthForm() {
             </View>
           )}
 
+          {!isRegister && !isReset ? (
+            <View accessibilityRole="tablist" className="mb-4 flex-row gap-1 rounded-2xl bg-gray-100 p-1">
+              <MethodTab
+                label="Mot de passe"
+                icon={<KeyRound size={18} color={loginMethod === "password" ? "#15803d" : "#4B5563"} />}
+                active={loginMethod === "password"}
+                onPress={() => { setLoginMethod("password"); setError(null); }}
+              />
+              <MethodTab
+                label="Code WhatsApp"
+                icon={<MessageCircle size={18} color={loginMethod === "code" ? "#15803d" : "#4B5563"} />}
+                active={loginMethod === "code"}
+                onPress={() => { setLoginMethod("code"); setError(null); }}
+              />
+            </View>
+          ) : null}
+
+          {!isRegister && !isReset && loginMethod === "code" ? (
+            <View className="gap-3">
+              <MaliPhoneInput value={codePhone} onChange={setCodePhone} label="Numéro de téléphone (WhatsApp)" />
+              <PhoneCodeBox
+                code={phoneCode}
+                phoneReady={codePhone.replace(/\D/g, "").length >= 11}
+                title="Connexion sans mot de passe"
+                description="Reçois un code à 6 chiffres sur WhatsApp. Si tu as déjà commandé avec ce numéro, tu retrouveras tes commandes."
+                verifyLabel="Se connecter"
+                verifiedText="Connecté"
+              />
+            </View>
+          ) : (
+          <>
           <Text className="mb-4 text-gray-500">
             {isReset
               ? "Entre ton email, on t'envoie un lien pour réinitialiser ton mot de passe."
@@ -251,14 +302,15 @@ export function AuthForm() {
             />
           )}
           <Field
-            label="Email"
+            label={isRegister || isReset ? "Email" : "E-mail ou numéro de téléphone"}
             icon={<Mail size={18} color="#9CA3AF" />}
             value={email}
             onChangeText={setEmail}
-            placeholder="ton@email.com"
-            keyboardType="email-address"
+            placeholder={isRegister || isReset ? "ton@email.com" : "ton@email.com ou 70 11 22 33"}
+            keyboardType={isRegister || isReset ? "email-address" : "default"}
             autoCapitalize="none"
-            autoComplete="email"
+            autoCorrect={false}
+            autoComplete={isRegister || isReset ? "email" : "username"}
             onFocusNode={handleFieldFocus}
           />
           {isRegister && (
@@ -387,6 +439,8 @@ export function AuthForm() {
               <Text className="font-semibold text-brand">Retour à la connexion</Text>
             </Pressable>
           )}
+          </>
+          )}
         </View>
         )}
 
@@ -405,6 +459,20 @@ function Segment({ label, active, onPress }: { label: string; active: boolean; o
       className={`h-10 flex-1 items-center justify-center rounded-xl ${active ? "bg-white" : ""}`}
     >
       <Text className={`font-display ${active ? "text-brand" : "text-gray-500"}`}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function MethodTab({ label, icon, active, onPress }: { label: string; icon: ReactNode; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: active }}
+      className={`min-h-11 flex-1 flex-row items-center justify-center gap-2 rounded-xl px-2 ${active ? "bg-white" : ""}`}
+    >
+      {icon}
+      <Text className={`font-display-semibold text-sm ${active ? "text-green-800" : "text-gray-600"}`}>{label}</Text>
     </Pressable>
   );
 }

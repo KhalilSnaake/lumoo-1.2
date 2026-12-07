@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getSupabase } from '@lumoo/core';
+import { apiSendContactMessage, errorMessage } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
 
 export default function ContactForm({ onClose }: { onClose: () => void }) {
@@ -19,45 +19,19 @@ export default function ContactForm({ onClose }: { onClose: () => void }) {
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
-    const supabase = getSupabase();
     e.preventDefault();
+    if (!formData.name || !formData.email || !formData.message) {
+      showToast('Veuillez remplir tous les champs obligatoires', 'error');
+      return;
+    }
     setIsSubmitting(true);
-
     try {
-      // Validate form
-      if (!formData.name || !formData.email || !formData.message) {
-        showToast('Veuillez remplir tous les champs obligatoires', 'error');
-        return;
-      }
-
-      // Send to Supabase
-      const { error } = await supabase
-        .from('contact_messages')
-        .insert([
-          {
-            name: formData.name,
-            email: formData.email,
-            phone: formData.phone,
-            subject: formData.subject,
-            message: formData.message,
-            created_at: new Date().toISOString()
-          }
-        ]);
-
-      if (error) throw error;
-
+      await apiSendContactMessage(formData);
       showToast('Votre message a été envoyé avec succès ! Nous vous répondrons dans les plus brefs délais.', 'success');
-      setFormData({
-        name: '',
-        email: '',
-        phone: '',
-        subject: '',
-        message: ''
-      });
+      setFormData({ name: '', email: '', phone: '', subject: '', message: '' });
       onClose();
-    } catch (err: any) {
-      console.error('Erreur lors de l\'envoi du message:', err);
-      showToast('Erreur lors de l\'envoi du message: ' + err.message, 'error');
+    } catch (err) {
+      showToast(errorMessage(err, "Le message n'a pas pu être envoyé. Réessayez."), 'error');
     } finally {
       setIsSubmitting(false);
     }

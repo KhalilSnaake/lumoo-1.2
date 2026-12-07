@@ -1,11 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
-import { useAuth, useOrders, getSupabase, apiGetLivreurOrders, apiConfirmDelivery, apiDeleteOwnAccount } from '@lumoo/core';
+import { useAuth, useOrders, apiGetLivreurOrders, apiConfirmDelivery, apiDeleteOwnAccount, apiUploadImage, errorMessage, formatMaliPhone, ApiError } from '@lumoo/core';
 import type { Order, OrderStatus } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
 import Logo from './Logo';
 import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from './PaymentLogos';
 import MaliPhoneInput from './MaliPhoneInput';
+import OwnPhoneVerification from './OwnPhoneVerification';
 import LocationPicker from './LocationPicker';
+import { SkeletonGroup, OrderCardSkeleton, repeat } from './Skeleton';
 
 const statusLabels: Record<OrderStatus, { label: string; color: string; bg: string; emoji: string }> = {
   en_attente: { label: 'En attente', color: 'text-yellow-700', bg: 'bg-yellow-100', emoji: '⏳' },
@@ -23,35 +25,92 @@ const paymentLogos = {
   livraison: <CashLogo className="w-4 h-4" />,
 };
 
+// Formulaire « Modifier mon profil » : une erreur par champ, affichée SOUS le champ (persistante),
+// liée par aria-describedby, champ marqué aria-invalid, et focus ramené sur le premier champ en erreur.
+type ProfileField = 'name' | 'email' | 'phone' | 'address' | 'city' | 'gps' | 'password' | 'current_password' | 'form';
+type ProfileErrors = Partial<Record<ProfileField, string>>;
+
+/** Ordre du formulaire : le focus va au premier champ en erreur. `form` = message général près du bouton. */
+const PROFILE_FIELD_IDS: [ProfileField, string][] = [
+  ['name', 'profile-name'],
+  ['email', 'profile-email'],
+  ['phone', 'profile-phone'],
+  ['address', 'profile-address'],
+  ['city', 'profile-city'],
+  ['gps', 'profile-gps-title'],
+  ['password', 'profile-password'],
+  ['current_password', 'profile-current-password'],
+  ['form', 'profile-form-error'],
+];
+
+/** Champs renvoyés par l'API (422) → champ du formulaire. */
+const API_PROFILE_FIELDS: Record<string, ProfileField> = {
+  name: 'name', email: 'email', phone: 'phone', address: 'address', city: 'city',
+  gps_lat: 'gps', gps_lng: 'gps', avatar: 'form', password: 'password', current_password: 'current_password',
+};
+
+function profileErrorsFrom(err: unknown, fallback: string): ProfileErrors {
+  const errors: ProfileErrors = {};
+  if (err instanceof ApiError) {
+    for (const [key, messages] of Object.entries(err.fieldErrors)) {
+      const field = API_PROFILE_FIELDS[key];
+      if (field && messages?.[0] && !errors[field]) errors[field] = messages[0];
+    }
+  }
+  if (Object.keys(errors).length === 0) errors.form = errorMessage(err, fallback);
+  return errors;
+}
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p id={id} className="mt-1.5 flex items-start gap-1.5 text-sm font-semibold text-red-700">
+      {/* Icône Lucide « circle-alert » */}
+      <svg aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line x1="12" x2="12.01" y1="16" y2="16" /></svg>
+      <span>{message}</span>
+    </p>
+  );
+}
+
+/** aria-describedby : texte d'aide éventuel + message d'erreur s'il y en a un. */
+function describedBy(...ids: (string | false | undefined)[]): string | undefined {
+  const list = ids.filter(Boolean).join(' ');
+  return list || undefined;
+}
+
 export default function UserDashboard({ onClose, initialOrderId }: { onClose: () => void; initialOrderId?: string }) {
   const { user, logout, updateUser, updateOwnPassword } = useAuth();
-  const { orders, refreshOrders } = useOrders();
+  const { orders, refreshOrders, loading: ordersLoading } = useOrders();
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<'profile' | 'orders'>('orders');
   const [editingProfile, setEditingProfile] = useState(false);
   const [livreurOrders, setLivreurOrders] = useState<Order[]>([]);
+  const [livreurLoading, setLivreurLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
   
   // Profile edit form state
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
+  const [editEmail, setEditEmail] = useState('');
   const [editPassword, setEditPassword] = useState('');
+  const [editCurrentPassword, setEditCurrentPassword] = useState('');
   const [editAvatar, setEditAvatar] = useState('');
   const [editAddress, setEditAddress] = useState('');
   const [editCity, setEditCity] = useState('');
   const [editGps, setEditGps] = useState<{ lat?: number | null; lng?: number | null }>({});
   const [showPassword, setShowPassword] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
+  const [profileErrors, setProfileErrors] = useState<ProfileErrors>({});
+const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     refreshOrders();
   }, [refreshOrders]);
 
-  // Livreur : ses livraisons proviennent de get_livreur_orders (sans le code de
-  // livraison), pas de la table orders (la RLS ne l'autorise plus au livreur).
-  const reloadLivreurOrders = () => apiGetLivreurOrders().then(setLivreurOrders);
+  // Livreur : ses livraisons viennent de GET /deliveries, qui ne renvoie jamais
+  // le code de livraison (c'est le client qui le donne à la remise).
+  const reloadLivreurOrders = () => apiGetLivreurOrders().then(setLivreurOrders).finally(() => setLivreurLoading(false));
   useEffect(() => {
     if (user?.role === 'livreur') reloadLivreurOrders();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -65,12 +124,17 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
     if (user) {
       setEditName(user.name);
       setEditPhone(user.phone);
+      setEditEmail(user.email || user.pendingEmail || '');
       setEditAvatar(user.avatar);
       setEditAddress(user.address || '');
       setEditCity(user.city || '');
       setEditGps({ lat: user.gps_lat, lng: user.gps_lng });
     }
   }, [user, editingProfile]);
+
+  useEffect(() => {
+    setProfileErrors({});
+  }, [editingProfile]);
 
   if (!user) return null;
 
@@ -79,6 +143,10 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
     : user.role === 'livreur'
     ? livreurOrders
     : [];
+
+  // Premier chargement seulement : une actualisation garde la liste affichée.
+  const ordersAreLoading = myOrders.length === 0
+    && (user.role === 'livreur' ? livreurLoading : user.role === 'client' && ordersLoading);
 
   const handleDeleteAccount = async () => {
     if (!window.confirm("Supprimer définitivement votre compte ? Votre profil et votre compte de connexion seront supprimés. Vos commandes passées seront dissociées de votre compte.")) return;
@@ -99,50 +167,67 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
   const fmtDate = (d: string) => new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const supabase = getSupabase();
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) { showToast('Image trop lourde (max 2Mo)', 'error'); return; }
 
     setIsUploading(true);
-    const fileExt = file.name.split('.').pop();
-    const fileName = `avatars/${user.id}-${Math.random()}.${fileExt}`;
-
     try {
-      const { error: uploadError } = await supabase.storage.from('images').upload(fileName, file);
-      if (uploadError) throw uploadError;
-      
-      const { data: { publicUrl } } = supabase.storage.from('images').getPublicUrl(fileName);
-      
-      // Mettre à jour l'état local
-      setEditAvatar(publicUrl);
-      
-      // Facultatif : Sauvegarder immédiatement dans la base pour plus de sécurité
-      await updateUser(user.id, { avatar: publicUrl });
-      
+      // L'API vérifie le vrai type du fichier, redimensionne l'image et renvoie son URL.
+      const url = await apiUploadImage('avatar', file, file.name);
+      setEditAvatar(url);
+      await updateUser(user.id, { avatar: url });
       showToast('Photo de profil mise à jour ✅');
-    } catch (err: any) {
-      console.error('Upload error:', err);
-      showToast('Erreur : ' + (err.message || 'Problème de connexion'), 'error');
+    } catch (err) {
+      showToast(errorMessage(err, "La photo n'a pas pu être envoyée."), 'error');
     } finally {
       setIsUploading(false);
     }
   };
 
+  /** Affiche les erreurs sous les champs et ramène le focus (et l'écran) sur le premier en erreur. */
+  const showProfileErrors = (errors: ProfileErrors) => {
+    setProfileErrors(errors);
+    const first = PROFILE_FIELD_IDS.find(([field]) => errors[field]);
+    if (!first) return;
+    requestAnimationFrame(() => {
+      const el = document.getElementById(first[1]);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center' });
+      el.focus({ preventScroll: true });
+    });
+  };
+
+  const clearProfileError = (field: ProfileField) => {
+    if (profileErrors[field] || profileErrors.form) setProfileErrors(({ [field]: _removed, form: _form, ...rest }) => rest);
+  };
+
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editName.trim() || !editPhone) return;
-    
-    if (editPassword && editPassword.length < 6) {
-      showToast('Le mot de passe doit faire au moins 6 caractères', 'error');
+    const localErrors: ProfileErrors = {};
+    if (!editName.trim()) localErrors.name = 'Saisissez votre nom complet.';
+    if (!user.phoneVerified && editPhone.replace(/\D/g, '').length < 11) localErrors.phone = 'Saisissez les 8 chiffres de votre numéro.';
+    if (editPassword && editPassword.length < 8) localErrors.password = 'Le mot de passe doit faire au moins 8 caractères.';
+    // Compte créé par code WhatsApp : il définit son premier mot de passe sans « mot de passe actuel ».
+    if (editPassword && user.hasPassword && !editCurrentPassword) localErrors.current_password = 'Saisissez votre mot de passe actuel pour le changer.';
+    if (Object.keys(localErrors).length > 0) {
+      showProfileErrors(localErrors);
       return;
     }
+    setProfileErrors({});
+
+    const typedEmail = editEmail.trim().toLowerCase();
+    const newPendingEmail = !user.email && typedEmail && typedEmail !== user.pendingEmail ? typedEmail : '';
 
     setIsSaving(true);
     try {
       const result = await updateUser(user.id, {
         name: editName.trim(),
-        phone: editPhone,
+        // Un compte sans e-mail peut en ajouter un : il reste « en attente » jusqu'au clic sur le
+        // lien de confirmation reçu à cette adresse (il ne se change plus ensuite).
+        email: newPendingEmail || undefined,
+        // Un numéro vérifié ne change que par un nouveau code (section « Changer de numéro »).
+        phone: user.phoneVerified ? undefined : editPhone,
         avatar: editAvatar,
         address: editAddress.trim(),
         city: editCity,
@@ -153,21 +238,21 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
 
       if (editPassword) {
         try {
-          await updateOwnPassword(editPassword);
+          await updateOwnPassword(editCurrentPassword, editPassword);
         } catch (error) {
-          showToast(
-            'Profil enregistré, mais le mot de passe n’a pas pu être modifié : '
-              + (error instanceof Error ? error.message : 'réessayez.'),
-            'error',
-          );
+          const errors = profileErrorsFrom(error, 'Le mot de passe n’a pas pu être modifié. Réessayez.');
+          showProfileErrors({ ...errors, form: 'Profil enregistré, mais le mot de passe n’a pas été modifié' + (errors.form ? ' : ' + errors.form : '.') });
           return;
         }
       }
-      showToast('Profil mis à jour ✅');
+      showToast(newPendingEmail
+        ? `Profil mis à jour. Ouvrez le lien envoyé à ${newPendingEmail} pour confirmer l'adresse.`
+        : 'Profil mis à jour ✅');
       setEditingProfile(false);
       setEditPassword('');
+      setEditCurrentPassword('');
     } catch (error) {
-      showToast('Erreur : ' + (error instanceof Error ? error.message : 'Impossible de mettre à jour le profil.'), 'error');
+      showProfileErrors(profileErrorsFrom(error, 'Impossible de mettre à jour le profil. Réessayez.'));
     } finally {
       setIsSaving(false);
     }
@@ -189,7 +274,7 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
               <p className="text-xs text-gray-400 capitalize">{user.role} Lumoo</p>
             </div>
           </a>
-          <button onClick={onClose} className="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors">
+          <button onClick={onClose} aria-label="Fermer" className="relative after:absolute after:-inset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors">
             <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
@@ -221,8 +306,13 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                     </div>
                     <div>
                       <h2 className="text-2xl font-black text-gray-800">{user.name}</h2>
-                      <p className="mt-1 break-all text-sm font-medium text-gray-700">{user.email}</p>
-                      <p className="mt-1 text-sm font-medium text-gray-700">{user.phone}</p>
+                      {user.email ? <p className="mt-1 break-all text-sm font-medium text-gray-700">{user.email}</p> : null}
+                      {!user.email && user.pendingEmail ? (
+                        <p className="mt-1 break-all text-sm font-medium text-amber-800">{user.pendingEmail} · en attente de confirmation</p>
+                      ) : null}
+                      <p className="mt-1 text-sm font-medium text-gray-700">
+                        {formatMaliPhone(user.phone)}{user.phoneVerified ? <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-900">vérifié</span> : null}
+                      </p>
                       <div className="mt-2 flex gap-2">
                         <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-900">{user.role === 'admin' ? 'Administrateur' : user.role === 'livreur' ? 'Livreur' : 'Client'}</span>
                         <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-gray-700">Inscrit le {new Date(user.createdAt).toLocaleDateString('fr-FR')}</span>
@@ -259,6 +349,8 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                     </div>
                   </dl>
 
+                  <OwnPhoneVerification />
+
                   <button
                     type="button"
                     onClick={() => setEditingProfile(true)}
@@ -280,7 +372,7 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                     <button type="button" onClick={() => setEditingProfile(false)} className="min-h-11 rounded-lg px-3 text-sm font-bold text-gray-700 transition-colors hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-500">Annuler</button>
                   </div>
                   
-                  <form onSubmit={handleUpdateProfile} className="space-y-4">
+                  <form onSubmit={handleUpdateProfile} noValidate className="space-y-4">
                     <div>
                       <label className="mb-2 ml-1 block text-sm font-bold text-gray-800">Photo de profil</label>
                       <div className="flex items-center gap-4">
@@ -310,32 +402,84 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                         id="profile-name"
                         type="text" 
                         value={editName} 
-                        onChange={e => setEditName(e.target.value)} 
+                        onChange={e => { setEditName(e.target.value); clearProfileError('name'); }}
                         maxLength={120}
                         autoComplete="name"
-                        className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100"
+                        aria-invalid={profileErrors.name ? true : undefined}
+                        aria-describedby={describedBy(profileErrors.name && 'profile-name-error')}
+                        className={`min-h-11 w-full rounded-xl border ${profileErrors.name ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
                         required
                       />
+                      <FieldError id="profile-name-error" message={profileErrors.name} />
                     </div>
                     <div>
-                      <label htmlFor="profile-email" className="mb-1 block text-sm font-semibold text-gray-800">Adresse e-mail (non modifiable)</label>
-                      <input 
-                        id="profile-email"
-                        type="email" 
-                        value={user.email}
-                        readOnly
-                        autoComplete="email"
-                        className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-100 px-4 py-3 text-base text-gray-700"
-                      />
+                      {user.email ? (
+                        <>
+                          <label htmlFor="profile-email" className="mb-1 block text-sm font-semibold text-gray-800">Adresse e-mail (non modifiable)</label>
+                          <input
+                            id="profile-email"
+                            type="email"
+                            value={user.email}
+                            readOnly
+                            autoComplete="email"
+                            aria-invalid={profileErrors.email ? true : undefined}
+                            aria-describedby={describedBy(profileErrors.email && 'profile-email-error')}
+                            className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-100 px-4 py-3 text-base text-gray-700"
+                          />
+                          <FieldError id="profile-email-error" message={profileErrors.email} />
+                        </>
+                      ) : (
+                        <>
+                          <label htmlFor="profile-email" className="mb-1 block text-sm font-semibold text-gray-800">Adresse e-mail (facultatif)</label>
+                          <input
+                            id="profile-email"
+                            type="email"
+                            value={editEmail}
+                            onChange={e => { setEditEmail(e.target.value); clearProfileError('email'); }}
+                            autoComplete="email"
+                            maxLength={254}
+                            aria-invalid={profileErrors.email ? true : undefined}
+                            aria-describedby={describedBy(profileErrors.email && 'profile-email-error', 'profile-email-help')}
+                            className={`min-h-11 w-full rounded-xl border ${profileErrors.email ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
+                          />
+                          <FieldError id="profile-email-error" message={profileErrors.email} />
+                          <p id="profile-email-help" className="mt-1 text-sm text-gray-600">
+                            {user.pendingEmail
+                              ? `En attente de confirmation : ouvrez le lien envoyé à ${user.pendingEmail} (valable 60 minutes). Pour une autre adresse, modifiez-la puis enregistrez.`
+                              : 'Utile pour vous connecter par e-mail et recevoir un lien si vous oubliez votre mot de passe. Un lien de confirmation vous sera envoyé.'}
+                          </p>
+                        </>
+                      )}
                     </div>
                     <div>
                       <label htmlFor="profile-phone" className="mb-1 block text-sm font-semibold text-gray-800">Téléphone</label>
-                      <MaliPhoneInput 
-                        id="profile-phone"
-                        value={editPhone} 
-                        onChange={setEditPhone} 
-                        required 
-                      />
+                      {user.phoneVerified ? (
+                        <>
+                          <input
+                            id="profile-phone"
+                            type="tel"
+                            value={user.phone}
+                            readOnly
+                            aria-invalid={profileErrors.phone ? true : undefined}
+                            aria-describedby={describedBy(profileErrors.phone && 'profile-phone-error', 'profile-phone-help')}
+                            className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-100 px-4 py-3 text-base text-gray-700"
+                          />
+                          <FieldError id="profile-phone-error" message={profileErrors.phone} />
+                          <p id="profile-phone-help" className="mt-1 text-sm text-gray-600">Numéro vérifié : pour en changer, utilisez « Changer de numéro » sur votre profil.</p>
+                        </>
+                      ) : (
+                        <>
+                          <MaliPhoneInput
+                            id="profile-phone"
+                            value={editPhone}
+                            onChange={(value) => { setEditPhone(value); clearProfileError('phone'); }}
+                            required
+                            invalid={!!profileErrors.phone}
+                            describedBy={describedBy(profileErrors.phone && 'profile-phone-error')}
+                          />
+                          <FieldError id="profile-phone-error" message={profileErrors.phone} />
+                        </>
+                      )}
                     </div>
 
                     <div>
@@ -343,31 +487,37 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                       <textarea
                         id="profile-address"
                         value={editAddress}
-                        onChange={e => setEditAddress(e.target.value)}
+                        onChange={e => { setEditAddress(e.target.value); clearProfileError('address'); }}
                         autoComplete="street-address"
                         maxLength={500}
                         minLength={5}
                         rows={2}
                         placeholder="Ex: Badalabougou, près de la pharmacie..."
-                        className="w-full resize-y rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100"
+                        aria-invalid={profileErrors.address ? true : undefined}
+                        aria-describedby={describedBy(profileErrors.address && 'profile-address-error')}
+                        className={`w-full resize-y rounded-xl border ${profileErrors.address ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
                       />
+                      <FieldError id="profile-address-error" message={profileErrors.address} />
                     </div>
                     <div>
                       <label htmlFor="profile-city" className="mb-1 block text-sm font-semibold text-gray-800">Ville</label>
                       <select
                         id="profile-city"
                         value={editCity}
-                        onChange={e => setEditCity(e.target.value)}
-                        className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100"
+                        onChange={e => { setEditCity(e.target.value); clearProfileError('city'); }}
+                        aria-invalid={profileErrors.city ? true : undefined}
+                        aria-describedby={describedBy(profileErrors.city && 'profile-city-error')}
+                        className={`min-h-11 w-full rounded-xl border ${profileErrors.city ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
                       >
                         <option value="">Sélectionner une ville</option>
                         {['Bamako', 'Sikasso', 'Kayes', 'Ségou', 'Mopti', 'Gao', 'Tombouctou', 'Koulikoro'].map(c => <option key={c} value={c}>{c}</option>)}
                       </select>
+                      <FieldError id="profile-city-error" message={profileErrors.city} />
                     </div>
 
                     <section className="space-y-3 rounded-2xl border border-green-100 bg-green-50/60 p-4" aria-labelledby="profile-gps-title">
                       <div>
-                        <h3 id="profile-gps-title" className="text-base font-bold text-gray-900">Localisation GPS (facultatif)</h3>
+                        <h3 id="profile-gps-title" tabIndex={-1} className="text-base font-bold text-gray-900 focus:outline-none">Localisation GPS (facultatif)</h3>
                         <p className="mt-1 text-sm leading-6 text-gray-700">
                           Partagez votre position pour aider le livreur à trouver votre adresse. Votre navigateur vous demandera l’autorisation ; la position ne sera enregistrée qu’après avoir sauvegardé le profil.
                         </p>
@@ -375,8 +525,9 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                       <LocationPicker
                         currentLat={editGps.lat ?? undefined}
                         currentLng={editGps.lng ?? undefined}
-                        onLocationSelect={(lat, lng) => setEditGps({ lat, lng })}
+                        onLocationSelect={(lat, lng) => { setEditGps({ lat, lng }); clearProfileError('gps'); }}
                       />
+                      <FieldError id="profile-gps-error" message={profileErrors.gps} />
                       {editGps.lat != null && editGps.lng != null && (
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className="text-sm font-medium text-gray-800">
@@ -394,18 +545,20 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                     </section>
 
                     <div className="pt-2">
-                      <label htmlFor="profile-password" className="mb-1 block text-sm font-semibold text-gray-800">Nouveau mot de passe (facultatif)</label>
+                      <label htmlFor="profile-password" className="mb-1 block text-sm font-semibold text-gray-800">{user.hasPassword ? 'Nouveau mot de passe (facultatif)' : 'Définir un mot de passe (facultatif)'}</label>
                       <div className="relative">
                         <input 
                           id="profile-password"
                           type={showPassword ? "text" : "password"} 
                           value={editPassword} 
-                          onChange={e => setEditPassword(e.target.value)} 
-                          placeholder="Laisser vide pour garder l'actuel"
+                          onChange={e => { setEditPassword(e.target.value); clearProfileError('password'); }}
+                          placeholder={user.hasPassword ? "Laisser vide pour garder l'actuel" : '8 caractères, lettres et chiffres'}
                           autoComplete="new-password"
-                          minLength={6}
+                          minLength={8}
                           maxLength={128}
-                          className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 pr-12 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100"
+                          aria-invalid={profileErrors.password ? true : undefined}
+                          aria-describedby={describedBy(profileErrors.password && 'profile-password-error')}
+                          className={`min-h-11 w-full rounded-xl border ${profileErrors.password ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 pr-12 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
                         />
                         <button 
                           type="button"
@@ -420,9 +573,35 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                           )}
                         </button>
                       </div>
+                      <FieldError id="profile-password-error" message={profileErrors.password} />
                     </div>
+
+                    {editPassword && user.hasPassword && (
+                      <div>
+                        <label htmlFor="profile-current-password" className="mb-1 block text-sm font-semibold text-gray-800">Mot de passe actuel</label>
+                        <input
+                          id="profile-current-password"
+                          type={showPassword ? "text" : "password"}
+                          value={editCurrentPassword}
+                          onChange={e => { setEditCurrentPassword(e.target.value); clearProfileError('current_password'); }}
+                          autoComplete="current-password"
+                          required
+                          aria-invalid={profileErrors.current_password ? true : undefined}
+                          aria-describedby={describedBy(profileErrors.current_password && 'profile-current-password-error')}
+                          className={`min-h-11 w-full rounded-xl border ${profileErrors.current_password ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
+                        />
+                        <FieldError id="profile-current-password-error" message={profileErrors.current_password} />
+                      </div>
+                    )}
                     
-                    <button 
+                    {profileErrors.form && (
+                      <div id="profile-form-error" role="alert" tabIndex={-1} className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800 focus:outline-none">
+                        <svg aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line x1="12" x2="12.01" y1="16" y2="16" /></svg>
+                        <span>{profileErrors.form}</span>
+                      </div>
+                    )}
+
+                    <button
                       type="submit"
                       disabled={isSaving}
                       className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-green-700 py-4 text-base font-bold text-white shadow-lg transition-colors hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-green-700 focus:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
@@ -456,11 +635,18 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                 Déconnexion
               </button>
 
-              {user.role !== 'admin' && (
+              {/* Compte livreur : l'API refuse la suppression (dossier d'identité conservé par Lumoo). */}
+              {user.role === 'livreur' && (
+                <p className="text-center text-sm text-gray-600">
+                  Pour supprimer un compte livreur, contactez Lumoo :{' '}
+                  <a href="mailto:contact@lumoo.ml" className="font-semibold text-green-700 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 rounded">contact@lumoo.ml</a>
+                </p>
+              )}
+              {user.role === 'client' && (
                 <button
                   onClick={handleDeleteAccount}
                   disabled={deleting}
-                  className="w-full py-3 text-gray-400 text-sm font-semibold hover:text-red-600 transition-colors disabled:opacity-50"
+                  className="w-full py-3 text-gray-600 text-sm font-semibold hover:text-red-600 transition-colors disabled:opacity-50 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                 >
                   {deleting ? 'Suppression…' : 'Supprimer mon compte'}
                 </button>
@@ -475,6 +661,11 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                 <span className="bg-gray-200 text-gray-600 text-xs font-bold px-2 py-1 rounded-lg">{myOrders.length}</span>
               </div>
 
+              {ordersAreLoading && (
+                <SkeletonGroup label="Chargement des commandes…" className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {repeat(4, (i) => <OrderCardSkeleton key={i} />)}
+                </SkeletonGroup>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {myOrders.map(order => (
                   <div key={order.id} className="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm space-y-4">
@@ -490,7 +681,8 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
 
                     <div className="space-y-1">
                       <p className="text-sm font-bold text-gray-800">{order.customerName}</p>
-                      <p className="text-xs text-gray-500 italic">{order.address}, {order.city}</p>
+                      {/* Livraison terminée : l'API ne renvoie plus l'adresse au livreur. */}
+                      <p className="text-xs text-gray-500 italic">{[order.address, order.city].filter(Boolean).join(', ')}</p>
                     </div>
 
                     {user.role !== 'livreur' && order.deliveryCode && (
@@ -523,7 +715,7 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
                 ))}
               </div>
 
-              {myOrders.length === 0 && (
+              {!ordersAreLoading && myOrders.length === 0 && (
                 <div className="text-center py-20 bg-white rounded-3xl border border-dashed border-gray-200">
                   <span className="text-5xl block mb-3">📭</span>
                   <p className="text-gray-400 font-medium">Aucune commande trouvée</p>
@@ -552,11 +744,16 @@ function DeliveryValidationModal({ order, onValidate }: { order: any; onValidate
       return;
     }
 
-    // Validation côté serveur : le code est vérifié dans confirm_delivery,
-    // jamais comparé ici (l'app livreur ne reçoit plus le code).
-    const ok = await apiConfirmDelivery(order.id, code, receivedBy);
-    if (!ok) {
-      setError('Code incorrect. Demandez le code à 4 chiffres au client.');
+    // Validation côté serveur : l'API vérifie le code (5 essais maximum),
+    // jamais comparé ici (l'espace livreur ne reçoit pas le code).
+    try {
+      const result = await apiConfirmDelivery(order.id, code, receivedBy);
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+    } catch (err) {
+      setError(errorMessage(err, 'La livraison n’a pas pu être validée. Réessayez.'));
       return;
     }
 
@@ -568,7 +765,7 @@ function DeliveryValidationModal({ order, onValidate }: { order: any; onValidate
     <>
       <button 
         onClick={() => setIsOpen(true)}
-        className="px-4 py-2 bg-green-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-green-200 hover:bg-green-600 transition-all"
+        className="px-4 py-2 bg-green-700 text-white text-xs font-bold rounded-xl shadow-lg shadow-green-200 hover:bg-green-600 transition-all"
       >
         ✅ Valider Livraison
       </button>

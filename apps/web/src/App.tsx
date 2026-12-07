@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
+import { lazyWithReload } from './utils/lazy';
 import {
   CartProvider, useCart,
   OrderProvider,
@@ -19,21 +20,25 @@ import ProductGrid from './components/ProductGrid';
 import CartSidebar from './components/CartSidebar';
 import CartBuilder from './components/CartBuilder';
 import FloatingCartButton from './components/FloatingCartButton';
-import AdminPanel from './components/AdminPanel';
-import UserManagement from './components/UserManagement';
-import UserDashboard from './components/UserDashboard';
 import WhatsAppButton from './components/WhatsAppButton';
 import PopularProducts from './components/PopularProducts';
 import Testimonials from './components/Testimonials';
-import AuthPage from './components/AuthPage';
 import Footer from './components/Footer';
-import OrderTracker from './components/OrderTracker';
 import AdBanner from './components/AdBanner';
-import LegalModal from './components/LegalModal';
-import AboutPage from './components/AboutPage';
-import AccountDeletionModal from './components/AccountDeletionModal';
-import ContactForm from './components/ContactForm';
-import ResetPasswordModal from './components/ResetPasswordModal';
+import LazyFallback from './components/LazyFallback';
+
+// Fenêtres chargées à la demande : leur code n'est téléchargé qu'à l'ouverture.
+// L'espace admin (et sa bibliothèque Excel) n'est ainsi jamais téléchargé par les clients.
+const AdminPanel = lazyWithReload(() => import('./components/AdminPanel'));
+const UserManagement = lazyWithReload(() => import('./components/UserManagement'));
+const UserDashboard = lazyWithReload(() => import('./components/UserDashboard'));
+const AuthDialog = lazyWithReload(() => import('./components/AuthDialog'));
+const OrderTracker = lazyWithReload(() => import('./components/OrderTracker'));
+const LegalModal = lazyWithReload(() => import('./components/LegalModal'));
+const AboutPage = lazyWithReload(() => import('./components/AboutPage'));
+const AccountDeletionModal = lazyWithReload(() => import('./components/AccountDeletionModal'));
+const ContactForm = lazyWithReload(() => import('./components/ContactForm'));
+const ResetPasswordModal = lazyWithReload(() => import('./components/ResetPasswordModal'));
 
 export default function App() {
   return (
@@ -63,7 +68,7 @@ export default function App() {
 }
 
 function MainApp() {
-  const { user, showAuth, setShowAuth, passwordRecovery } = useAuth();
+  const { user, showAuth, setShowAuth, passwordRecovery, startPasswordRecovery } = useAuth();
   const { products } = useProducts();
   const { categories } = useCategories();
   const [showAdmin, setShowAdmin] = useState<string | boolean>(false);
@@ -82,7 +87,19 @@ function MainApp() {
     const slug = params.get('legal');
     if (slug && getLegalDoc(slug)) setLegalSlug(slug);
     if (params.has('delete-account')) setShowDeletion(true);
-  }, []);
+
+    // Lien « mot de passe oublié » reçu par email : ?reset_token=…&email=…
+    // On retire aussitôt le jeton de l'URL (historique, partage d'écran, en-tête Referer).
+    const resetToken = params.get('reset_token');
+    const resetEmail = params.get('email');
+    if (resetToken && resetEmail) {
+      startPasswordRecovery(resetToken, resetEmail);
+      const url = new URL(window.location.href);
+      url.searchParams.delete('reset_token');
+      url.searchParams.delete('email');
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    }
+  }, [startPasswordRecovery]);
 
   const cleanParam = (key: string) => {
     const url = new URL(window.location.href);
@@ -152,7 +169,7 @@ function MainApp() {
             <div key={i} className="bg-white rounded-2xl p-5 border border-gray-100 hover:shadow-lg transition-all hover:-translate-y-1">
               <span className="text-3xl block mb-3">{f.icon}</span>
               <h3 className="font-bold text-gray-800 text-sm mb-1">{f.title}</h3>
-              <p className="text-xs text-gray-400 leading-relaxed">{f.description}</p>
+              <p className="text-xs text-gray-500 leading-relaxed">{f.description}</p>
             </div>
           ))}
         </div>
@@ -167,12 +184,13 @@ function MainApp() {
         categories={categories}
       />
 
-      {showTracker && <OrderTracker onClose={() => setShowTracker(false)} />}
-
       <CartSidebar />
       <CartBuilder />
       <FloatingCartButton />
       <WhatsAppButton />
+
+      <Suspense fallback={<LazyFallback />}>
+      {showTracker && <OrderTracker onClose={() => setShowTracker(false)} />}
 
       {showAdmin && <AdminPanel initialOrderId={typeof showAdmin === 'string' ? showAdmin : undefined} onClose={() => setShowAdmin(false)} />}
       {showUsers && <UserManagement onClose={() => setShowUsers(false)} />}
@@ -194,17 +212,8 @@ function MainApp() {
       {passwordRecovery && <ResetPasswordModal />}
 
       {/* Auth Modal */}
-      {showAuth && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowAuth(false)} />
-          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl animate-slide-up">
-            <button onClick={() => setShowAuth(false)} className="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-white/80 backdrop-blur-sm flex items-center justify-center hover:bg-white transition-colors">
-              <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-            </button>
-            <AuthPage />
-          </div>
-        </div>
-      )}
+      {showAuth && <AuthDialog onClose={() => setShowAuth(false)} />}
+      </Suspense>
     </div>
   );
 }
@@ -218,7 +227,7 @@ function CreateCartButton() {
       Créer mon panier
       {totalItems > 0 && (
         <span className="flex items-center gap-2 ml-2 pl-3 border-l border-white/30">
-          <span className="w-6 h-6 bg-white text-green-600 text-xs rounded-full flex items-center justify-center font-bold">{totalItems}</span>
+          <span className="w-6 h-6 bg-white text-green-700 text-xs rounded-full flex items-center justify-center font-bold">{totalItems}</span>
           <span className="text-sm font-bold">{formatPrice(totalPrice)} FCFA</span>
         </span>
       )}

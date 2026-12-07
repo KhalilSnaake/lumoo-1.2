@@ -57,14 +57,28 @@ Contrat de toutes les routes : [`docs/api/CONTRAT_API.md`](api/CONTRAT_API.md).
   nom « Lumoo », moyen de paiement ajouté ; envoi testé avec succès depuis le numéro de test. Reste :
   créer le modèle d'authentification (refus « pas l'autorisation » à recréer après l'ajout du paiement),
   jeton permanent (utilisateur système), puis `PHONE_VERIFICATION_DRIVER=whatsapp`. Webhooks : à la mise en ligne.
-- 🟠 **Sécurité — revérification Seydou (2026-12-06), à corriger avant la mise en ligne** :
-  (moyenne) lien de confirmation d'e-mail construit avec l'en-tête Host → forcer `APP_URL` et `trustHosts` ;
-  (moyenne) nom du compte injecté tel quel dans les e-mails (Markdown → lien d'hameçonnage) → le nettoyer ;
-  (moyenne) la limite `auth` par identifiant bloque aussi connexion et mot de passe oublié d'un tiers →
-  ne compter que les échecs, limite séparée pour le mot de passe oublié ;
-  (basses) confirmation d'e-mail par GET (robots), test d'existence d'une adresse via le profil, limite
-  du lien partagée par IP, règle des 60 s contournable après un code brûlé. Plafond 10 codes/jour/numéro
-  conservé (décision du propriétaire).
+- 🟡 **Sécurité — revérification Seydou (2026-12-06) : corrigé le 2026-12-07 par Khalil, à revérifier par Seydou**
+  (non commité). Liens fabriqués sur `APP_URL` (forceRootUrl) + `trustHosts` hors local ; données
+  saisies neutralisées dans les e-mails (`MailText`) et format du nom durci (`PersonName`, anciens noms
+  tolérés s'ils restent inchangés) ; seuls les échecs de connexion comptent par identifiant (remis à zéro
+  au succès), limites propres à mot de passe oublié / réinitialisation ; lien de confirmation : GET = page
+  avec bouton, POST = confirmation, limite par compte + IP ; profil : adresse déjà prise acceptée en
+  apparence + mail d'avertissement au titulaire ; règle des 60 s sur `code_sent_at` seul. Plafond
+  10 codes/jour/numéro conservé (décision du propriétaire). **Reste** : `/auth/register` révèle toujours
+  qu'une adresse a un compte (422, limité par `auth`) ; `server_name` strict dans nginx à faire en
+  production (voir Sprint 5, « Côté serveur »).
+  **Revérification Seydou + retest Sarah du 2026-12-07 : corrigés le 2026-12-07 par Khalil (non commité),
+  à revérifier.** Blocage par identifiant levé par la réinitialisation et par la connexion par code (+ limite
+  1 min de l'IP vidée) ; identifiant bloqué : seul un « appareil connu » du compte (`DeviceTrust` : cookie
+  HttpOnly `lumoo_device` sur le site, `device_trust` dans l'appli) peut encore entrer avec le bon mot de
+  passe, 5 échecs / 15 min par appareil ; sinon 429 immédiat, identique compte existant ou non. Mail de
+  confirmation d'e-mail sans nom (« Bonjour, ») ; page du lien avec indice du compte (numéro masqué) +
+  « Ce n'est pas vous ? » + `X-Frame-Options: DENY`. `MailText` : `.` entre deux lettres/chiffres → `[.]`,
+  `:` collé → `[:]`, NFKC, invisibles retirés, références numériques au lieu des « \ » (texte brut propre) ;
+  réponse au contact : objet neutralisé, message du visiteur plus cité. `PersonName` : NFKC, blancs → une
+  espace, ≤ 2 diacritiques par lettre, une écriture par mot (latin, arabe, N'Ko), nom enregistré normalisé.
+  Numéros maliens enregistrés partout en `+223XXXXXXXX` (mutateurs User/Order) + migration réversible
+  `2026_12_07_000001_normalize_phone_numbers` (lancée en local : 10 lignes, aucun doublon).
 - 🟠 Le push sur un vrai téléphone n'a pas encore été testé avec l'API Laravel. Il faut un build
   EAS (development ou preview), pas Expo Go.
 - 🟡 Squelettes, tirer pour actualiser et hors connexion faits sur le mobile (Sprint 3) ; à voir sur un vrai téléphone.
@@ -297,6 +311,15 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
 - *Fini quand* : avec `PHONE_VERIFICATION_REQUIRED=true` et l'envoi WhatsApp branché, un nouveau client
   ne peut pas commander sans avoir validé son numéro.
 
+- [ ] **Modèles WhatsApp** (décision du 2026-12-07) : un seul modèle **Authentification** `lumoo_code`
+  pour tous les codes (connexion, commande sans compte, vérification du numéro ; jamais de mot de
+  passe envoyé). Puis 4 modèles **Utilitaire** envoyés automatiquement au changement de statut :
+  `commande_confirmee` (n°, total, code de remise, lien de suivi), `commande_en_route` (livreur et
+  son numéro), `commande_livree`, `paiement_recu`. Marketing (promotions) plus tard, avec accord du client.
+- [ ] **Numéros encore à normaliser** en +223XXXXXXXX (décision du 2026-12-07) : garant du livreur,
+  `payment_phone`, numéro du formulaire de contact ; recherche admin qui trouve un numéro saisi avec espaces.
+- Décision (2026-12-07) : noms limités aux écritures latine, arabe et N'Ko ; pas de tifinagh pour l'instant.
+
 ### Sprint 5 — Mise en ligne du site et de l'appli
 - [ ] Site (Vercel) : `VITE_API_URL` vers l'API de production, test complet sur le vrai domaine.
 - [ ] Mobile : build EAS `production` avec l'adresse de l'API de production, fiche Play Store
@@ -312,6 +335,10 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
   `supabase:import-users` prête (testée en local). Commandes : import à écrire.
 - En production, lancer **une fois** `php artisan images:thumbnails` : elle crée les miniatures
   400 px des photos déjà en ligne. Sinon le champ `image_thumb_url` de l'API reste vide (nul).
+- Production : `APP_ENV=production` et `APP_URL=https://api…` (liens signés et `trustHosts` en dépendent).
+  nginx : `server_name` strict (le domaine de l'API) + un `server` par défaut qui répond 444 aux autres
+  hôtes. Pas fait dans `docker/nginx/default.conf` : le même fichier sert en local, où le téléphone
+  appelle l'API par l'IP du PC (192.168.x.x).
 - CI GitHub Actions : tests de l'API, vérification des types du site et du mobile à chaque envoi.
 - Nettoyage : fichiers SQL Supabase, dossier `supabase/`, fichiers parasites à la racine
   (`out_index.html`, `tatus`, `tsc_errors.txt`).
@@ -467,6 +494,53 @@ Non testés :
   que dans « Voir le profil », pas sur la carte de la liste. L'API renvoie bien `email: null` et
   `phone_verified` pour un compte sans e-mail ;
 - mobile sur téléphone.
+
+_(retest par Sarah des corrections de sécurité non commitées, Edge en 1366 et 375 px, chaque problème vu
+deux fois ; comptes e-mail + mot de passe, Mailpit local)_
+
+- [x] 2026-12-07 — site, connexion (gênant) — étapes : 10 mauvais mots de passe pour un même e-mail
+  (5, attendre 1 min, 5, attendre 1 min), 11ᵉ essai → « Trop de tentatives de connexion pour cet identifiant.
+  Réessayez dans 12 min, ou utilisez « Mot de passe oublié ». » ; faire « Mot de passe oublié » → lien reçu →
+  nouveau mot de passe enregistré → se connecter avec le nouveau mot de passe : toujours refusé avec le même
+  message (encore vu 1 min plus tard, « dans 11 min »). Le compteur d'échecs par identifiant n'est pas remis à
+  zéro par la réinitialisation — on attendait la connexion acceptée juste après la réinitialisation, comme le
+  message le suggère. → **Corrigé le 2026-12-07 (Khalil)** : la réinitialisation (et la connexion par code)
+  remet à zéro les échecs du compte ; vérifié en local (blocage + reset par le lien du mail → connexion 200).
+- [x] 2026-12-07 — site, connexion (mineur) — étapes : 5 mauvais mots de passe en moins d'une minute, puis
+  aussitôt « Mot de passe oublié », réinitialisation et connexion avec le nouveau mot de passe : « Trop de
+  demandes. Réessayez dans 1 min. » (limite 5/min par identifiant et IP, qui compte aussi les essais d'avant la
+  réinitialisation). Ça passe une minute plus tard — on attendait la connexion acceptée tout de suite après la
+  réinitialisation. → **Corrigé le 2026-12-07 (Khalil)** : la limite 1 min (identifiant + IP) est vidée aussi.
+- [x] 2026-12-07 — site, profil → « Modifier mes informations » (mineur, accessibilité) — un nom refusé
+  (« Awa 2 », « site.com », « [x](y) ») affiche « Erreur : Le nom ne peut contenir que des lettres… » dans une
+  bulle en haut à droite qui disparaît après 3 s, sans annonce aux lecteurs d'écran ; le champ « Nom complet » est
+  hors de l'écran (en haut du formulaire, l'écran reste sur le bouton « Enregistrer ») et n'est pas marqué en
+  erreur — on attendait le message sous le champ « Nom complet », gardé à l'écran, avec le focus ramené sur le
+  champ. (À l'inscription, le message s'affiche bien en haut du formulaire, visible.) → **Corrigé le 2026-12-07
+  (Khalil)** : message sous le champ, persistant, `aria-invalid` + `aria-describedby`, focus ramené sur le
+  champ ; idem pour les autres champs du formulaire et sur le mobile (« Modifier mes infos »). À retester.
+
+Confirmé corrigé le 2026-12-07 (1366 et 375 px) :
+- inscription : « Aïssata Traoré », « N'Golo Kanté » (et « N’Golo Kanté »), « Jean-Baptiste », « M. Diarra »
+  acceptés ; « Awa 2 », « site.com », « [x](y) » refusés avec « Le nom ne peut contenir que des lettres, des
+  espaces et les signes - ' . », en français, visible au-dessus du formulaire. Mêmes résultats dans le profil ;
+- profil, ajout d'un e-mail : « en attente de confirmation » → mail « Confirmez votre adresse e-mail » → le lien
+  ouvre une page en français (`lang="fr"`) avec le bouton « Confirmer mon adresse » ; rien n'est confirmé avant le
+  clic (l'adresse reste en attente) ; après le clic « Adresse confirmée » et adresse visible dans le profil.
+  Bouton 48 px de haut (66 px en 375, texte sur deux lignes), texte 16 px, contour de focus de 3 px au clavier,
+  pas de défilement horizontal en 375 ;
+- profil, adresse déjà utilisée par un autre compte : même écran « en attente » ; l'adresse reçoit « Cette
+  adresse a déjà un compte », sans lien de confirmation ;
+- 5 mauvais mots de passe → « Identifiant ou mot de passe incorrect. » ; « Mot de passe oublié » juste après →
+  mail reçu, réinitialisation acceptée (voir la limite d'une minute ci-dessus) ;
+- noms dans les mails (confirmation, réinitialisation) : « N'Golo Kanté », « N’Golo Kanté », « Sékou Koné »,
+  « M. Diarra », « Jean-Baptiste » corrects, sans `\` ni entité HTML ;
+- non-régression : accueil, ajout au panier et panier latéral, suivi (numéro inconnu → « Commande introuvable »),
+  sans erreur JavaScript.
+
+Non testés le 2026-12-07 : connexion par code WhatsApp et commande sans compte (modèle Meta pas encore créé :
+envoi réel impossible, et pas d'envoi vers un numéro qui pourrait appartenir à quelqu'un) ; admin (pas
+d'identifiants) ; mobile (pas de téléphone).
 
 ---
 

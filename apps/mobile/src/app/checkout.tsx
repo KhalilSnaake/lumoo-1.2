@@ -279,7 +279,7 @@ export default function CheckoutScreen() {
             <Text className="text-6xl">🎉</Text>
             <Text className="font-display text-2xl text-ink">Commande réussie !</Text>
             <View className="w-full items-center rounded-3xl border border-green-100 bg-green-50 p-5">
-              <Text className="font-body text-[11px] uppercase tracking-widest text-green-700">Numéro de commande</Text>
+              <Text className="font-body text-[11px] uppercase tracking-widest text-green-700">Numéro de commande et code de suivi</Text>
               <View className="mt-1 flex-row items-center gap-1">
                 <Text selectable className="shrink font-display text-xl text-green-800">{orderId}</Text>
                 <Pressable
@@ -308,13 +308,13 @@ export default function CheckoutScreen() {
                   {copied === "code" ? <Check size={22} color="#ffffff" /> : <Copy size={22} color="#ffffff" />}
                 </Pressable>
               </View>
-              <Text className="mt-1 text-center font-body text-xs text-white">Gardez ce code : il sert au suivi et à la remise au livreur.</Text>
+              <Text className="mt-1 text-center font-body text-xs text-white">Garde ce code : tu le donnes au livreur à la réception.</Text>
             </View>
             <View accessibilityRole="text" className="w-full flex-row items-start gap-2 rounded-2xl border border-green-100 bg-white p-4">
               <Smartphone size={20} color="#15803d" />
               <Text className="flex-1 font-body text-sm text-gray-700">
                 <Text className="font-display-semibold text-gray-900">Retrouve tes commandes à tout moment avec ton numéro.</Text>{" "}
-                Onglet Commandes ou Compte : connexion par « Code WhatsApp », sans mot de passe.
+                Onglet Compte : connexion avec ton numéro et un code WhatsApp, sans mot de passe.
               </Text>
             </View>
             <Pressable onPress={sendWhatsApp} accessibilityRole="button" accessibilityLabel="Confirmer par WhatsApp" className="h-12 w-full flex-row items-center justify-center gap-2 rounded-2xl bg-whatsapp active:opacity-90">

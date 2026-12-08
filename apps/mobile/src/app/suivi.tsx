@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { ChevronLeft, MapPin, Phone, Search } from "lucide-react-native";
 import { apiTrackOrder, errorMessage, type OrderStatus, type PaymentMethod, formatPhone } from "@lumoo/core";
+import { CopyButton } from "@/components/copy-button";
 
 function formatFCFA(n: number) {
   return `${n.toLocaleString("fr-FR")} FCFA`;
@@ -174,7 +175,13 @@ export default function SuiviScreen() {
 
             {/* Détails */}
             <View className="rounded-3xl bg-white p-4">
-              <Detail label="N° Commande" value={order.id} mono />
+              <View className="mb-2 flex-row items-center justify-between">
+                <Text className="font-body text-sm text-gray-500">N° Commande</Text>
+                <View className="max-w-[70%] flex-row items-center">
+                  <Text selectable className="shrink text-right font-body-semibold text-sm text-gray-700">{order.id}</Text>
+                  <CopyButton value={order.id} label="numéro de commande" size={16} />
+                </View>
+              </View>
               {order.customerName ? <Detail label="Client" value={order.customerName} /> : null}
               <Detail label="Adresse" value={order.address ? `${order.address}, ${order.city}` : order.city} />
               {order.gps_lat && order.gps_lng ? (

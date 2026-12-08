@@ -9,10 +9,11 @@ import {
   View,
 } from "react-native";
 import { router, useFocusEffect } from "expo-router";
-import { MapPin, Package, ShoppingBag, Smartphone, Trash2 } from "lucide-react-native";
+import { MapPin, Package, Search, ShoppingBag, Smartphone, Trash2 } from "lucide-react-native";
 import { useAuth, useOrders, type Order, type OrderStatus } from "@lumoo/core";
 import { getRecentOrders, removeRecentOrder, type RecentOrder } from "@/lib/recent-orders";
 import { CardListSkeleton } from "@/components/skeleton";
+import { CopyButton } from "@/components/copy-button";
 
 const CARD_SHADOW = {
   shadowColor: "#0F172A",
@@ -70,15 +71,16 @@ export default function CommandesScreen() {
           </View>
           <Text className="mt-4 font-display text-lg text-gray-800">Suivre une commande</Text>
           <Text className="mt-1 text-center font-body text-gray-500">
-            Entre ton numéro de commande et ton code de livraison — pas besoin de compte.
+            Entre ton numéro de commande (il commence par « LUM- ») — pas besoin de compte.
           </Text>
           <Pressable
             onPress={() => router.push("/suivi")}
             accessibilityRole="button"
             style={CARD_SHADOW}
-            className="mt-6 h-12 w-full items-center justify-center rounded-2xl bg-brand px-6 active:opacity-80"
+            className="mt-6 h-12 w-full flex-row items-center justify-center gap-2 rounded-2xl bg-brand px-6 active:opacity-80"
           >
-            <Text className="font-display-semibold text-white">📍 Suivre ma commande</Text>
+            <MapPin size={18} color="#ffffff" />
+            <Text className="font-display-semibold text-white">Suivre ma commande</Text>
           </Pressable>
           <Pressable
             onPress={() => router.push({ pathname: "/compte", params: { connexion: "code" } })}
@@ -120,9 +122,10 @@ export default function CommandesScreen() {
             <Pressable
               onPress={() => router.push("/suivi")}
               accessibilityRole="button"
-              className="mt-1 h-12 items-center justify-center rounded-2xl bg-gray-100 active:opacity-80"
+              className="mt-1 h-12 flex-row items-center justify-center gap-2 rounded-2xl bg-gray-100 active:opacity-80"
             >
-              <Text className="font-body-semibold text-gray-700">Suivre une autre commande (n° + code)</Text>
+              <Search size={18} color="#374151" />
+              <Text className="font-body-semibold text-gray-700">Suivre une autre commande (n° LUM-…)</Text>
             </Pressable>
             <Pressable
               onPress={() => router.push({ pathname: "/compte", params: { connexion: "code" } })}
@@ -208,21 +211,24 @@ const OrderCard = memo(function OrderCard({ order }: { order: Order }) {
     .join(", ");
   const more = order.items.length > 2 ? ` +${order.items.length - 2}` : "";
 
+  // « Copier » est un frère (et non un enfant) de la carte : un bouton ne peut pas en contenir un autre.
   return (
+    <View className="mb-3">
     <Pressable
       onPress={() => router.push(`/commande/${order.id}`)}
       accessibilityRole="button"
-      className="mb-3 rounded-3xl bg-white p-4 active:opacity-90"
+      accessibilityLabel={`Voir la commande ${order.id}, ${status.label}`}
+      className="rounded-3xl bg-white p-4 active:opacity-90"
       style={CARD_SHADOW}
     >
-      <View className="flex-row items-center justify-between">
-        <Text className="font-display text-gray-900">{order.id}</Text>
+      <Text className="pr-11 font-display text-gray-900">{order.id}</Text>
+
+      <View className="mt-1 flex-row items-center justify-between">
+        <Text className="text-xs text-gray-500">{formatDate(order.createdAt)}</Text>
         <View className={`rounded-full px-3 py-1 ${status.bg}`}>
           <Text className={`text-xs font-bold ${status.text}`}>{status.label}</Text>
         </View>
       </View>
-
-      <Text className="mt-1 text-xs text-gray-400">{formatDate(order.createdAt)}</Text>
 
       <View className="mt-3 flex-row items-start">
         <Package size={18} color="#9CA3AF" />
@@ -244,6 +250,10 @@ const OrderCard = memo(function OrderCard({ order }: { order: Order }) {
         <Text className="font-display text-lg text-brand">{formatFCFA(order.totalPrice)}</Text>
       </View>
     </Pressable>
+    <View className="absolute right-2 top-2">
+      <CopyButton value={order.id} label="numéro de commande" />
+    </View>
+    </View>
   );
 });
 
@@ -258,7 +268,7 @@ const RecentOrderCard = memo(function RecentOrderCard({
   const remove = () => {
     Alert.alert(
       "Retirer cette commande ?",
-      "Elle sera retirée de cet appareil. Sans le code, tu ne pourras plus la suivre.",
+      "Elle sera retirée de cet appareil. Pour la suivre plus tard, garde son numéro (LUM-…).",
       [
         { text: "Annuler", style: "cancel" },
         { text: "Retirer", style: "destructive", onPress: () => removeRecentOrder(order.id).then(onRemoved) },
@@ -276,15 +286,15 @@ const RecentOrderCard = memo(function RecentOrderCard({
         className="rounded-3xl bg-white p-4 active:opacity-90"
         style={CARD_SHADOW}
       >
-        <View className="flex-row items-center justify-between pr-11">
-          <Text className="font-display text-gray-900">{order.id}</Text>
+        <Text className="pr-24 font-display text-gray-900">{order.id}</Text>
+
+        <View className="mt-1 flex-row items-center justify-between">
+          <Text className="text-xs text-gray-500">{order.date ? formatDate(order.date) : ""}</Text>
           <View className="flex-row items-center gap-1 rounded-full bg-green-50 px-3 py-1">
-            <MapPin size={13} color="#16a34a" />
+            <MapPin size={13} color="#15803d" />
             <Text className="text-xs font-bold text-green-700">Suivre</Text>
           </View>
         </View>
-
-        {!!order.date && <Text className="mt-1 text-xs text-gray-400">{formatDate(order.date)}</Text>}
 
         {order.total > 0 ? (
           <View className="mt-3 flex-row items-center justify-between border-t border-gray-100 pt-3">
@@ -293,15 +303,17 @@ const RecentOrderCard = memo(function RecentOrderCard({
           </View>
         ) : null}
       </Pressable>
-      <Pressable
-        onPress={remove}
-        hitSlop={10}
-        accessibilityRole="button"
-        accessibilityLabel={`Retirer la commande ${order.id}`}
-        className="absolute right-3 top-3 h-11 w-11 items-center justify-center rounded-full active:bg-gray-100"
-      >
-        <Trash2 size={16} color="#9CA3AF" />
-      </Pressable>
+      <View className="absolute right-2 top-2 flex-row">
+        <CopyButton value={order.id} label="numéro de commande" />
+        <Pressable
+          onPress={remove}
+          accessibilityRole="button"
+          accessibilityLabel={`Retirer la commande ${order.id}`}
+          className="h-11 w-11 items-center justify-center rounded-full active:bg-gray-100"
+        >
+          <Trash2 size={18} color="#6B7280" />
+        </Pressable>
+      </View>
     </View>
   );
 });

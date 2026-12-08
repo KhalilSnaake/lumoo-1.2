@@ -10,6 +10,7 @@ import OwnPhoneVerification from './OwnPhoneVerification';
 import LocationPicker from './LocationPicker';
 import AddressBookSection from './AddressBookSection';
 import { SkeletonGroup, OrderCardSkeleton, repeat } from './Skeleton';
+import CopyButton from './CopyButton';
 
 const statusLabels: Record<OrderStatus, { label: string; color: string; bg: string; emoji: string }> = {
   en_attente: { label: 'En attente', color: 'text-yellow-700', bg: 'bg-yellow-100', emoji: '⏳' },
@@ -648,7 +649,10 @@ const [isUploading, setIsUploading] = useState(false);
                   <div key={order.id} className="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm space-y-4">
                     <div className="flex justify-between items-start">
                       <div>
-                        <p className="text-[10px] font-mono font-bold text-gray-400">{order.id}</p>
+                        <div className="-my-2 -ml-1 flex items-center">
+                          <p className="text-xs font-mono font-bold text-gray-600">{order.id}</p>
+                          <CopyButton value={order.id} label="numéro de commande" size={16} />
+                        </div>
                         <p className="text-[10px] text-gray-400">{fmtDate(order.createdAt)}</p>
                       </div>
                       <span className={`px-3 py-1 rounded-full text-[10px] font-extrabold uppercase ${statusLabels[order.status].bg} ${statusLabels[order.status].color}`}>
@@ -671,7 +675,10 @@ const [isUploading, setIsUploading] = useState(false);
                       <div className="rounded-2xl bg-green-50 px-3 py-2">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-semibold text-green-700">Code de retrait</span>
-                          <span className="font-mono text-base font-black tracking-widest text-green-800">{order.deliveryCode}</span>
+                          <span className="-my-2 flex items-center">
+                            <span className="font-mono text-base font-black tracking-widest text-green-800">{order.deliveryCode}</span>
+                            <CopyButton value={order.deliveryCode} label="code de livraison" size={16} className="text-green-800 hover:bg-green-100" />
+                          </span>
                         </div>
                         <p className="mt-1 text-[11px] text-amber-700">⚠️ À communiquer au livreur uniquement à la réception du colis.</p>
                       </div>

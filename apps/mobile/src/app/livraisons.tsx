@@ -5,6 +5,7 @@ import { router, useFocusEffect } from "expo-router";
 import { ChevronLeft, MapPin, Phone } from "lucide-react-native";
 import { apiGetLivreurOrders, apiConfirmDelivery, errorMessage, type Order, type OrderStatus, formatPhone } from "@lumoo/core";
 import { CardListSkeleton } from "@/components/skeleton";
+import { CopyButton } from "@/components/copy-button";
 
 function formatFCFA(n: number) {
   return `${n.toLocaleString("fr-FR")} FCFA`;
@@ -132,7 +133,10 @@ function DeliveryCard({ order, onValidated }: { order: Order; onValidated: () =>
       <View className="flex-row items-start justify-between">
         <View className="flex-1 pr-2">
           <Text className="font-display text-gray-900">{order.customerName}</Text>
-          <Text className="mt-0.5 font-mono text-[11px] text-gray-400">{order.id}</Text>
+          <View className="-my-2 flex-row items-center">
+            <Text selectable className="shrink font-mono text-xs text-gray-600">{order.id}</Text>
+            <CopyButton value={order.id} label="numéro de commande" size={16} />
+          </View>
         </View>
         <View className={`rounded-full px-2.5 py-1 ${st.tone}`}>
           <Text className="text-xs font-bold">{st.emoji} {st.label}</Text>

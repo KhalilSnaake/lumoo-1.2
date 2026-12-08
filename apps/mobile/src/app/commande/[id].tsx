@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { Truck } from "lucide-react-native";
 import { useOrders, type OrderStatus, type PaymentMethod } from "@lumoo/core";
+import { CopyButton } from "@/components/copy-button";
 
 const STATUS: Record<OrderStatus, { label: string; bg: string; text: string }> = {
   en_attente: { label: "En attente", bg: "bg-amber-100", text: "text-amber-700" },
@@ -63,13 +64,16 @@ export default function OrderDetailScreen() {
       <ScrollView contentContainerClassName="p-4 pb-10" showsVerticalScrollIndicator={false}>
         {/* En-tête statut */}
         <View className="rounded-3xl bg-white p-4">
+          <View className="flex-row items-center gap-1">
+            <Text selectable className="shrink font-display text-gray-900">{order.id}</Text>
+            <CopyButton value={order.id} label="numéro de commande" />
+          </View>
           <View className="flex-row items-center justify-between">
-            <Text className="font-display text-gray-900">{order.id}</Text>
+            <Text className="font-body text-xs text-gray-500">{formatDate(order.createdAt)}</Text>
             <View className={`rounded-full px-3 py-1 ${status.bg}`}>
               <Text className={`text-xs font-bold ${status.text}`}>{status.label}</Text>
             </View>
           </View>
-          <Text className="mt-1 font-body text-xs text-gray-400">{formatDate(order.createdAt)}</Text>
         </View>
 
         {/* Suivi — mis en évidence */}
@@ -92,9 +96,12 @@ export default function OrderDetailScreen() {
             <Text className="font-body text-[11px] uppercase tracking-widest text-white opacity-80">
               Code de livraison
             </Text>
-            <Text className="mt-1 font-display text-2xl text-white" style={{ letterSpacing: 6 }}>
-              {order.deliveryCode}
-            </Text>
+            <View className="mt-1 flex-row items-center gap-1">
+              <Text selectable className="font-display text-2xl text-white" style={{ letterSpacing: 6 }}>
+                {order.deliveryCode}
+              </Text>
+              <CopyButton value={order.deliveryCode} label="code de livraison" color="#ffffff" size={20} pressedClassName="active:bg-white/20" />
+            </View>
             <Text className="mt-2 text-center font-body text-[11px] text-white opacity-90">
               ⚠️ À donner au livreur uniquement à la réception du colis.
             </Text>

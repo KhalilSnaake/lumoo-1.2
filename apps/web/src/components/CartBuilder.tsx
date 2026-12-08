@@ -22,6 +22,7 @@ import LocationPicker from './LocationPicker';
 import DeliveryAddressPicker, { applyPickedAddress } from './DeliveryAddressPicker';
 import ProductImage from './ProductImage';
 import { SkeletonGroup, ProductRowSkeleton, repeat } from './Skeleton';
+import CopyButton from './CopyButton';
 
 type CategoryFilter = 'all' | number;
 type BuilderStep = 'compose' | 'livraison' | 'paiement' | 'confirmation';
@@ -487,13 +488,19 @@ export default function CartBuilder() {
               <span className="text-7xl block animate-bounce-in">🎉</span>
               <h3 className="text-2xl font-black text-gray-800">Commande réussie !</h3>
               <div className="bg-green-50 p-6 rounded-3xl border border-green-100 space-y-2">
-                <p className="text-xs text-green-700 font-bold uppercase tracking-widest">Numéro de commande</p>
-                <p className="text-xl font-black font-mono text-green-800">{createdOrderId}</p>
+                <p className="text-xs text-green-700 font-bold uppercase tracking-widest">Numéro de commande et code de suivi</p>
+                <div className="flex items-center justify-center gap-1">
+                  <p className="text-xl font-black font-mono text-green-800 break-all">{createdOrderId}</p>
+                  <CopyButton value={createdOrderId} label="numéro de commande" className="text-green-800 hover:bg-green-100" />
+                </div>
               </div>
               <div className="bg-emerald-600 text-white p-5 rounded-3xl space-y-1">
                 <p className="text-xs font-bold uppercase tracking-widest opacity-80">🔒 Code de livraison</p>
-                <p className="text-3xl font-black font-mono tracking-[0.3em]">{createdDeliveryCode}</p>
-                <p className="text-[11px] opacity-80">Gardez ce code : il sert à suivre votre commande et à confirmer la réception au livreur.</p>
+                <div className="flex items-center justify-center gap-1">
+                  <p className="text-3xl font-black font-mono tracking-[0.3em]">{createdDeliveryCode}</p>
+                  <CopyButton value={createdDeliveryCode} label="code de livraison" size={20} className="text-white hover:bg-white/20" />
+                </div>
+                <p className="text-xs opacity-90">Gardez ce code : vous le donnez au livreur à la réception.</p>
               </div>
 
               {createdOrder?.paymentMethod === 'ngpay' ? (

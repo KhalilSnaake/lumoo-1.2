@@ -7,6 +7,7 @@ import { SkeletonGroup, OrderCardSkeleton, repeat } from '../Skeleton';
 import { paymentLogos, paymentNames, statusLabels, DeliveryProofBadge, statusFlow, Modal } from './shared';
 import { ExternalLink, FileText, MessageCircle, RefreshCw, Trash2 } from 'lucide-react';
 import ActionButton from '../ActionButton';
+import CopyButton from '../CopyButton';
 
 export default function CommandesTab({ initialSearch = '' }: { initialSearch?: string }) {
   const { orders, refreshOrders, updateOrderStatus, updateOrder, deleteOrder, loading: ordersLoading } = useOrders();
@@ -164,7 +165,10 @@ export default function CommandesTab({ initialSearch = '' }: { initialSearch?: s
           <div key={order.id} className="bg-white rounded-2xl p-5 border-2 border-gray-100 shadow-sm space-y-4 transition-all cursor-pointer hover:shadow-md" onClick={() => setSelectedOrderDetails(order)}>
             <div className="flex justify-between items-start gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-mono text-gray-500 font-bold truncate">{order.id}</p>
+                <div className="-my-2 -ml-1 flex items-center">
+                  <p className="text-xs font-mono text-gray-600 font-bold truncate">{order.id}</p>
+                  <CopyButton value={order.id} label="numéro de commande" size={16} />
+                </div>
                 <h4 className="font-bold text-gray-800 text-base truncate">{order.customerName}</h4>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                   <p className="text-xs text-gray-500">{formatPhone(order.customerPhone)} · {order.city}</p>

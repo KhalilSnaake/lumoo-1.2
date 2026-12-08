@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { apiTrackOrder, errorMessage, formatPhone } from '@lumoo/core';
 import type { OrderStatus, PaymentMethod } from '@lumoo/core';
 import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo, OnlinePayLogo } from './PaymentLogos';
+import CopyButton from './CopyButton';
 
 const paymentLogos: Record<PaymentMethod, React.ReactNode> = {
   orange_money: <OrangeMoneyLogo className="w-6 h-6 shadow-sm border border-gray-100" />,
@@ -177,9 +178,12 @@ export default function OrderTracker({ onClose }: { onClose: () => void }) {
 
             {/* Order details */}
             <div className="bg-gray-50 rounded-2xl p-4 space-y-3 relative overflow-hidden">
-              <div className="flex justify-between text-xs">
+              <div className="flex justify-between items-center text-xs">
                 <span className="text-gray-400">N° Commande</span>
-                <span className="font-mono font-bold text-gray-700">{order.id}</span>
+                <span className="-my-3 flex items-center">
+                  <span className="font-mono font-bold text-gray-700">{order.id}</span>
+                  <CopyButton value={order.id} label="numéro de commande" size={16} />
+                </span>
               </div>
               <div className="flex justify-between text-xs">
                 <span className="text-gray-400">Date</span>

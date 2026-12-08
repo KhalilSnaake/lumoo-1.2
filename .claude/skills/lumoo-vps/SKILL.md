@@ -81,8 +81,8 @@ Le serveur et GitHub Actions utilisent la branche **main**. Les fichiers de dép
 - Vérifie : `git fetch origin && git ls-tree origin/main deploy/server-setup.sh`.
 - S'ils n'y sont pas : la fusion de `feat/api-laravel` dans `main` est une **décision de l'équipe**
   (tout ce qui est sur main part en production). Demande l'accord, puis fusionne et pousse.
-- Tant que les secrets GitHub ne sont pas mis (étape 5), le job « Mise en production » échoue
-  avec « Secret … manquant » : c'est normal, rien n'est cassé.
+- Tant que la variable `LUMOO_DOMAIN` n'existe pas (étape 5), GitHub Actions lance seulement les
+  tests : la construction de la boutique et la mise en production sont « sautées » (grisées). Normal.
 
 ### Étape 4 — Installer le serveur (tu le fais, par SSH)
 But : pare-feu, Docker, code, base de données, HTTPS, sauvegardes, en une fois (10 à 15 min).
@@ -99,14 +99,15 @@ But : pare-feu, Docker, code, base de données, HTTPS, sauvegardes, en une fois 
    `curl -s https://api.<domaine>/up` répond. Le premier certificat peut prendre 1 à 2 minutes.
 
 ### Étape 5 — Les réglages GitHub (Khalil, propriétaire du dépôt)
-Dans github.com/KhalilSnaake/lumoo-1.2 › **Settings › Secrets and variables › Actions** :
-- onglet **Variables** › *New repository variable* : `LUMOO_DOMAIN` = le domaine (sans https ni www) ;
+Dans github.com/KhalilSnaake/lumoo-1.2 › **Settings › Secrets and variables › Actions**.
+Les secrets **d'abord**, la variable **en dernier** : c'est elle qui allume la mise en production.
 - onglet **Secrets** › *New repository secret* :
   - `VPS_HOST` = `78.24.249.88`
   - `VPS_KNOWN_HOSTS` = la ligne que tu obtiens avec `ssh-keyscan -t ed25519 78.24.249.88` (publique, tu peux la lui donner) ;
   - `VPS_SSH_KEY` = la clé privée de déploiement. **Il la copie lui-même**, dans son terminal :
     `ssh root@78.24.249.88 cat /root/lumoo-ci-key` → tout copier, lignes `-----BEGIN…` et `-----END…`
     comprises. Puis, une fois le secret enregistré : `ssh root@78.24.249.88 shred -u /root/lumoo-ci-key`.
+- puis onglet **Variables** › *New repository variable* : `LUMOO_DOMAIN` = le domaine (sans https ni www).
 
 Cette clé ne peut **que** lancer la mise à jour (`deploy/ci-entry.sh`) : pas de terminal sur le serveur.
 

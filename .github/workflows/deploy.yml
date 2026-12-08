@@ -2,7 +2,8 @@
 #
 # Un push sur main : 1) tests de l'API, 2) tests du code partagé + construction de la boutique,
 # 3) si tout est vert, mise à jour du VPS (deploy/ci-entry.sh -> deploy/deploy.sh).
-# Un test rouge = rien n'est mis en ligne.
+# Un test rouge = rien n'est mis en ligne. Tant que la variable LUMOO_DOMAIN n'est pas créée (serveur
+# pas encore installé), seuls les tests tournent : construction et mise en production sont sautées.
 #
 # Réglages du dépôt GitHub (Settings › Secrets and variables › Actions), voir le skill lumoo-vps :
 #   Variables : LUMOO_DOMAIN (ex. lumoo.ml)
@@ -61,13 +62,14 @@ jobs:
       - name: Vérification des types (site)
         run: npm run typecheck --workspace apps/web
       - name: Construction
+        if: vars.LUMOO_DOMAIN != ''
         env:
           VITE_API_URL: https://api.${{ vars.LUMOO_DOMAIN }}
         run: |
-          test -n "${{ vars.LUMOO_DOMAIN }}" || { echo "Variable LUMOO_DOMAIN manquante (Settings › Secrets and variables › Actions › Variables)"; exit 1; }
           npm run build:web
           tar czf web.tgz -C apps/web/dist .
       - uses: actions/upload-artifact@v4
+        if: vars.LUMOO_DOMAIN != ''
         with:
           name: web
           path: web.tgz
@@ -76,6 +78,7 @@ jobs:
   deploy:
     name: Mise en production
     needs: [api, web]
+    if: vars.LUMOO_DOMAIN != ''
     runs-on: ubuntu-latest
     environment: production
     steps:

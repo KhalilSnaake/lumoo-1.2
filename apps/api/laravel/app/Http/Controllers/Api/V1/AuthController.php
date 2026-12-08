@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Support\AddressBook;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
@@ -147,7 +148,7 @@ class AuthController extends Controller
         ], 429, ['Retry-After' => $retryAfter]);
     }
 
-    /** E-mail (contient « @ ») ou numéro malien vérifié. Utilisé aussi pour la clé de limite `auth`. */
+    /** E-mail (contient « @ ») ou numéro vérifié (Mali par défaut). Utilisé aussi pour la clé de limite `auth`. */
     public static function normalizeLogin(string $login): string
     {
         $login = trim($login);
@@ -155,7 +156,7 @@ class AuthController extends Controller
             return strtolower($login);
         }
 
-        return PhoneNumber::normalizeMali($login) ?? strtolower($login);
+        return PhoneNumber::normalize($login) ?? strtolower($login);
     }
 
     private static function findByLogin(string $login): ?User
@@ -298,7 +299,7 @@ class AuthController extends Controller
         // Numéro vérifié : il ne se remplace que par un nouveau code (POST /auth/me/phone), sinon le
         // compte perdrait sa connexion par code. Le même numéro, écrit autrement, est ignoré.
         if (array_key_exists('phone', $data) && $user->hasVerifiedPhone()) {
-            if (PhoneNumber::normalizeMali($data['phone']) !== $user->phone) {
+            if (PhoneNumber::normalize($data['phone']) !== $user->phone) {
                 throw ValidationException::withMessages(['phone' => 'Pour changer de numéro, vérifiez le nouveau numéro avec le code reçu sur WhatsApp.']);
             }
             unset($data['phone']);
@@ -307,7 +308,12 @@ class AuthController extends Controller
         $user->fill(array_map(fn ($v) => $v ?? '', array_diff_key($data, ['gps_lat' => 1, 'gps_lng' => 1])));
         if (array_key_exists('gps_lat', $data)) $user->gps_lat = $data['gps_lat'];
         if (array_key_exists('gps_lng', $data)) $user->gps_lng = $data['gps_lng'];
+        // Adresse changée depuis le profil : l'adresse par défaut du carnet suit.
+        $addressChanged = $user->isDirty(['address', 'city', 'gps_lat', 'gps_lng']);
         $user->save();
+        if ($addressChanged) {
+            AddressBook::syncFromProfile($user);
+        }
 
         // Adresse déjà utilisée par un autre compte : même réponse (elle apparaît « en attente »), mais
         // c'est un avertissement qui part à cette adresse, pas un lien de confirmation. Les deux mails

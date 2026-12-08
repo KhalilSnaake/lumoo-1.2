@@ -20,7 +20,32 @@ export interface User {
   city?: string;
   gps_lat?: number | null;
   gps_lng?: number | null;
+  /** Carnet d'adresses de livraison (compte connecté seulement), adresse par défaut en premier. */
+  addresses?: SavedAddress[];
 }
+
+/** Adresse de livraison enregistrée (Maison, Bureau…). Une seule est « par défaut ». */
+export interface SavedAddress {
+  id: string;
+  label: string;
+  address: string;
+  city: string;
+  gps_lat?: number | null;
+  gps_lng?: number | null;
+  isDefault: boolean;
+}
+
+export interface SavedAddressInput {
+  label: string;
+  address: string;
+  city: string;
+  gps_lat?: number | null;
+  gps_lng?: number | null;
+  isDefault?: boolean;
+}
+
+/** Nombre maximal d'adresses par compte (même limite que l'API). */
+export const MAX_SAVED_ADDRESSES = 10;
 
 export interface AuthContextType {
   user: User | null;
@@ -57,6 +82,12 @@ export interface AuthContextType {
   resetPassword: (newPassword: string) => Promise<void>;
   /** Changement de mot de passe d'un utilisateur connecté (mot de passe actuel exigé, sauf compte créé par code). */
   updateOwnPassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  /** Recharge le compte connecté (après une commande qui a enregistré son adresse, par exemple). */
+  refreshUser: () => Promise<void>;
+  /** Carnet d'adresses : ajout (sans id) ou modification. Lève ApiError (422 : erreurs par champ). */
+  saveAddress: (input: SavedAddressInput, id?: string) => Promise<User>;
+  deleteAddress: (id: string) => Promise<User>;
+  setDefaultAddress: (id: string) => Promise<User>;
 }
 
 /** Dossier d'identité d'un livreur (pièces stockées dans un espace privé de l'API). */

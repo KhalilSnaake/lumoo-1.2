@@ -8,6 +8,15 @@ Où on en est, installation chez un collègue et sprints prévus : `docs/ETAT_PR
 L'agent `darlie` (`.claude/agents/`) le lit et le tient à jour : l'utiliser en début de session
 et après un commit, un push ou une décision.
 
+## Production (VPS) et déploiement automatique
+
+Tout ce qui touche au VPS (78.24.249.88), au domaine, au HTTPS, à GitHub Actions ou aux sauvegardes :
+**invoquer le skill `lumoo-vps`** (`.claude/skills/lumoo-vps/`). Fichiers : `deploy/`,
+`apps/api/docker-compose.prod.yml`, `.github/workflows/deploy.yml`.
+Un push sur `main` met en production (après les tests) : ne jamais proposer de « déployer » après un
+push, dire de suivre l'onglet **Actions** de GitHub. Secrets de production : jamais vus par Claude
+(`deploy/set-env.sh`, lancé par la personne elle-même).
+
 ## Équipe d'agents (`.claude/agents/`)
 
 La conversation principale joue le rôle de chef d'orchestre : un agent n'en appelle pas un autre.

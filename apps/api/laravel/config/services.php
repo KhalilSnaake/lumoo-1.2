@@ -54,6 +54,25 @@ return [
         'api_version' => env('WHATSAPP_API_VERSION', 'v21.0'),
     ],
 
+    // Autre façon d'envoyer le code par WhatsApp : Green API (compte WhatsApp relié à une instance,
+    // message texte sans modèle). Voir App\Support\PhoneCode\GreenApiCodeSender.
+    'greenapi' => [
+        'url' => env('GREEN_API_URL', 'https://api.green-api.com'),
+        'id_instance' => env('GREEN_API_ID_INSTANCE'),
+        'token' => env('GREEN_API_TOKEN'),
+    ],
+
+    // Paiement en ligne NG Pay (NG SYSTEM, plateforme XTRANSFERT) : Orange Money, Moov Money,
+    // Sama Money, Wave et carte bancaire sur une seule page. Seules les adresses IP déclarées à
+    // NG SYSTEM peuvent appeler l'API. Voir App\Support\Payment\NgPayClient.
+    'ngpay' => [
+        'url' => env('NGPAY_URL', 'https://xtransfert.net/cross-transfert-service'),
+        'login' => env('NGPAY_LOGIN'),
+        'password' => env('NGPAY_PASSWORD'),
+        // Adresse publique appelée par NG Pay quand un paiement réussit. Par défaut : APP_URL.
+        'callback_url' => env('NGPAY_CALLBACK_URL'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

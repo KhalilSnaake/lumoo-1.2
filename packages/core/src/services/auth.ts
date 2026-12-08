@@ -1,9 +1,9 @@
-import type { User, RegisterInput } from '../types/auth';
+import type { User, RegisterInput, SavedAddressInput } from '../types/auth';
 import { getConfig } from '../lib/config';
 import { http, ApiError, type Wrapped } from '../lib/http';
 import { clearToken, getDeviceTrust, setDeviceTrust, setToken } from '../lib/tokenStore';
 import { toUser } from './mappers';
-import { normalizeMaliPhone } from './phone';
+import { normalizePhone } from './phone';
 
 // Comptes et sessions — API Laravel Sanctum.
 // Web (mode 'cookie') : la session vit dans un cookie HttpOnly posé par Laravel.
@@ -53,7 +53,7 @@ export async function apiLogin(identifier: string, password: string): Promise<Us
  */
 export async function apiLoginWithPhoneCode(phone: string, code: string, name?: string): Promise<User> {
   const res = await http.post<AuthResponse>('/auth/phone/login', {
-    phone: normalizeMaliPhone(phone),
+    phone: normalizePhone(phone),
     code: code.trim(),
     name: name?.trim() || undefined,
     ...deviceField(),
@@ -67,7 +67,7 @@ export async function apiLoginWithPhoneCode(phone: string, code: string, name?: 
  */
 export async function apiVerifyOwnPhone(phone: string, code: string): Promise<User> {
   const res = await http.post<Wrapped<Record<string, unknown>>>('/auth/me/phone', {
-    phone: normalizeMaliPhone(phone),
+    phone: normalizePhone(phone),
     code: code.trim(),
   });
   return toUser(res.data);
@@ -127,6 +127,36 @@ export async function apiUpdateProfile(updates: Partial<User>): Promise<User> {
     gps_lat: updates.gps_lat,
     gps_lng: updates.gps_lng,
   });
+  return toUser(res.data);
+}
+
+// ─── Carnet d'adresses (chaque appel renvoie le compte à jour) ───
+
+function addressBody(input: SavedAddressInput) {
+  return {
+    label: input.label.trim(),
+    address: input.address.trim(),
+    city: input.city.trim(),
+    gps_lat: input.gps_lat ?? null,
+    gps_lng: input.gps_lng ?? null,
+    is_default: input.isDefault || undefined,
+  };
+}
+
+export async function apiSaveAddress(input: SavedAddressInput, id?: string): Promise<User> {
+  const res = id
+    ? await http.patch<Wrapped<Record<string, unknown>>>(`/auth/me/addresses/${encodeURIComponent(id)}`, addressBody(input))
+    : await http.post<Wrapped<Record<string, unknown>>>('/auth/me/addresses', addressBody(input));
+  return toUser(res.data);
+}
+
+export async function apiDeleteAddress(id: string): Promise<User> {
+  const res = await http.delete<Wrapped<Record<string, unknown>>>(`/auth/me/addresses/${encodeURIComponent(id)}`);
+  return toUser(res.data);
+}
+
+export async function apiSetDefaultAddress(id: string): Promise<User> {
+  const res = await http.post<Wrapped<Record<string, unknown>>>(`/auth/me/addresses/${encodeURIComponent(id)}/default`);
   return toUser(res.data);
 }
 

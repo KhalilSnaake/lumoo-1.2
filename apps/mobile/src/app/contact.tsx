@@ -13,7 +13,7 @@ import {
 import { router } from "expo-router";
 import { Mail, MessageCircle, Phone } from "lucide-react-native";
 import { apiSendContactMessage, errorMessage, useAuth } from "@lumoo/core";
-import { MaliPhoneInput } from "@/components/MaliPhoneInput";
+import { PhoneInput } from "@/components/PhoneInput";
 import { useToast } from "@/context/ToastContext";
 
 const SUBJECTS = [
@@ -106,7 +106,7 @@ export default function ContactScreen() {
         </View>
 
         <View className="mt-3">
-          <MaliPhoneInput value={phone} onChange={setPhone} label="Téléphone (optionnel)" />
+          <PhoneInput value={phone} onChange={setPhone} label="Téléphone (optionnel)" />
         </View>
 
         <Text className="mb-2 ml-1 mt-4 font-body-semibold text-xs text-gray-500">Sujet</Text>

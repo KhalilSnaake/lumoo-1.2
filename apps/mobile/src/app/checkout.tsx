@@ -1,16 +1,17 @@
 import { useState, useEffect, type ReactNode } from "react";
-import { View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
+import { AccessibilityInfo, View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Check, ChevronLeft, Copy, Smartphone } from "lucide-react-native";
+import { Check, ChevronLeft, Copy, Lock, Smartphone } from "lucide-react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
-import { useCart, useOrders, useAuth, apiGetPaymentMethods, usePhoneVerification, orderWhatsAppMessage, formatMaliPhone, type Order, type PaymentMethod, type PaymentMethodConfig, type PaymentMethodType } from "@lumoo/core";
+import { useCart, useOrders, useAuth, apiGetPaymentMethods, usePhoneVerification, isValidPhone, orderWhatsAppMessage, formatPhone, type Order, type PaymentMethod, type PaymentMethodConfig, type PaymentMethodType } from "@lumoo/core";
 import { MaliPhoneInput } from "@/components/MaliPhoneInput";
+import { PhoneInput } from "@/components/PhoneInput";
 import { PhoneVerificationBox } from "@/components/phone-verification";
-import { CityPicker } from "@/components/CityPicker";
 import { LocationPicker } from "@/components/LocationPicker";
+import { DeliveryAddressPicker } from "@/components/delivery-address-picker";
 import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from "@/components/PaymentLogos";
 import { openOrder } from "@/lib/whatsapp";
 import { saveRecentOrder } from "@/lib/recent-orders";
@@ -27,6 +28,8 @@ const PM_LOGOS: Record<PaymentMethod, ReactNode> = {
   moov_money: <MoovMoneyLogo />,
   wave: <WaveLogo />,
   livraison: <CashLogo />,
+  // Paiement en ligne NG Pay : pas encore géré dans l'app (masqué ci-dessous), seulement sur le site.
+  ngpay: <CashLogo />,
 };
 const PM_DEFAULT: { id: PaymentMethod; name: string; desc: string; type: PaymentMethodType; payUrl: string | null }[] = [
   { id: "orange_money", name: "Orange Money", desc: "Payez avec Orange Money", type: "manual", payUrl: null },
@@ -62,7 +65,7 @@ export default function CheckoutScreen() {
   const insets = useSafeAreaInsets();
   const { items, totalPrice, clearCart } = useCart();
   const { createOrder } = useOrders();
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
 
   const [step, setStep] = useState<Step>("livraison");
   const [name, setName] = useState("");
@@ -70,6 +73,9 @@ export default function CheckoutScreen() {
   const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
   const [gps, setGps] = useState<{ lat?: number; lng?: number }>({});
+  // Nouvelle adresse : l'ajouter au carnet du client (coché par défaut), avec un nom facultatif.
+  const [saveNewAddress, setSaveNewAddress] = useState(true);
+  const [addressLabel, setAddressLabel] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">("");
   const [paymentPhone, setPaymentPhone] = useState("");
   const [orderId, setOrderId] = useState("");
@@ -78,7 +84,7 @@ export default function CheckoutScreen() {
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"id" | "code" | null>(null);
   const [pmConfig, setPmConfig] = useState<PaymentMethodConfig[]>([]);
 
   // Pré-remplir nom + téléphone depuis le profil quand l'utilisateur est connecté
@@ -98,14 +104,14 @@ export default function CheckoutScreen() {
 
   const payments = (
     pmConfig.length
-      ? pmConfig.filter((m) => m.enabled).map((m) => ({ id: m.id, name: m.label, desc: m.description, type: m.type, payUrl: m.payUrl }))
+      ? pmConfig.filter((m) => m.enabled && m.type !== "online").map((m) => ({ id: m.id, name: m.label, desc: m.description, type: m.type, payUrl: m.payUrl }))
       : PM_DEFAULT
   ).map((m) => ({ ...m, logo: PM_LOGOS[m.id] }));
   const selected = payments.find((p) => p.id === paymentMethod);
 
   // Sans compte : code WhatsApp obligatoire ; il connecte le client (commande rattachée à son compte).
   const phoneVerification = usePhoneVerification(phone, { name });
-  const phoneReady = phone.replace(/\D/g, "").length >= 11;
+  const phoneReady = isValidPhone(phone);
 
   const canProceed = !!(name && phone && address && city) && phoneVerification.canOrder;
   const canPay = !!paymentMethod && (selected?.type !== "manual" || !!paymentPhone);
@@ -133,7 +139,11 @@ export default function CheckoutScreen() {
         gps_lng: gps.lng,
         paymentMethod,
         paymentPhone,
+        saveAddress: saveNewAddress,
+        addressLabel,
       });
+      // Adresse peut-être ajoutée au carnet : le compte est rechargé (sans bloquer la suite).
+      if (saveNewAddress) refreshUser().catch(() => undefined);
       setOrderId(order.id);
       setCreatedOrder(order);
       setDeliveryCode(order.deliveryCode);
@@ -162,18 +172,17 @@ export default function CheckoutScreen() {
     }
   };
 
-  const copyInfos = async () => {
-    await Clipboard.setStringAsync(
-      `Lumoo — ma commande\nN° : ${orderId}\nCode de livraison : ${deliveryCode}`,
-    );
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const copy = async (what: "id" | "code") => {
+    await Clipboard.setStringAsync(what === "id" ? orderId : deliveryCode);
+    setCopied(what);
+    AccessibilityInfo.announceForAccessibility(what === "id" ? "Numéro de commande copié" : "Code de livraison copié");
+    setTimeout(() => setCopied((c) => (c === what ? null : c)), 2000);
   };
 
   const sendWhatsApp = () => {
     if (!createdOrder) return;
     // Même message que le site, construit à partir de la commande enregistrée (pas du panier).
-    openOrder(`${orderWhatsAppMessage(createdOrder)}\nLivraison : ${name}, ${city} — ${formatMaliPhone(phone)}`);
+    openOrder(`${orderWhatsAppMessage(createdOrder)}\nLivraison : ${name}, ${city} — ${formatPhone(phone)}`);
   };
 
   const finish = () => {
@@ -211,16 +220,22 @@ export default function CheckoutScreen() {
               <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Nom complet *</Text>
               <TextInput value={name} onChangeText={setName} placeholder="Ex : Aïssata Traoré" placeholderTextColor="#9CA3AF" accessibilityLabel="Nom complet" className="min-h-12 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 font-body text-gray-900" />
             </View>
-            <MaliPhoneInput value={phone} onChange={setPhone} label="Téléphone (WhatsApp) *" />
+            <PhoneInput value={phone} onChange={setPhone} label="Téléphone (WhatsApp) *" />
             <PhoneVerificationBox verification={phoneVerification} phoneReady={phoneReady} />
-            <View>
-              <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Adresse de livraison *</Text>
-              <TextInput value={address} onChangeText={setAddress} placeholder="Ex : Badalabougou, près de la pharmacie…" placeholderTextColor="#9CA3AF" accessibilityLabel="Adresse de livraison" multiline style={{ textAlignVertical: "top" }} className="min-h-20 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 font-body text-gray-900" />
-            </View>
-            <View>
-              <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Ville *</Text>
-              <CityPicker value={city} onChange={setCity} />
-            </View>
+            <DeliveryAddressPicker
+              addresses={user?.addresses ?? []}
+              address={address}
+              city={city}
+              onChange={(p) => {
+                setAddress(p.address);
+                setCity(p.city);
+                if ("gps_lat" in p) setGps({ lat: p.gps_lat, lng: p.gps_lng });
+              }}
+              save={saveNewAddress}
+              onSaveChange={setSaveNewAddress}
+              label={addressLabel}
+              onLabelChange={setAddressLabel}
+            />
             <View>
               <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Localisation (GPS) — optionnel</Text>
               <LocationPicker lat={gps.lat} lng={gps.lng} onChange={(la, ln) => setGps({ lat: la, lng: ln })} />
@@ -264,32 +279,44 @@ export default function CheckoutScreen() {
             <Text className="text-6xl">🎉</Text>
             <Text className="font-display text-2xl text-ink">Commande réussie !</Text>
             <View className="w-full items-center rounded-3xl border border-green-100 bg-green-50 p-5">
-              <Text className="font-body text-[11px] uppercase tracking-widest text-green-700">Numéro de commande</Text>
-              <Text className="mt-1 font-display text-xl text-green-800">{orderId}</Text>
+              <Text className="font-body text-[11px] uppercase tracking-widest text-green-700">Numéro de commande et code de suivi</Text>
+              <View className="mt-1 flex-row items-center gap-1">
+                <Text selectable className="shrink font-display text-xl text-green-800">{orderId}</Text>
+                <Pressable
+                  onPress={() => copy("id")}
+                  accessibilityRole="button"
+                  accessibilityLabel={copied === "id" ? "Numéro de commande copié" : "Copier le numéro de commande"}
+                  className="h-11 w-11 items-center justify-center rounded-full active:bg-green-100"
+                >
+                  {copied === "id" ? <Check size={20} color="#166534" /> : <Copy size={20} color="#166534" />}
+                </Pressable>
+              </View>
             </View>
             <View className="w-full items-center rounded-3xl bg-brand p-5">
-              <Text className="font-body text-[11px] uppercase tracking-widest text-white opacity-80">🔒 Code de livraison</Text>
-              <Text className="mt-1 font-display text-3xl text-white" style={{ letterSpacing: 6 }}>{deliveryCode}</Text>
-              <Text className="mt-1 text-center font-body text-[11px] text-white opacity-80">Gardez ce code : il sert au suivi et à la remise au livreur.</Text>
+              <View className="flex-row items-center gap-1.5">
+                <Lock size={12} color="#ffffff" />
+                <Text className="font-body text-[11px] uppercase tracking-widest text-white">Code de livraison</Text>
+              </View>
+              <View className="mt-1 flex-row items-center gap-1">
+                <Text selectable className="font-display text-3xl text-white" style={{ letterSpacing: 6 }}>{deliveryCode}</Text>
+                <Pressable
+                  onPress={() => copy("code")}
+                  accessibilityRole="button"
+                  accessibilityLabel={copied === "code" ? "Code de livraison copié" : "Copier le code de livraison"}
+                  className="h-11 w-11 items-center justify-center rounded-full active:bg-white/20"
+                >
+                  {copied === "code" ? <Check size={22} color="#ffffff" /> : <Copy size={22} color="#ffffff" />}
+                </Pressable>
+              </View>
+              <Text className="mt-1 text-center font-body text-xs text-white">Garde ce code : tu le donnes au livreur à la réception.</Text>
             </View>
             <View accessibilityRole="text" className="w-full flex-row items-start gap-2 rounded-2xl border border-green-100 bg-white p-4">
               <Smartphone size={20} color="#15803d" />
               <Text className="flex-1 font-body text-sm text-gray-700">
                 <Text className="font-display-semibold text-gray-900">Retrouve tes commandes à tout moment avec ton numéro.</Text>{" "}
-                Onglet Commandes ou Compte : connexion par « Code WhatsApp », sans mot de passe.
+                Onglet Compte : connexion avec ton numéro et un code WhatsApp, sans mot de passe.
               </Text>
             </View>
-            <Pressable
-              onPress={copyInfos}
-              accessibilityRole="button"
-              accessibilityLabel="Copier le numéro et le code de la commande"
-              className="h-12 w-full flex-row items-center justify-center gap-2 rounded-2xl border-2 border-brand bg-white active:opacity-80"
-            >
-              {copied ? <Check size={18} color="#16a34a" /> : <Copy size={18} color="#16a34a" />}
-              <Text className="font-display-semibold text-brand">
-                {copied ? "Copié ✓" : "Copier mon n° et mon code"}
-              </Text>
-            </Pressable>
             <Pressable onPress={sendWhatsApp} accessibilityRole="button" accessibilityLabel="Confirmer par WhatsApp" className="h-12 w-full flex-row items-center justify-center gap-2 rounded-2xl bg-whatsapp active:opacity-90">
               <Text className="font-display-semibold text-white">Confirmer par WhatsApp</Text>
             </Pressable>

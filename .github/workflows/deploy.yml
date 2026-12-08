@@ -1,0 +1,107 @@
+# Tests puis mise en production de Lumoo (API + boutique) sur le VPS.
+#
+# Un push sur main : 1) tests de l'API, 2) tests du code partagé + construction de la boutique,
+# 3) si tout est vert, mise à jour du VPS (deploy/ci-entry.sh -> deploy/deploy.sh).
+# Un test rouge = rien n'est mis en ligne. Tant que la variable LUMOO_DOMAIN n'est pas créée (serveur
+# pas encore installé), seuls les tests tournent : construction et mise en production sont sautées.
+#
+# Réglages du dépôt GitHub (Settings › Secrets and variables › Actions), voir le skill lumoo-vps :
+#   Variables : LUMOO_DOMAIN (ex. lumoo.ml)
+#   Secrets   : VPS_HOST (IP du VPS), VPS_SSH_KEY (clé privée de /root/lumoo-ci-key),
+#               VPS_KNOWN_HOSTS (empreinte du VPS : ssh-keyscan -t ed25519 <ip>)
+name: Tests et mise en production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Jamais deux mises en production en même temps ; une nouvelle attend la précédente.
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: Tests de l'API
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api/laravel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, sqlite3, pdo_pgsql, intl, gd, zip, bcmath, exif, pcntl, redis
+          coverage: none
+      - name: Dépendances
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Tests
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan test
+
+  web:
+    name: Tests et construction de la boutique
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Dépendances
+        run: npm ci --no-audit --no-fund
+      - name: Tests du code partagé
+        run: npm run test:core
+      - name: Vérification des types (site)
+        run: npm run typecheck --workspace apps/web
+      - name: Construction
+        if: vars.LUMOO_DOMAIN != ''
+        env:
+          VITE_API_URL: https://api.${{ vars.LUMOO_DOMAIN }}
+        run: |
+          npm run build:web
+          tar czf web.tgz -C apps/web/dist .
+      - uses: actions/upload-artifact@v4
+        if: vars.LUMOO_DOMAIN != ''
+        with:
+          name: web
+          path: web.tgz
+          retention-days: 7
+
+  deploy:
+    name: Mise en production
+    needs: [api, web]
+    if: vars.LUMOO_DOMAIN != ''
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+      - name: Envoi sur le VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          for v in VPS_HOST VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            test -n "${!v}" || { echo "Secret $v manquant (Settings › Secrets and variables › Actions)"; exit 1; }
+          done
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/lumoo
+          chmod 600 ~/.ssh/lumoo
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # La clé ne peut lancer que « deploy <sha> » sur le serveur (deploy/ci-entry.sh).
+          ssh -i ~/.ssh/lumoo -o StrictHostKeyChecking=yes "deploy@$VPS_HOST" "deploy $GITHUB_SHA" < web.tgz
+      - name: Boutique et API en ligne ?
+        run: |
+          curl -fsS --max-time 20 -o /dev/null "https://${{ vars.LUMOO_DOMAIN }}/"
+          curl -fsS --max-time 20 "https://api.${{ vars.LUMOO_DOMAIN }}/api/v1/payment-methods" > /dev/null
+          echo "En ligne : https://${{ vars.LUMOO_DOMAIN }}"

@@ -9,7 +9,8 @@ return [
 
     // Vérification du numéro de téléphone (code reçu par WhatsApp).
     'phone' => [
-        // « log » : le code est écrit dans les journaux (développement). « whatsapp » : envoi réel.
+        // « log » : le code est écrit dans les journaux (développement). Envoi réel par WhatsApp :
+        // « whatsapp » (API Cloud de Meta, modèle approuvé) ou « greenapi » (Green API, message texte).
         'driver' => env('PHONE_VERIFICATION_DRIVER', 'log'),
         // Commander exige toujours une connexion. true : en plus, le numéro de la commande doit être
         // le numéro VÉRIFIÉ du compte. false : la vérification reste facultative pour un compte connecté.

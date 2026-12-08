@@ -37,6 +37,18 @@ final class Notifier
         )));
     }
 
+    /** Paiement en ligne confirmé par NG Pay : les admins le voient tout de suite. */
+    public static function orderPaid(Order $order): void
+    {
+        $via = $order->paid_via ? ' ('.str_replace('_', ' ', $order->paid_via).')' : '';
+        self::admins()->each(fn (User $admin) => $admin->notify(new AppNotice(
+            'general',
+            'Paiement reçu',
+            "Commande {$order->id} payée en ligne : ".number_format($order->total_price, 0, ',', ' ')." F{$via}.",
+            $order->id,
+        )));
+    }
+
     public static function orderStatusChanged(Order $order): void
     {
         $title = 'Suivi de votre commande';

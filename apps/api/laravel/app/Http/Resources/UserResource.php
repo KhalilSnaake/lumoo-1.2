@@ -29,6 +29,19 @@ class UserResource extends JsonResource
             'city' => $this->city,
             'gps_lat' => $this->gps_lat,
             'gps_lng' => $this->gps_lng,
+            // Carnet d'adresses : seulement pour le compte connecté lui-même (par défaut en premier).
+            'addresses' => $this->when(
+                $request->user()?->id === $this->id,
+                fn () => $this->addresses()->orderByDesc('is_default')->orderBy('id')->get()->map(fn ($a) => [
+                    'id' => $a->id,
+                    'label' => $a->label,
+                    'address' => $a->address,
+                    'city' => $a->city,
+                    'gps_lat' => $a->gps_lat,
+                    'gps_lng' => $a->gps_lng,
+                    'is_default' => $a->is_default,
+                ])->all(),
+            ),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

@@ -1,17 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { formatMaliPhone, orderWhatsAppMessage, orderWhatsAppUrl } from '../src/utils/format';
+import { DEFAULT_CLIENT_NAME, needsClientName, orderWhatsAppMessage, orderWhatsAppUrl } from '../src/utils/format';
+import { formatPhone, isValidPhone, parsePhone, tryNormalizePhone } from '../src/utils/phone';
 
 describe('format d’affichage du numéro', () => {
   it('donne le même format quelle que soit la saisie', () => {
     for (const p of ['+22370000001', '+223 70000001', '22370000001', '70 00 00 01', '70000001']) {
-      expect(formatMaliPhone(p)).toBe('+223 70 00 00 01');
+      expect(formatPhone(p)).toBe('+223 70 00 00 01');
     }
   });
 
-  it('laisse tel quel un numéro non malien ou vide', () => {
-    expect(formatMaliPhone('+33 6 12 34 56 78')).toBe('+33 6 12 34 56 78');
-    expect(formatMaliPhone('')).toBe('');
-    expect(formatMaliPhone(undefined)).toBe('');
+  it('découpe les numéros des autres pays à leur façon', () => {
+    expect(formatPhone('+33612345678')).toBe('+33 6 12 34 56 78');
+    expect(formatPhone('+221 771234567')).toBe('+221 77 123 45 67');
+    expect(formatPhone('0033612345678')).toBe('+33 6 12 34 56 78');
+  });
+
+  it('laisse tel quel un texte qui n’est pas un numéro complet, ou vide', () => {
+    expect(formatPhone('+33 6 12')).toBe('+33 6 12');
+    expect(formatPhone('')).toBe('');
+    expect(formatPhone(undefined)).toBe('');
+  });
+});
+
+describe('numéros de tous les pays', () => {
+  it('garde le Mali par défaut pour 8 chiffres sans indicatif', () => {
+    expect(tryNormalizePhone('70 11 22 33')).toBe('+22370112233');
+    expect(parsePhone('70112233')?.country?.iso).toBe('ML');
+  });
+
+  it('reconnaît le pays par son indicatif, le plus long d’abord', () => {
+    expect(parsePhone('+221 771234567')?.country?.iso).toBe('SN');
+    expect(parsePhone('+1 2025550123')?.country?.iso).toBe('US');
+    expect(tryNormalizePhone('+1 202 555 0123')).toBe('+12025550123');
+  });
+
+  it('refuse un numéro au mauvais nombre de chiffres pour son pays', () => {
+    expect(isValidPhone('+223 7011223')).toBe(false);
+    expect(isValidPhone('+33 6123456')).toBe(false);
+    expect(isValidPhone('+221 771234567')).toBe(true);
+    expect(isValidPhone('123456789')).toBe(false);
+  });
+
+  it('accepte un indicatif hors liste s’il respecte la norme internationale', () => {
+    expect(tryNormalizePhone('+81 9012345678')).toBe('+819012345678');
+    expect(parsePhone('+81 9012345678')?.country).toBeNull();
   });
 });
 
@@ -37,5 +69,16 @@ describe('message WhatsApp de la commande', () => {
     const url = orderWhatsAppUrl(order);
     expect(url.startsWith('https://wa.me/22384007200?text=')).toBe(true);
     expect(decodeURIComponent(url.split('text=')[1])).toBe(orderWhatsAppMessage(order));
+  });
+});
+
+describe('needsClientName', () => {
+  it('demande le nom d\'un client créé par code WhatsApp', () => {
+    expect(needsClientName({ role: 'client', name: DEFAULT_CLIENT_NAME })).toBe(true);
+  });
+  it('ne demande rien à un client nommé, à l\'équipe ou sans compte', () => {
+    expect(needsClientName({ role: 'client', name: 'Aminata Traoré' })).toBe(false);
+    expect(needsClientName({ role: 'admin', name: DEFAULT_CLIENT_NAME })).toBe(false);
+    expect(needsClientName(null)).toBe(false);
   });
 });

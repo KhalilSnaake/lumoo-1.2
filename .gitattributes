@@ -1,0 +1,7 @@
+# Scripts et fichiers lus sur le serveur Linux : toujours en fin de ligne LF, même extraits sous
+# Windows (sinon bash échoue avec « $'\r': command not found »).
+*.sh text eol=lf
+deploy/** text eol=lf
+apps/api/docker/** text eol=lf
+apps/api/docker-compose*.yml text eol=lf
+.github/workflows/*.yml text eol=lf

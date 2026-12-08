@@ -1,9 +1,9 @@
 // Onglet Utilisateurs — extrait de AdminPanel.tsx (un fichier par onglet, chargé à la demande).
 import { useState, useDeferredValue } from 'react';
-import { useAuth, formatMaliPhone } from '@lumoo/core';
+import { useAuth, formatPhone } from '@lumoo/core';
 import type { User, UserRole } from '@lumoo/core';
 import { useToast } from '../../context/ToastContext';
-import MaliPhoneInput from '../MaliPhoneInput';
+import PhoneInput from '../PhoneInput';
 import { Modal } from './shared';
 
 export default function UtilisateursTab() {
@@ -221,7 +221,7 @@ export default function UtilisateursTab() {
                       </span>
                     </div>
                     <p className="mt-2 break-all text-sm text-gray-800">{user.email || 'E-mail non renseigné'}</p>
-                    <p className="mt-1 text-sm text-gray-700">{formatMaliPhone(user.phone) || 'Téléphone non renseigné'}</p>
+                    <p className="mt-1 text-sm text-gray-700">{formatPhone(user.phone) || 'Téléphone non renseigné'}</p>
                     {user.city && <p className="mt-1 text-sm text-gray-700">{user.city}</p>}
                   </div>
                   <span className={`hidden shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold sm:inline-flex ${user.blocked ? 'bg-red-100 text-red-900' : 'bg-green-100 text-green-900'}`}>
@@ -327,7 +327,7 @@ export default function UtilisateursTab() {
               <div>
                 <dt className="text-xs font-bold uppercase tracking-wide text-gray-700">Téléphone</dt>
                 <dd className="mt-1 text-base font-semibold text-gray-900">
-                  {formatMaliPhone(selectedUserDetail.phone) || 'Non renseigné'}
+                  {formatPhone(selectedUserDetail.phone) || 'Non renseigné'}
                   {selectedUserDetail.phone ? (
                     <span className="ml-2 text-sm font-medium text-gray-700">
                       {selectedUserDetail.phoneVerified ? '(vérifié par code WhatsApp)' : '(non vérifié)'}
@@ -408,7 +408,7 @@ export default function UtilisateursTab() {
                 </div>
                 <div>
                   <label htmlFor="edit-user-phone" className="mb-1 block text-sm font-semibold text-gray-800">Téléphone</label>
-                  <MaliPhoneInput
+                  <PhoneInput
                     id="edit-user-phone"
                     value={editingUser.phone}
                     onChange={phone => setEditingUser({ ...editingUser, phone })}

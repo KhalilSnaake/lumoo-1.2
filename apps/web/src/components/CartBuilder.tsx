@@ -12,14 +12,17 @@ import {
 import type { Order, PaymentMethod, PaymentMethodConfig, Product } from '@lumoo/core';
 import { Smartphone } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
-import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from './PaymentLogos';
+import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo, OnlinePayLogo } from './PaymentLogos';
+import OnlinePaymentBox, { goToPayment, openPaymentTab } from './OnlinePaymentBox';
 import ProductModal from './ProductModal';
-import { getEffectiveProductPrice, hasPromoPrice } from '@lumoo/core';
-import MaliPhoneInput from './MaliPhoneInput';
+import { getEffectiveProductPrice, hasPromoPrice, isValidPhone, errorMessage } from '@lumoo/core';
+import PhoneInput from './PhoneInput';
 import PhoneVerificationBox from './PhoneVerificationBox';
 import LocationPicker from './LocationPicker';
+import DeliveryAddressPicker, { applyPickedAddress } from './DeliveryAddressPicker';
 import ProductImage from './ProductImage';
 import { SkeletonGroup, ProductRowSkeleton, repeat } from './Skeleton';
+import CopyButton from './CopyButton';
 
 type CategoryFilter = 'all' | number;
 type BuilderStep = 'compose' | 'livraison' | 'paiement' | 'confirmation';
@@ -31,7 +34,7 @@ export default function CartBuilder() {
     clearCart, totalPrice, totalItems
   } = useCart();
   const { createOrder } = useOrders();
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const { showToast } = useToast();
 
   const [filter, setFilter] = useState<CategoryFilter>('all');
@@ -45,7 +48,11 @@ export default function CartBuilder() {
   const [address, setAddress] = useState('');
   const [city, setCity] = useState('');
   const [gps, setGps] = useState<{lat?: number, lng?: number}>({});
+  // Nouvelle adresse : l'ajouter au carnet du client (coché par défaut), avec un nom facultatif.
+  const [saveNewAddress, setSaveNewAddress] = useState(true);
+  const [addressLabel, setAddressLabel] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>('');
+  const [paymentStarted, setPaymentStarted] = useState(false);
   const [paymentPhone, setPaymentPhone] = useState('');
   const [createdOrderId, setCreatedOrderId] = useState('');
   // Commande renvoyée par l'API (articles et total du serveur) : le panier est vidé juste après,
@@ -123,12 +130,15 @@ export default function CartBuilder() {
 
   // Sans compte : code WhatsApp obligatoire ; il connecte le client (commande rattachée à son compte).
   const phoneVerification = usePhoneVerification(phone, { name });
-  const phoneReady = phone.replace(/\D/g, '').length >= 11;
+  const phoneReady = isValidPhone(phone);
   const canProceedToPayment = name && phone && address && city && phoneVerification.canOrder;
 
   const handlePayment = async () => {
     if (!paymentMethod) return;
     setIsSubmitting(true);
+    // Paiement en ligne : l'onglet s'ouvre pendant le clic (sinon le navigateur le bloque),
+    // puis reçoit la page NG Pay une fois la commande créée.
+    const payTab = selectedMethod?.type === 'online' ? openPaymentTab() : null;
     try {
       const order = await createOrder({
         userId: user?.id,
@@ -141,7 +151,11 @@ export default function CartBuilder() {
         gps_lng: gps.lng,
         paymentMethod: paymentMethod as PaymentMethod,
         paymentPhone,
+        saveAddress: saveNewAddress,
+        addressLabel,
       });
+      // Adresse peut-être ajoutée au carnet : le compte est rechargé (sans bloquer la suite).
+      if (saveNewAddress) refreshUser().catch(() => undefined);
 
       // Paiement en ligne (type 'link') : redirige vers la page de paiement hébergée
       // (dormant tant qu'aucune pay_url n'est définie en base).
@@ -153,12 +167,19 @@ export default function CartBuilder() {
 
       // Notif admin "nouvelle commande" : gérée côté serveur (trigger Postgres AFTER INSERT orders).
 
+      if (selectedMethod?.type === 'online') {
+        setPaymentStarted(true);
+        // Échec (réseau, NG Pay indisponible) : la confirmation garde le bouton « Payer ».
+        goToPayment(order.id, payTab).catch((e) => showToast(errorMessage(e), 'error'));
+      }
+
       setCreatedOrderId(order.id);
       setCreatedOrder(order);
       setCreatedDeliveryCode(order.deliveryCode);
       clearCart();
       setStep('confirmation');
     } catch (err: any) {
+      payTab?.close();
       showToast('Erreur : ' + err.message, 'error');
     } finally {
       setIsSubmitting(false);
@@ -169,10 +190,12 @@ export default function CartBuilder() {
     setIsCartBuilderOpen(false);
     setTimeout(() => {
       setStep('compose');
-      setName(''); setPhone(''); setAddress(''); setCity('');
+      setName(''); setPhone(''); setAddress(''); setCity(''); setGps({});
+      setSaveNewAddress(true); setAddressLabel('');
       setPaymentMethod(''); setPaymentPhone('');
       setCreatedOrderId('');
       setCreatedOrder(null);
+      setPaymentStarted(false);
     }, 300);
   };
 
@@ -197,6 +220,7 @@ export default function CartBuilder() {
     moov_money: <MoovMoneyLogo />,
     wave: <WaveLogo />,
     livraison: <CashLogo />,
+    ngpay: <OnlinePayLogo />,
   };
   const PM_DEFAULT = [
     { id: 'orange_money' as PaymentMethod, label: 'Orange Money', description: 'Payez avec votre compte Orange Money', type: 'manual', payUrl: null },
@@ -404,20 +428,20 @@ export default function CartBuilder() {
               </div>
               <div>
                 <label htmlFor="checkout-phone" className="mb-1.5 block text-sm font-semibold text-gray-700">Téléphone (WhatsApp)</label>
-                <MaliPhoneInput id="checkout-phone" value={phone} onChange={setPhone} required />
+                <PhoneInput id="checkout-phone" value={phone} onChange={setPhone} required />
               </div>
               <PhoneVerificationBox verification={phoneVerification} phoneReady={phoneReady} inputId="checkout-phone-code" />
-              <div>
-                <label htmlFor="checkout-address" className="mb-1.5 block text-sm font-semibold text-gray-700">Adresse exacte *</label>
-                <textarea id="checkout-address" value={address} onChange={e => setAddress(e.target.value)} placeholder="Ex : Badalabougou, près de la pharmacie" autoComplete="street-address" required className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl outline-none h-24 resize-none focus:bg-white focus:ring-2 focus:ring-green-600" />
-              </div>
-              <div>
-              <label htmlFor="checkout-city" className="mb-1.5 block text-sm font-semibold text-gray-700">Ville *</label>
-              <select id="checkout-city" value={city} onChange={e => setCity(e.target.value)} required className="w-full min-h-11 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:bg-white focus:ring-2 focus:ring-green-600">
-                <option value="">-- Choisir la ville --</option>
-                {['Bamako', 'Sikasso', 'Kayes', 'Ségou', 'Mopti', 'Gao', 'Tombouctou', 'Koulikoro'].map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-              </div>
+              <DeliveryAddressPicker
+                idPrefix="checkout"
+                addresses={user?.addresses ?? []}
+                address={address}
+                city={city}
+                onChange={p => applyPickedAddress(p, { address: setAddress, city: setCity, gps: setGps })}
+                save={saveNewAddress}
+                onSaveChange={setSaveNewAddress}
+                label={addressLabel}
+                onLabelChange={setAddressLabel}
+              />
 
               <div className="pt-1">
                 <p className="block text-xs font-bold text-gray-600 uppercase mb-1.5 ml-1">Partager ma localisation (GPS)</p>
@@ -448,7 +472,7 @@ export default function CartBuilder() {
             {selectedMethod?.type === 'manual' && (
               <div>
                 <label htmlFor="checkout-payment-phone" className="block text-xs font-bold text-gray-600 uppercase mb-1 ml-1">Numéro de paiement *</label>
-                <MaliPhoneInput id="checkout-payment-phone" value={paymentPhone} onChange={setPaymentPhone} required />
+                <PhoneInput international={false} id="checkout-payment-phone" value={paymentPhone} onChange={setPaymentPhone} required />
               </div>
             )}
             <button onClick={handlePayment} disabled={!canPay || isSubmitting} className="w-full py-4 bg-green-600 text-white font-bold rounded-xl shadow-lg flex items-center justify-center gap-2">
@@ -464,14 +488,24 @@ export default function CartBuilder() {
               <span className="text-7xl block animate-bounce-in">🎉</span>
               <h3 className="text-2xl font-black text-gray-800">Commande réussie !</h3>
               <div className="bg-green-50 p-6 rounded-3xl border border-green-100 space-y-2">
-                <p className="text-xs text-green-700 font-bold uppercase tracking-widest">Numéro de commande</p>
-                <p className="text-xl font-black font-mono text-green-800">{createdOrderId}</p>
+                <p className="text-xs text-green-700 font-bold uppercase tracking-widest">Numéro de commande et code de suivi</p>
+                <div className="flex items-center justify-center gap-1">
+                  <p className="text-xl font-black font-mono text-green-800 break-all">{createdOrderId}</p>
+                  <CopyButton value={createdOrderId} label="numéro de commande" className="text-green-800 hover:bg-green-100" />
+                </div>
               </div>
               <div className="bg-emerald-600 text-white p-5 rounded-3xl space-y-1">
                 <p className="text-xs font-bold uppercase tracking-widest opacity-80">🔒 Code de livraison</p>
-                <p className="text-3xl font-black font-mono tracking-[0.3em]">{createdDeliveryCode}</p>
-                <p className="text-[11px] opacity-80">Gardez ce code : il sert à suivre votre commande et à confirmer la réception au livreur.</p>
+                <div className="flex items-center justify-center gap-1">
+                  <p className="text-3xl font-black font-mono tracking-[0.3em]">{createdDeliveryCode}</p>
+                  <CopyButton value={createdDeliveryCode} label="code de livraison" size={20} className="text-white hover:bg-white/20" />
+                </div>
+                <p className="text-xs opacity-90">Gardez ce code : vous le donnez au livreur à la réception.</p>
               </div>
+
+              {createdOrder?.paymentMethod === 'ngpay' ? (
+                <OnlinePaymentBox order={createdOrder} started={paymentStarted} />
+              ) : null}
 
               <p role="note" className="flex items-start gap-2 rounded-2xl border border-green-100 bg-white p-4 text-left text-sm text-gray-700">
                 <Smartphone size={20} className="mt-0.5 shrink-0 text-green-700" aria-hidden="true" />

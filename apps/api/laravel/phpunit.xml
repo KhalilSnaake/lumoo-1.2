@@ -32,5 +32,11 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Jamais d'envoi réel de code WhatsApp pendant les tests, quel que soit le .env. -->
+        <env name="PHONE_VERIFICATION_DRIVER" value="log"/>
+        <env name="GREEN_API_TOKEN" value=""/>
+        <env name="NGPAY_LOGIN" value=""/>
+        <env name="NGPAY_PASSWORD" value=""/>
+        <env name="WHATSAPP_TOKEN" value=""/>
     </php>
 </phpunit>

@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { BadgeCheck, RefreshCw } from "lucide-react-native";
-import { useAuth, usePhoneCode, formatMaliPhone } from "@lumoo/core";
-import { MaliPhoneInput } from "./MaliPhoneInput";
+import { useAuth, usePhoneCode, formatPhone, isValidPhone } from "@lumoo/core";
+import { PhoneInput } from "./PhoneInput";
 import { PhoneCodeBox } from "./phone-verification";
 
 const CARD_SHADOW = {
@@ -46,7 +46,7 @@ export function OwnPhoneVerification() {
           <Text className="ml-2 flex-1 font-display text-base text-gray-900">Numéro vérifié</Text>
         </View>
         <Text className="mt-1 font-body text-sm text-gray-700">
-          {done ?? `Connecte-toi avec ${formatMaliPhone(user.phone)} et un code WhatsApp.`}
+          {done ?? `Connecte-toi avec ${formatPhone(user.phone)} et un code WhatsApp.`}
         </Text>
         <Pressable
           onPress={() => { setDone(null); setChanging(true); }}
@@ -66,7 +66,7 @@ export function OwnPhoneVerification() {
       <Text className="font-body text-sm text-gray-700">
         Pour te connecter avec ton numéro et retrouver les commandes passées sans compte.
       </Text>
-      <MaliPhoneInput value={phone} onChange={setPhone} label="Numéro de téléphone (WhatsApp)" />
+      <PhoneInput value={phone} onChange={setPhone} label="Numéro de téléphone (WhatsApp)" />
       <PhoneCodeBox
         code={phoneCode}
         phoneReady={phone.replace(/\D/g, "").length >= 11}

@@ -4,7 +4,7 @@
 > Demandez-lui « où en est-on ? », « comment je démarre le projet ? » ou « mets à jour l'état ».
 > Jamais de secret ici (mots de passe, clés, contenu des `.env`).
 
-**Dernière mise à jour : 2026-12-05**
+**Dernière mise à jour : 2026-12-08**
 
 ---
 
@@ -18,9 +18,13 @@ qu'à cette API (via `packages/core`).
   API, `ae6d071` front, `940359f` docs). Pas encore fusionnée dans `main` : Pull Request à ouvrir.
   Les commits `42d7fd8` et `dbbd53b` ont été poussés le 2026-12-04. Les commits `f6b9341`
   (Sprint 2) et `1cb5cee` (livreurs réservés à l'admin), du 2026-12-04, ne sont **pas encore poussés**.
-- **Installation chez Khalil (Windows 11)** : faite et fonctionnelle le 2026-12-04 (API, site, vrai
-  catalogue). L'appli mobile y est configurée (`apps/mobile/.env`) ; la recette sur téléphone reste à
-  faire (pare-feu Windows à régler, voir « Retours de test »).
+  Le 2026-12-08, les commits `c773a26` (carnet d'adresses mobile) et `ef18a11` (connexion mobile comme
+  sur le site, numéros internationaux) sont poussés, puis `ef4070e` (jeton push sans doublon) et
+  `10e1a36` (suivi par numéro LUM-, icônes de copie) : la branche locale est à jour avec GitHub.
+- **Installation chez Khalil (Windows 11)** : faite le 2026-12-04, **refaite le 2026-12-08** après la
+  mise à jour WSL qui a effacé les données Docker (voir « Pièges connus ») : vrai catalogue et 8 comptes
+  Supabase réimportés, 243 tests API verts. L'appli mobile tourne sur un téléphone Android 16 via
+  Expo Go (testée en partie, pas encore validée écran par écran).
 - **Sprint 2 terminé** le 2026-12-04 : site léger et accessible (voir § 3).
 
 ### Livré sur `feat/api-laravel` (testé en local)
@@ -33,10 +37,14 @@ qu'à cette API (via `packages/core`).
 | API | Notifications (en base + push Expo via la file Redis, y compris pour les invités grâce au `device_id`). |
 | API | Images : envoi réencodé en WebP ; l'adresse renvoyée s'adapte à l'appareil (site ou téléphone). Commande `supabase:import-images` qui rapatrie les images de l'ancien Supabase. |
 | API | Commande `supabase:import-users [--dry-run]` (commit `42d7fd8`) : importe les comptes Supabase (`auth.users` + `profiles`) en **lecture seule** via `SUPABASE_DB_URL` (chaîne « Session pooler »). Chacun garde son mot de passe (hash bcrypt `$2a$` → `$2y$`). Un compte local de même e-mail n'est jamais modifié ; relançable sans doublon. La correspondance id Supabase → id local est gardée dans `storage/app/private/supabase-import/users-map.json`, pour l'import futur des commandes. |
+| API | Jeton push (commit `ef4070e`, 2026-12-08) : `POST /api/v1/devices` (`DeviceController`) enregistre le jeton par un upsert atomique. Avant, deux envois simultanés du même jeton (lancement + connexion de l'appli) finissaient en erreur `device_tokens_token_unique` dans `laravel.log`. 243 tests API verts. |
 | API | 126 tests automatiques, tous verts (2026-12-04) : import des comptes, miniatures, rôle livreur, droits de stockage compris. |
 | Sécurité | Un livreur ne peut être créé que par un admin, depuis l'onglet **Livreurs** du tableau de bord (`POST /admin/couriers`, avec pièce d'identité et garant). `/admin/users` refuse le rôle livreur (création et changement de rôle). L'inscription publique crée toujours un client. (commit `1cb5cee`) |
 | Site web | Toutes les pages branchées sur l'API. Chargement « façon LinkedIn » (squelettes animés). Image de remplacement quand une photo manque. |
 | Mobile | Écrans branchés sur l'API (catalogue, panier, commande, suivi, compte, livraisons, notifications). `device_id` généré par expo-crypto. |
+| Mobile | Carnet d'adresses (commit `c773a26`, 2026-12-08) : carte « Mes adresses de livraison » dans le Compte (ajout, modification, par défaut, suppression confirmée, GPS, voir sur la carte — `address-book.tsx`) ; à la commande, choix d'une adresse enregistrée (GPS repris) ou nouvelle adresse avec « Enregistrer cette adresse » (`delivery-address-picker.tsx`, `checkout.tsx`) ; confirmation avec icônes de copie à droite du n° et du code (bouton « Copier mon n° et mon code » retiré), cadenas en SVG ; suivi : champ du n° de commande avec titre, exemple court et aide. Vérifié par `tsc`, testé en partie sur Android 16 (Expo Go). |
+| Mobile | Connexion comme sur le site (commit `ef18a11`, 2026-12-08) : client = numéro + code WhatsApp seulement (compte créé tout seul) ; identifiant + mot de passe derrière « Espace équipe (admins et livreurs) », avec « Mot de passe oublié » (`auth-form.tsx`). Fenêtre « prénom et nom » après la première connexion d'un nouveau client (`client-name-modal.tsx`). Champ numéro international `PhoneInput.tsx` (pays avec drapeaux) à la connexion, commande, compte, contact et changement de numéro ; `MaliPhoneInput` gardé pour le numéro mobile money. **Pas encore testé en entier sur téléphone.** |
+| Site + mobile | Suivi par numéro LUM- et icônes de copie (commit `10e1a36`, 2026-12-08) : une commande se suit avec le seul numéro LUM- (le code de livraison sert seulement à la remise au livreur). Icône de copie (`CopyButton.tsx` sur le site, `copy-button.tsx` sur le mobile) à côté des numéros de commande et des codes de livraison : mobile = Commandes, détail, Suivi, Livraisons, confirmation ; site = suivi, confirmation (panier et panier latéral), Mon compte, admin Commandes. Confirmation : libellé « Numéro de commande et code de suivi ». Le mobile envoie encore le code en arrière-plan quand on ouvre le suivi depuis une commande enregistrée ou le détail (pour afficher adresse et livreur). |
 | Données | Vrai catalogue importé depuis Supabase en local : 18 produits (17 publiés ; « Gombo Frais Local » est non publié côté Supabase), 5 catégories, 4 publicités, 22 photos en WebP. Les 15 produits de démo sont masqués. Les 3 preuves de paiement sont archivées en privé. |
 | Données | Comptes Supabase importés en local (2026-12-04) : 8 comptes (3 admins, 2 livreurs, 3 clients). Les commandes Supabase ne sont pas encore importées. |
 
@@ -47,7 +55,9 @@ Contrat de toutes les routes : [`docs/api/CONTRAT_API.md`](api/CONTRAT_API.md).
 - 🔴 **URGENT — mot de passe de la base Supabase** : il a circulé dans une conversation. Il faut le
   réinitialiser (Supabase → Project Settings → Database → Reset database password), puis mettre la
   nouvelle chaîne dans `SUPABASE_DB_URL` seulement le temps d'un import. Seul le propriétaire du
-  compte Supabase peut le faire.
+  compte Supabase peut le faire. Toujours à faire au 2026-12-08 si ce n'est pas déjà fait (non vérifié).
+- 🟡 **`ADMIN_PASSWORD` du `.env` local refusé par `AdminSeeder`** (constaté le 2026-12-08 chez Khalil) :
+  à corriger. Non bloquant : les 3 admins Supabase sont importés et servent à se connecter.
 - 🔴 **Sécurité Supabase (production actuelle)** : la clé publique du site permet de lister et de
   télécharger les preuves de paiement du bucket `documents`. À corriger dans le tableau de bord
   Supabase (Storage → `documents` → Policies : retirer la lecture `anon`). Seul le propriétaire du
@@ -86,7 +96,8 @@ Contrat de toutes les routes : [`docs/api/CONTRAT_API.md`](api/CONTRAT_API.md).
   du vrai catalogue (voir § 2, étape 5).
 - 🟠 **Import des commandes Supabase** : pas encore écrit. Il s'appuiera sur la correspondance des
   comptes gardée par `supabase:import-users`.
-- 🟡 Appli mobile : `apps/mobile/.env` en place chez Khalil ; reste à tester sur un vrai téléphone.
+- 🟡 Appli mobile : tourne chez Khalil sur un Android 16 via Expo Go (2026-12-08) ; recette écran par
+  écran encore à faire, carnet d'adresses compris.
 - 🟡 `apps/web/src/components/UserManagement.tsx` est du **code mort** (jamais affiché), avec encore
   des boutons emoji. À supprimer.
 - 🟡 La Pull Request `feat/api-laravel` → `main` n'est **toujours pas ouverte**.
@@ -189,7 +200,21 @@ Pour retrouver les vrais comptes (chacun garde son mot de passe) :
 
 ### Pièges connus
 - **« WSL update required »** au lancement de Docker Desktop (Windows) : ouvrir un terminal en
-  administrateur, taper `wsl --update`, puis relancer Docker Desktop.
+  administrateur, taper `wsl --update`, puis relancer Docker Desktop. **Attention** : le 2026-12-08
+  (noyau WSL 2 manquant), cette mise à jour a **effacé les données Docker** (volumes `vendor` et
+  PostgreSQL). Il a fallu tout refaire : `composer install`, `key:generate`, `migrate --seed`, réimport
+  du catalogue (étape 5) et des comptes (étape 6).
+- **Wi-Fi Windows classé « Public »** : le pare-feu peut bloquer le téléphone vers le PC (ports 8081
+  pour Expo et 8091 pour l'API). Passer le réseau en « Privé », ou autoriser Docker Desktop et Node.js
+  sur les réseaux privés.
+- **`npx expo start` lancé en arrière-plan par Claude** : ajouter `--offline`. Sinon Expo CLI attend
+  une connexion au compte Expo et Expo Go affiche « Something went wrong ».
+- **Version d'Expo Go** : il faut celle du **SDK 54**. L'APK se télécharge sur expo.dev/go ;
+  désinstaller d'abord la version du Play Store, sinon Android affiche « package non valide ».
+- **L'IP du PC change** (box, autre Wi-Fi) : vérifier `EXPO_PUBLIC_API_URL` dans `apps/mobile/.env`
+  (`ipconfig`, adresse IPv4 du Wi-Fi), puis relancer Expo.
+- **`SUPABASE_DB_URL`** : utiliser l'adresse **Session pooler**, pas `db.<ref>.supabase.co`, et **pas
+  d'espace** après le « = ».
 - **Port 8090 interdit** sur certains PC Windows : un logiciel Wondershare l'occupe. Lumoo utilise
   donc **8091**.
 - **Ports locaux** : seule l'API (8091) est ouverte au réseau local, pour le téléphone de test.
@@ -262,8 +287,26 @@ Objectif : un site léger, qui s'ouvre vite en 3G, et propre côté accessibilit
 
 ### Sprint 3 — Mobile au niveau du site (prochain sprint, en cours)
 Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un réseau faible.
-- [ ] **Configurer le mobile chez Khalil** : téléphone Android avec Expo Go, sur le même Wi-Fi que
-  le PC (§ 2, étape 4).
+- [x] **Configurer le mobile chez Khalil** : téléphone Android avec Expo Go, sur le même Wi-Fi que
+  le PC (§ 2, étape 4). (2026-12-08 : Android 16, Expo Go SDK 54 ; testé en partie.)
+- [x] **Carnet d'adresses sur le mobile** (commit `c773a26`, 2026-12-08), aligné sur le site : compte,
+  commande, confirmation (copie du n° et du code), suivi. Vérifié par `tsc` ; **reste à valider écran
+  par écran sur le téléphone**.
+- [x] **Connexion comme sur le site** (commit `ef18a11`, 2026-12-08) : client = numéro + code WhatsApp
+  (compte créé tout seul), « Espace équipe (admins et livreurs) » pour identifiant + mot de passe et
+  « Mot de passe oublié » ; onglets Connexion/Inscription et Mot de passe/Code supprimés. Fenêtre
+  « prénom et nom » après la première connexion d'un nouveau client.
+- [x] **Numéros internationaux sur le mobile** (commit `ef18a11`) : `PhoneInput` (pays avec drapeaux,
+  chiffres groupés, numéro collé avec indicatif) à la connexion, commande, compte, contact et changement
+  de numéro ; validation par `isValidPhone`. `MaliPhoneInput` reste pour le numéro mobile money.
+- [ ] **À tester sur le téléphone** : connexion par code avec un nouveau numéro puis fenêtre du nom ;
+  Espace équipe (admin, livreur, mot de passe oublié) ; choix d'un pays étranger.
+- [x] **Suivi par numéro LUM- et icônes de copie** (commit `10e1a36`, 2026-12-08, aussi sur le site) :
+  suivi avec le seul numéro ; icône de copie du numéro et du code dans Commandes, détail, Suivi,
+  Livraisons et confirmation. À noter : le code est encore envoyé en arrière-plan depuis une commande
+  enregistrée ou le détail, pour afficher adresse et livreur. Test sur téléphone : non vérifié.
+- [x] **Jeton push sans doublon** (commit `ef4070e`, 2026-12-08) : plus d'erreur
+  `device_tokens_token_unique` quand l'appli envoie deux fois le même jeton au même moment.
 - [x] **Squelettes de chargement** sur l'accueil, le catalogue, « Mes commandes », les notifications et
   les livraisons (`components/skeleton.tsx`, pulsation en opacité, figée si « réduire les animations »).
   (2026-12-04, vérifié sur Expo web ; reste à voir sur téléphone.)
@@ -321,6 +364,12 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
 - Décision (2026-12-07) : noms limités aux écritures latine, arabe et N'Ko ; pas de tifinagh pour l'instant.
 
 ### Sprint 5 — Mise en ligne du site et de l'appli
+- [ ] **VPS acheté le 2026-12-09** (LWS, `vps127779.serveur-vps.net`, IP 78.24.249.88, connexion root par
+  clé SSH seulement). Site **et** API sur le VPS (plus Vercel), mise en production automatique à chaque
+  push sur **main**. Procédure complète pour Khalil : skill `lumoo-vps`. Reste à faire, dans l'ordre :
+  clé SSH de Khalil sur le VPS, DNS (`@`, `www`, `api` → 78.24.249.88), fusion dans main,
+  `deploy/server-setup.sh`, secrets GitHub (Khalil, propriétaire du dépôt), secrets du serveur,
+  première mise en ligne, import des données. Domaine : à préciser.
 - [ ] Site (Vercel) : `VITE_API_URL` vers l'API de production, test complet sur le vrai domaine.
 - [ ] Mobile : build EAS `production` avec l'adresse de l'API de production, fiche Play Store
   (captures, description, politique de confidentialité déjà dans `legal/`), publication en test
@@ -578,3 +627,99 @@ d'identifiants) ; mobile (pas de téléphone).
   Sprint 2) : notre version est gardée (plus complète), on reprend son rechargement automatique
   (`apps/web/src/utils/lazy.ts`, `lazyWithReload`) pour les fenêtres et onglets admin chargés à part.
   WhatsApp : +223 84 00 72 00 connecté à l'API en coexistence ; modèle de code encore à créer.
+- **2026-12-07** — **Décision : connexion client = numéro de téléphone + code WhatsApp uniquement**
+  (site). L'onglet « Créer un compte » et le mot de passe disparaissent de l'écran client : un numéro
+  nouveau crée le compte, puis une fenêtre demande le nom (`ClientNameDialog`, « Plus tard » possible).
+  Admins et livreurs : lien « Espace équipe » (identifiant + mot de passe, mot de passe oublié) — l'API
+  leur refuse toujours le code. `needsClientName` / `DEFAULT_CLIENT_NAME` dans `packages/core`. Testé
+  dans Chromium en 375 px. **Mobile pas encore aligné** (`auth-form.tsx` garde mot de passe + inscription).
+- **2026-12-07** — Politique de confidentialité développée (`packages/core/src/legal/documents.ts`, site +
+  mobile) : 14 parties tirées des données réellement collectées (compte par numéro, commandes, GPS,
+  preuves de paiement, dossiers livreurs, code WhatsApp via Meta, notifications Expo, hébergement,
+  durées, suppression du compte, sécurité, droits, APDP). **À compléter par le propriétaire** (entre
+  crochets) : raison sociale et adresse, n° de récépissé APDP, hébergeur du serveur, service d'e-mails,
+  garanties des transferts hors Mali, durées (inactivité, commandes, messages, dossiers livreurs),
+  délai de réponse. Puis validation par un juriste.
+- **2026-12-07** — **Envoi du code par Green API** (green-api.com) ajouté à côté de Meta :
+  `PHONE_VERIFICATION_DRIVER=greenapi`, réglages `GREEN_API_URL`, `GREEN_API_ID_INSTANCE`, `GREEN_API_TOKEN`
+  (`GreenApiCodeSender`, message texte, sans modèle à faire approuver, vers n'importe quel numéro
+  WhatsApp). Instance reliée au **+223 75 16 04 88** (et non au 84 00 72 00) ; activée dans le `.env` local
+  du PC de yaksonyak. Les tests forcent le mode « log » (`phpunit.xml`) : jamais d'envoi réel. 222 tests
+  verts. **Limite** : le forfait gratuit Green API « Developer » n'écrit qu'à 3 numéros ; pour tous les
+  clients, il faut un forfait payant (console Green API). Green API passe par WhatsApp Web (non officiel) :
+  risque de blocage du numéro en cas de gros volume ; Meta (API Cloud) reste la voie officielle.
+- **2026-12-07** — **Numéros de tous les pays** (décision : le préfixe du numéro permet de choisir le pays).
+  Site : le champ `MaliPhoneInput` devient `PhoneInput`, avec un choix du pays sur l'indicatif (Mali par
+  défaut, puis 26 pays : voisins, Afrique de l'Ouest, Maghreb, France, Europe, États-Unis, Chine, Golfe).
+  Coller « +33… » choisit le pays tout seul. Restent **Mali seulement** : numéro de paiement mobile money
+  et numéros des livreurs et garants. Partagé : `packages/core/src/utils/phone.ts` (`parsePhone`,
+  `isValidPhone`, `formatPhone` qui remplace `formatMaliPhone`). API : `PhoneNumber::normalize` accepte
+  `+indicatif` ou `00indicatif` (8 à 15 chiffres) ; sans indicatif, seuls 8 chiffres (Mali). 224 tests API
+  et 32 tests core verts. Sous Windows, les drapeaux des autres pays s'affichent en lettres (« SN ») ;
+  sur Android et iPhone, en vrais drapeaux. **Pas encore fait sur le mobile** (Expo : toujours Mali seul).
+  Mise à jour le même jour : vrais drapeaux en SVG partout (paquet `country-flag-icons`, 27 drapeaux
+  importés, ~14 Ko), liste des pays maison avec drapeaux (`CountryPicker` : flèches, Entrée, Échap, lettre
+  pour aller au pays). La fenêtre de bienvenue d'un nouveau client demande **prénom et nom** (deux champs,
+  enregistrés ensemble dans `name`) ; parcours testé dans le navigateur avec un numéro sénégalais.
+- **2026-12-07** — **Paiement en ligne NG Pay** (NG SYSTEM, plateforme XTRANSFERT ; identifiants reçus par
+  e-mail, seulement dans le `.env` local). Une page NG Pay propose Orange
+  Money, Moov Money, Sama Money, Wave et carte (carte dès 1 000 F). API : moyen de paiement `ngpay` (type
+  `online`, **créé désactivé**), table `online_payments`, `orders.paid_at` / `paid_via`, routes
+  `POST /orders/{id}/payment/ngpay`, `GET /orders/{id}/payment`, `POST /payments/ngpay/callback`. Le rappel
+  de NG Pay **n'est pas signé** : il déclenche seulement une vérification `check/status`, seule preuve de
+  paiement. Site : « Payer en ligne » au moment de commander (onglet NG Pay ouvert pendant le clic),
+  bloc de paiement sur la confirmation et dans « Mes commandes » (vérification toutes les 5 s), pastille
+  « Payé » côté admin, notification admin « Paiement reçu ». Mobile : moyen masqué (pas encore fait).
+  234 tests API verts (10 nouveaux, NG Pay simulé) ; parcours testé dans le navigateur avec NG Pay simulé.
+  **Bloquant** : NG Pay refuse encore notre adresse IP (« Votre adresse IP n'est pas autorisée »). À envoyer
+  à NG SYSTEM : IP du PC de test **41.73.110.155** (peut changer avec la box internet) et, plus tard, celle
+  du serveur de production. Puis activer « Payer en ligne » dans l'admin (onglet Paiements). En local, NG Pay
+  ne peut pas appeler `localhost` : la vérification par le site suffit ; en production, l'adresse de rappel
+  est `APP_URL/api/v1/payments/ngpay/callback` (ou `NGPAY_CALLBACK_URL`).
+- **2026-12-07** — **Plusieurs adresses de livraison** par client (carnet d'adresses : Maison, Bureau,
+  Famille ou un nom libre ; 10 au plus ; une « par défaut », recopiée dans le profil). API : table
+  `user_addresses` (l'adresse déjà dans chaque profil y est reprise, par défaut), routes
+  `/auth/me/addresses`, `addresses` dans le compte connecté, `save_address` / `address_label` à la commande.
+  Site : section « Mes adresses de livraison » dans Mon profil (ajouter, modifier, par défaut, supprimer
+  avec confirmation, GPS facultatif) ; à la commande, choix parmi les adresses enregistrées ou « Livrer à
+  une nouvelle adresse », avec « Enregistrer cette adresse dans mes adresses » (coché par défaut).
+  243 tests API verts (9 nouveaux) ; parcours testé dans le navigateur sur petit écran. Corrigé au passage :
+  la fenêtre « prénom et nom » remplaçait chaque « s » par une espace (« Moussa » → « Mou a »).
+  Mobile : pas encore fait (la commande garde la saisie libre de l'adresse).
+- **2026-12-08** — Commit `c773a26` poussé : **carnet d'adresses sur le mobile** (carte « Mes adresses de
+  livraison » dans le Compte ; à la commande, adresse enregistrée avec son GPS ou nouvelle adresse à
+  enregistrer ; confirmation avec icônes de copie du n° et du code, cadenas SVG ; suivi avec titre, exemple
+  et aide). Vérifié par `tsc`, testé en partie sur Android 16 via Expo Go. Installation chez Khalil
+  **refaite** : la mise à jour WSL (noyau WSL 2 manquant, `wsl --update`) a effacé les données Docker ;
+  `composer install`, clé générée, `migrate --seed`, réimport Supabase du catalogue (18 produits dont 17
+  publiés, 5 catégories, 4 publicités) et des 8 comptes (3 admins, 2 livreurs), puis `SUPABASE_*` vidés.
+  Numéro +223 75 16 04 88 vérifié sur un compte admin. 243 tests API verts. 5 pièges ajoutés (§ 2).
+  Reste : `ADMIN_PASSWORD` local refusé par `AdminSeeder` (non bloquant) ; mot de passe Supabase à changer.
+- **2026-12-08** — Commit `ef18a11` poussé : **connexion mobile alignée sur le site** (client = numéro +
+  code WhatsApp, compte créé tout seul ; « Espace équipe (admins et livreurs) » pour identifiant + mot de
+  passe, avec « Mot de passe oublié » ; onglets Connexion/Inscription et Mot de passe/Code supprimés),
+  fenêtre « prénom et nom » après la première connexion d'un nouveau client (`client-name-modal.tsx`,
+  comme `ClientNameDialog` du site), champ numéro international `PhoneInput` (connexion, commande, compte,
+  contact, changement de numéro ; `MaliPhoneInput` gardé pour le mobile money), texte « Gratuit : ton
+  numéro WhatsApp suffit. » dans « Créez votre compte ». Reste à tester sur le téléphone : nouveau numéro
+  + fenêtre du nom, Espace équipe, pays étranger.
+- **2026-12-08** — Commit `ef4070e` poussé : **jeton push sans doublon** (`POST /api/v1/devices`,
+  `DeviceController` : upsert atomique sur le jeton). Avant, deux envois simultanés du même jeton
+  (lancement + connexion de l'appli) finissaient en erreur `device_tokens_token_unique` dans
+  `laravel.log`. 243 tests API verts.
+- **2026-12-08** — Commit `10e1a36` poussé : **suivi par le seul numéro LUM-** (le code de livraison sert
+  seulement à la remise au livreur) et **icônes de copie** des numéros et codes (`CopyButton` site,
+  `copy-button` mobile ; mobile : Commandes, détail, Suivi, Livraisons, confirmation ; site : suivi,
+  confirmation panier et panier latéral, Mon compte, admin Commandes). Confirmation : « Numéro de commande
+  et code de suivi ». Reste : le mobile envoie encore le code en arrière-plan depuis une commande
+  enregistrée ou le détail (adresse et livreur).
+- **2026-12-09** — **Mise en production préparée** (VPS LWS 78.24.249.88, rien encore installé dessus).
+  Décisions : site et API sur le VPS, déploiement automatique sur push de `main`, Khalil met les secrets
+  GitHub. Ajouté : `docker-compose.prod.yml` (Caddy : HTTPS Let's Encrypt automatique, boutique sur le
+  domaine, API sur `api.`), `deploy/` (installation du serveur : pare-feu, fail2ban, SSH par clé, Docker,
+  sauvegarde quotidienne ; mise à jour ; saisie des secrets sans les afficher ; clé de déploiement limitée
+  à la seule mise à jour), workflow GitHub Actions (tests API + code partagé + construction, puis mise en
+  ligne), `config/trustedproxy.php` (vraie IP des visiteurs derrière Caddy, pour les limites de fréquence),
+  skill `lumoo-vps` (procédure pas à pas pour une personne non technique). Ouvert : e-mails de production
+  (aucun service d'envoi choisi, `MAIL_MAILER=log`), copie des sauvegardes hors du VPS, IP du VPS à faire
+  autoriser par NG SYSTEM.

@@ -1,12 +1,13 @@
 // Onglet Commandes — extrait de AdminPanel.tsx (un fichier par onglet, chargé à la demande).
 import { useState, useRef, useEffect } from 'react';
-import { useOrders, useAuth, apiGetPaymentProofUrl, apiUploadPaymentProof, apiDeletePaymentProof, errorMessage, formatMaliPhone } from '@lumoo/core';
+import { useOrders, useAuth, paymentModeLabel, apiGetPaymentProofUrl, apiUploadPaymentProof, apiDeletePaymentProof, errorMessage, formatPhone } from '@lumoo/core';
 import type { Order, OrderStatus } from '@lumoo/core';
 import { useToast } from '../../context/ToastContext';
 import { SkeletonGroup, OrderCardSkeleton, repeat } from '../Skeleton';
 import { paymentLogos, paymentNames, statusLabels, DeliveryProofBadge, statusFlow, Modal } from './shared';
 import { ExternalLink, FileText, MessageCircle, RefreshCw, Trash2 } from 'lucide-react';
 import ActionButton from '../ActionButton';
+import CopyButton from '../CopyButton';
 
 export default function CommandesTab({ initialSearch = '' }: { initialSearch?: string }) {
   const { orders, refreshOrders, updateOrderStatus, updateOrder, deleteOrder, loading: ordersLoading } = useOrders();
@@ -164,14 +165,18 @@ export default function CommandesTab({ initialSearch = '' }: { initialSearch?: s
           <div key={order.id} className="bg-white rounded-2xl p-5 border-2 border-gray-100 shadow-sm space-y-4 transition-all cursor-pointer hover:shadow-md" onClick={() => setSelectedOrderDetails(order)}>
             <div className="flex justify-between items-start gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-mono text-gray-500 font-bold truncate">{order.id}</p>
+                <div className="-my-2 -ml-1 flex items-center">
+                  <p className="text-xs font-mono text-gray-600 font-bold truncate">{order.id}</p>
+                  <CopyButton value={order.id} label="numéro de commande" size={16} />
+                </div>
                 <h4 className="font-bold text-gray-800 text-base truncate">{order.customerName}</h4>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
-                  <p className="text-xs text-gray-500">{formatMaliPhone(order.customerPhone)} · {order.city}</p>
+                  <p className="text-xs text-gray-500">{formatPhone(order.customerPhone)} · {order.city}</p>
                   <span aria-hidden="true" className="hidden sm:inline text-gray-300">|</span>
                   <div className="flex items-center gap-1">
                     {paymentLogos[order.paymentMethod]}
                     <span className="text-[10px] font-medium text-gray-400 italic">{paymentNames[order.paymentMethod]}</span>
+                    {order.paidAt ? <span className="rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-bold text-green-800">Payé</span> : null}
                   </div>
                 </div>
               </div>
@@ -250,7 +255,7 @@ export default function CommandesTab({ initialSearch = '' }: { initialSearch?: s
               <div className="bg-gray-50 p-3 rounded-2xl">
                 <p className="text-[10px] font-bold text-gray-400 uppercase mb-1">👤 Client</p>
                 <p className="text-sm font-bold text-gray-800">{selectedOrderDetails.customerName}</p>
-                <p className="text-xs text-gray-500">{formatMaliPhone(selectedOrderDetails.customerPhone)}</p>
+                <p className="text-xs text-gray-500">{formatPhone(selectedOrderDetails.customerPhone)}</p>
               </div>
               <div className="bg-gray-50 p-3 rounded-2xl">
                 <p className="text-[10px] font-bold text-gray-400 uppercase mb-1">📍 Livraison</p>
@@ -292,6 +297,14 @@ export default function CommandesTab({ initialSearch = '' }: { initialSearch?: s
                 {paymentLogos[selectedOrderDetails.paymentMethod]}
                 <span className="text-sm font-bold text-gray-800">{paymentNames[selectedOrderDetails.paymentMethod]}</span>
               </div>
+              {selectedOrderDetails.paidAt ? (
+                <p className="mt-1 text-xs font-semibold text-green-800">
+                  Payé en ligne le {new Date(selectedOrderDetails.paidAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
+                  {selectedOrderDetails.paidVia ? ` (${paymentModeLabel(selectedOrderDetails.paidVia)})` : ''}
+                </p>
+              ) : selectedOrderDetails.paymentMethod === 'ngpay' ? (
+                <p className="mt-1 text-xs font-semibold text-amber-800">Paiement en ligne pas encore reçu</p>
+              ) : null}
             </div>
 
             {/* Payment Proof Section */}

@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react';
-import { KeyRound, Loader2, MessageCircle } from 'lucide-react';
-import { useAuth, apiRequestPasswordReset, usePhoneCode } from '@lumoo/core';
+import { ArrowLeft, Loader2, MailCheck, UserCog } from 'lucide-react';
+import { useAuth, apiRequestPasswordReset, needsClientName, usePhoneCode, isValidPhone } from '@lumoo/core';
 import { PhoneCodeBox } from './PhoneVerificationBox';
 import { useToast } from '../context/ToastContext';
 import Logo from './Logo';
-import MaliPhoneInput from './MaliPhoneInput';
+import PhoneInput from './PhoneInput';
 
 function PasswordVisibilityButton({ visible, inputId, onToggle }: { visible: boolean; inputId: string; onToggle: () => void }) {
   return (
@@ -35,82 +35,62 @@ function PasswordVisibilityButton({ visible, inputId, onToggle }: { visible: boo
   );
 }
 
+const inputClass =
+  'w-full min-h-11 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-green-600 focus:border-transparent';
+const primaryButtonClass =
+  'w-full min-h-11 py-3.5 bg-gradient-to-r from-green-600 to-emerald-700 text-white font-bold rounded-xl hover:shadow-lg hover:shadow-green-200 transition-[box-shadow,opacity,transform] duration-150 active:scale-95 motion-reduce:transform-none text-sm disabled:opacity-50 flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 focus-visible:ring-offset-2';
+const linkButtonClass =
+  'inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600';
+
+/**
+ * Connexion à Lumoo.
+ * - Clients : uniquement le numéro de téléphone et un code reçu sur WhatsApp. Un numéro nouveau
+ *   crée le compte ; le nom est demandé juste après (ClientNameDialog).
+ * - Équipe (admins et livreurs) : identifiant + mot de passe, derrière le lien « Espace équipe ».
+ *   L'API refuse la connexion par code à ces comptes.
+ */
 export default function AuthPage() {
-  const { login, register, loginWithPhoneCode } = useAuth();
+  const { login, loginWithPhoneCode } = useAuth();
   const { showToast } = useToast();
-  const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
+  const [mode, setMode] = useState<'client' | 'team' | 'reset'>('client');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Reset password
-  const [resetEmailOrPhone, setResetEmailOrPhone] = useState('');
-  const [resetLoading, setResetLoading] = useState(false);
-  const [resetSent, setResetSent] = useState(false);
-  const [regSent, setRegSent] = useState(false);
-
-
-  // Login fields
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [loginMethod, setLoginMethod] = useState<'password' | 'code'>('password');
-
-  // Connexion par code WhatsApp : le compte lié au numéro est ouvert (ou créé).
+  // Client : connexion (ou création du compte) par code WhatsApp.
   const [codePhone, setCodePhone] = useState('');
   const submitCode = useCallback(async (phone: string, code: string) => {
     const u = await loginWithPhoneCode(phone, code);
-    showToast(`Bienvenue ${u.name} !`);
+    // Nouveau compte : pas encore de nom (il est demandé juste après).
+    showToast(needsClientName(u) ? 'Bienvenue sur Lumoo !' : `Bienvenue ${u.name} !`);
     return true as const;
   }, [loginWithPhoneCode, showToast]);
   const phoneCode = usePhoneCode(codePhone, submitCode);
 
-  // Register fields
-  const [regName, setRegName] = useState('');
-  const [regEmail, setRegEmail] = useState('');
-  const [regPhone, setRegPhone] = useState('');
-  const [regAddress, setRegAddress] = useState('');
-  const [regPassword, setRegPassword] = useState('');
-  const [regConfirm, setRegConfirm] = useState('');
-  const [showRegPassword, setShowRegPassword] = useState(false);
-  const [showRegConfirm, setShowRegConfirm] = useState(false);
-  const regRole = 'client' as const;
+  // Équipe : identifiant + mot de passe.
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
-  const onLoginTabKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    const order = ['password', 'code'] as const;
-    const current = order.indexOf(loginMethod);
-    const next =
-      e.key === 'ArrowRight' ? order[(current + 1) % order.length]
-      : e.key === 'ArrowLeft' ? order[(current - 1 + order.length) % order.length]
-      : e.key === 'Home' ? order[0]
-      : e.key === 'End' ? order[order.length - 1]
-      : null;
-    if (!next) return;
-    e.preventDefault();
-    setLoginMethod(next);
-    setError('');
-    document.getElementById(`login-tab-${next}`)?.focus();
-  };
+  // Mot de passe oublié (équipe).
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetSent, setResetSent] = useState(false);
 
-  const handleTabChange = (newMode: 'login' | 'register' | 'reset') => {
-    setMode(newMode);
+  const goTo = (next: 'client' | 'team' | 'reset', focusId?: string) => {
+    setMode(next);
     setError('');
     setResetSent(false);
-    setRegSent(false);
+    if (focusId) requestAnimationFrame(() => document.getElementById(focusId)?.focus());
   };
 
-  const handleLogin = async (e: React.FormEvent) => {
-
+  const handleTeamLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !password) return;
+    if (!identifier || !password) return;
     setLoading(true);
     setError('');
     try {
-      const user = await login(email, password);
-      if (user) {
-        showToast(`Bienvenue ${user.name} !`);
-      } else {
-        setError('Identifiant ou mot de passe incorrect.');
-      }
+      const user = await login(identifier, password);
+      if (user) showToast(`Bienvenue ${user.name} !`);
+      else setError('Identifiant ou mot de passe incorrect.');
     } catch (err: any) {
       setError(err.message || 'Erreur lors de la connexion');
     } finally {
@@ -120,9 +100,9 @@ export default function AuthPage() {
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    const email = resetEmailOrPhone.trim();
+    const email = resetEmail.trim();
     if (!email) return;
-    setResetLoading(true);
+    setLoading(true);
     setError('');
     try {
       await apiRequestPasswordReset(email);
@@ -130,417 +110,160 @@ export default function AuthPage() {
     } catch (err: any) {
       setError(err?.message || 'Erreur lors de la demande');
     } finally {
-      setResetLoading(false);
-    }
-  };
-
-  const handleRegister = async (e: React.FormEvent) => {
-
-    e.preventDefault();
-    if (!regName || !regEmail || !regPhone || !regAddress.trim() || !regPassword) return;
-    setError('');
-
-    if (regPassword !== regConfirm) {
-      setError('Les mots de passe ne correspondent pas');
-      return;
-    }
-    if (regPassword.length < 6) {
-      setError('Le mot de passe doit avoir au moins 6 caractères');
-      return;
-    }
-    // Majuscule, chiffre et caractère spécial obligatoires
-    if (!/[A-Z]/.test(regPassword) || !/\d/.test(regPassword) || !/[^A-Za-z0-9]/.test(regPassword)) {
-      setError('Le mot de passe doit contenir au moins 1 majuscule, 1 chiffre et 1 caractère spécial');
-      return;
-    }
-
-    
-    setLoading(true);
-    try {
-      const { user, needsConfirmation } = await register({
-        name: regName,
-        email: regEmail,
-        phone: regPhone,
-        password: regPassword,
-        role: regRole,
-        address: regAddress.trim(),
-      });
-      if (needsConfirmation) {
-        setRegSent(true);
-      } else if (user) {
-        showToast(`Compte créé avec succès ! Bienvenue ${user.name}`);
-      } else {
-        setError("Erreur lors de l'inscription (réponse vide)");
-      }
-    } catch (err: any) {
-      setError(err.message || "Erreur lors de la création du compte");
-    } finally {
       setLoading(false);
     }
   };
 
+  const backButton = (label: string, target: 'client' | 'team', focusId: string) => (
+    <button type="button" onClick={() => goTo(target, focusId)} className={`${linkButtonClass} text-gray-700 hover:text-green-700`}>
+      <ArrowLeft size={18} aria-hidden="true" /> {label}
+    </button>
+  );
+
   return (
     <div className="bg-gradient-to-br from-green-50 via-white to-emerald-50 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
-        {/* Logo */}
-        <a 
-          href="/"
-          onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-
-          className="text-center mb-8 block hover:opacity-80 transition-opacity group"
-        >
-          <div className="flex justify-center mb-3 ">
+        <div className="text-center mb-6">
+          <div className="flex justify-center mb-3">
             <Logo size={200} />
           </div>
-          {/* <h1 className="text-xl font-extrabold text-gray-800">Lumoo</h1> */}
-          <p className="text-xs text-gray-400">Votre marché en ligne livrés chez vous.</p>
-        </a>
+          <p className="text-sm text-gray-600">Votre marché en ligne, livré chez vous.</p>
+        </div>
 
-        {/* Card */}
         <div className="bg-white rounded-3xl shadow-xl shadow-green-100/50 border border-gray-100 overflow-hidden">
-          {/* Tabs */}
-          <div className="flex">
-            <button
-              onClick={() => handleTabChange('login')}
-              className={`flex-1 py-4 text-sm font-bold transition-all ${
-                mode === 'login'
-                  ? 'bg-green-700 text-white'
-                  : 'bg-gray-50 text-gray-500 hover:bg-gray-100'
-              }`}
-            >
-              🔑 Connexion
-            </button>
-            <button
-              onClick={() => handleTabChange('register')}
-              className={`flex-1 py-4 text-sm font-bold transition-all ${
-                mode === 'register'
-                  ? 'bg-green-700 text-white'
-                  : 'bg-gray-50 text-gray-500 hover:bg-gray-100'
-              }`}
-            >
-              ✨ Créer un compte
-            </button>
-          </div>
-
-          {/* Erreur des autres formulaires (celle de la connexion s'affiche sous le champ). */}
-          {error && mode !== 'login' && (
-            <div className="mx-6 mt-6 p-4 bg-red-50 border border-red-100 rounded-2xl flex items-center gap-3 animate-bounce-in">
-              <span className="text-xl">⚠️</span>
-              <p className="text-sm font-bold text-red-600">{error}</p>
-            </div>
-          )}
-
-          {/* Connexion : mot de passe (e-mail ou numéro) ou code WhatsApp */}
-          {mode === 'login' && (
+          {mode === 'client' && (
             <div className="p-6 space-y-4">
-              <div role="tablist" aria-label="Façon de se connecter" className="grid grid-cols-2 gap-1 rounded-2xl bg-gray-100 p-1">
-                {([
-                  { key: 'password', label: 'Mot de passe', icon: <KeyRound size={18} aria-hidden="true" /> },
-                  { key: 'code', label: 'Code WhatsApp', icon: <MessageCircle size={18} aria-hidden="true" /> },
-                ] as const).map(tab => (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    role="tab"
-                    id={`login-tab-${tab.key}`}
-                    aria-selected={loginMethod === tab.key}
-                    aria-controls={`login-panel-${tab.key}`}
-                    // Modèle « tablist » : seul l'onglet actif est dans l'ordre de tabulation,
-                    // les flèches ← → (et Début / Fin) passent d'un onglet à l'autre.
-                    tabIndex={loginMethod === tab.key ? 0 : -1}
-                    onKeyDown={onLoginTabKey}
-                    onClick={() => { setLoginMethod(tab.key); setError(''); }}
-                    className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 ${
-                      loginMethod === tab.key ? 'bg-white text-green-800 shadow-sm' : 'text-gray-600 hover:text-gray-900'
-                    }`}
-                  >
-                    {tab.icon} {tab.label}
-                  </button>
-                ))}
+              <div>
+                <h2 className="text-xl font-extrabold text-gray-900">Connexion</h2>
+                <p className="mt-1 text-sm text-gray-600">
+                  Entrez votre numéro : vous recevez un code sur WhatsApp. Nouveau client ? Votre compte est créé tout seul.
+                </p>
               </div>
-
-              {loginMethod === 'password' ? (
-                <form id="login-panel-password" role="tabpanel" aria-labelledby="login-tab-password" onSubmit={handleLogin} className="space-y-4">
-                  <div>
-                    <label htmlFor="login-identifier" className="block text-sm font-semibold text-gray-700 mb-1.5">E-mail ou numéro de téléphone</label>
-                    <input
-                      id="login-identifier"
-                      type="text"
-                      value={email}
-                      onChange={e => setEmail(e.target.value)}
-                      placeholder="votre@email.com ou 70 11 22 33"
-                      autoComplete="username"
-                      autoCapitalize="none"
-                      spellCheck={false}
-                      aria-describedby="login-identifier-help"
-                      className="w-full min-h-11 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-green-600 focus:border-transparent"
-                      required
-                    />
-                    <p id="login-identifier-help" className="mt-1 text-xs text-gray-600">Le numéro marche une fois vérifié par code WhatsApp.</p>
-                  </div>
-                  <div>
-                    <label htmlFor="login-password" className="block text-sm font-semibold text-gray-700 mb-1.5">Mot de passe</label>
-                    <div className="relative">
-                      <input
-                        id="login-password"
-                        type={showPassword ? 'text' : 'password'}
-                        value={password}
-                        onChange={e => setPassword(e.target.value)}
-                        placeholder="••••••••"
-                        autoComplete="current-password"
-                        aria-invalid={error ? true : undefined}
-                        aria-describedby={error ? 'login-error' : undefined}
-                        className="w-full min-h-11 px-4 pr-12 py-3 bg-gray-50 border border-gray-200 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-green-600 focus:border-transparent"
-                        required
-                      />
-                      <PasswordVisibilityButton
-                        visible={showPassword}
-                        inputId="login-password"
-                        onToggle={() => setShowPassword(visible => !visible)}
-                      />
-                    </div>
-                    {error ? <p id="login-error" role="alert" className="mt-2 text-sm font-medium text-red-700">{error}</p> : null}
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full min-h-11 py-3.5 bg-gradient-to-r from-green-600 to-emerald-700 text-white font-bold rounded-xl hover:shadow-lg hover:shadow-green-200 transition-[box-shadow,opacity,transform] duration-150 active:scale-95 motion-reduce:transform-none text-sm disabled:opacity-50 flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 focus-visible:ring-offset-2"
-                  >
-                    {loading ? (
-                      <><Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> Connexion...</>
-                    ) : 'Se connecter'}
-                  </button>
-
-                  {/* En 375 px, les deux liens passent l'un sous l'autre, séparés (jamais collés). */}
-                  <div className="pt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                    <button
-                      type="button"
-                      onClick={() => { setMode('reset'); setError(''); }}
-                      className="min-h-11 whitespace-nowrap rounded-lg px-1 text-sm font-semibold text-gray-600 hover:text-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600"
-                    >
-                      Mot de passe oublié ?
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLoginMethod('code');
-                        setError('');
-                        // Le focus suit le changement d'onglet.
-                        requestAnimationFrame(() => document.getElementById('login-tab-code')?.focus());
-                      }}
-                      className="min-h-11 whitespace-nowrap rounded-lg px-1 text-sm font-semibold text-green-800 hover:text-green-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600"
-                    >
-                      Pas de mot de passe ?
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <div id="login-panel-code" role="tabpanel" aria-labelledby="login-tab-code" className="space-y-4">
-                  <div>
-                    <label htmlFor="login-phone" className="block text-sm font-semibold text-gray-700 mb-1.5">Numéro de téléphone (WhatsApp)</label>
-                    <MaliPhoneInput id="login-phone" value={codePhone} onChange={setCodePhone} required />
-                  </div>
-                  <PhoneCodeBox
-                    code={phoneCode}
-                    phoneReady={codePhone.replace(/\D/g, '').length >= 11}
-                    inputId="login-code"
-                    title="Connexion sans mot de passe"
-                    description="Recevez un code à 6 chiffres sur WhatsApp. Si vous avez déjà commandé avec ce numéro, vous retrouverez vos commandes."
-                    verifyLabel="Se connecter"
-                    verifiedText="Connecté"
-                  />
-                </div>
-              )}
+              <div>
+                <label htmlFor="login-phone" className="block text-sm font-semibold text-gray-700 mb-1.5">Numéro de téléphone (WhatsApp)</label>
+                <PhoneInput id="login-phone" value={codePhone} onChange={setCodePhone} required />
+              </div>
+              <PhoneCodeBox
+                code={phoneCode}
+                phoneReady={isValidPhone(codePhone)}
+                inputId="login-code"
+                title="Code de connexion"
+                description="Un code à 6 chiffres, valable quelques minutes. Si vous avez déjà commandé avec ce numéro, vous retrouverez vos commandes."
+                verifyLabel="Se connecter"
+                verifiedText="Connecté"
+              />
+              <div className="border-t border-gray-100 pt-3 text-center">
+                <button
+                  type="button"
+                  onClick={() => goTo('team', 'team-identifier')}
+                  className={`${linkButtonClass} text-gray-600 hover:text-green-700`}
+                >
+                  <UserCog size={18} aria-hidden="true" /> Espace équipe (admins et livreurs)
+                </button>
+              </div>
             </div>
           )}
 
-          {/* Register Form */}
-          {/* Reset Form */}
-          {mode === 'reset' && !resetSent && (
-            <form onSubmit={handleResetPassword} className="p-6 space-y-4">
-              <p className="text-sm text-gray-500">
-                Entrez votre email : nous vous enverrons un lien pour choisir un nouveau mot de passe.
-              </p>
+          {mode === 'team' && (
+            <form onSubmit={handleTeamLogin} className="p-6 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1.5">📧 Email</label>
+                <h2 className="text-xl font-extrabold text-gray-900">Espace équipe</h2>
+                <p className="mt-1 text-sm text-gray-600">Réservé aux administrateurs et aux livreurs.</p>
+              </div>
+              <div>
+                <label htmlFor="team-identifier" className="block text-sm font-semibold text-gray-700 mb-1.5">E-mail ou numéro de téléphone</label>
                 <input
+                  id="team-identifier"
                   type="text"
-                  value={resetEmailOrPhone}
-                  onChange={e => setResetEmailOrPhone(e.target.value)}
-                  placeholder="Email"
-                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                  value={identifier}
+                  onChange={e => setIdentifier(e.target.value)}
+                  placeholder="votre@email.com ou 70 11 22 33"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  className={inputClass}
                   required
                 />
               </div>
+              <div>
+                <label htmlFor="team-password" className="block text-sm font-semibold text-gray-700 mb-1.5">Mot de passe</label>
+                <div className="relative">
+                  <input
+                    id="team-password"
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    autoComplete="current-password"
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error ? 'team-error' : undefined}
+                    className={`${inputClass} pr-12`}
+                    required
+                  />
+                  <PasswordVisibilityButton visible={showPassword} inputId="team-password" onToggle={() => setShowPassword(v => !v)} />
+                </div>
+                {error ? <p id="team-error" role="alert" className="mt-2 text-sm font-medium text-red-700">{error}</p> : null}
+              </div>
 
-              <button
-                type="submit"
-                disabled={resetLoading}
-                className="w-full py-3.5 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-bold rounded-xl hover:shadow-lg hover:shadow-green-200 transition-all text-sm disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                {resetLoading ? (
-                  <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Génération...</>
-                ) : 'Envoyer le lien de réinitialisation'}
+              <button type="submit" disabled={loading} className={primaryButtonClass}>
+                {loading ? <><Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> Connexion…</> : 'Se connecter'}
               </button>
 
-              <button
-                type="button"
-                onClick={() => { setMode('login'); setError(''); }}
-                className="w-full py-3.5 bg-gray-50 text-gray-700 font-bold rounded-xl hover:bg-gray-100 transition-all text-sm"
-              >
-                ← Retour à la connexion
+              {/* En 375 px, les deux liens passent l'un sous l'autre. */}
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                {backButton('Connexion client', 'client', 'login-phone')}
+                <button
+                  type="button"
+                  onClick={() => goTo('reset', 'reset-email')}
+                  className={`${linkButtonClass} text-gray-600 hover:text-green-700`}
+                >
+                  Mot de passe oublié ?
+                </button>
+              </div>
+            </form>
+          )}
+
+          {mode === 'reset' && !resetSent && (
+            <form onSubmit={handleResetPassword} className="p-6 space-y-4">
+              <div>
+                <h2 className="text-xl font-extrabold text-gray-900">Mot de passe oublié</h2>
+                <p className="mt-1 text-sm text-gray-600">Entrez votre e-mail : nous vous enverrons un lien pour choisir un nouveau mot de passe.</p>
+              </div>
+              <div>
+                <label htmlFor="reset-email" className="block text-sm font-semibold text-gray-700 mb-1.5">E-mail</label>
+                <input
+                  id="reset-email"
+                  type="email"
+                  value={resetEmail}
+                  onChange={e => setResetEmail(e.target.value)}
+                  placeholder="votre@email.com"
+                  autoComplete="email"
+                  aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? 'reset-error' : undefined}
+                  className={inputClass}
+                  required
+                />
+                {error ? <p id="reset-error" role="alert" className="mt-2 text-sm font-medium text-red-700">{error}</p> : null}
+              </div>
+              <button type="submit" disabled={loading} className={primaryButtonClass}>
+                {loading ? <><Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> Envoi…</> : 'Envoyer le lien'}
               </button>
+              {backButton('Retour', 'team', 'team-identifier')}
             </form>
           )}
 
           {mode === 'reset' && resetSent && (
-            <div className="p-6 space-y-4 text-center animate-bounce-in">
-              <span className="text-5xl block">📬</span>
-              <h3 className="text-lg font-extrabold text-gray-800">Vérifiez votre boîte mail</h3>
-              <p className="text-sm text-gray-500">
-                Si un compte existe pour <span className="font-bold text-gray-700">{resetEmailOrPhone}</span>, un email de réinitialisation vient d'être envoyé.
+            <div className="p-6 space-y-4 text-center">
+              <MailCheck size={40} className="mx-auto text-green-700" aria-hidden="true" />
+              <h2 role="status" className="text-lg font-extrabold text-gray-900">Vérifiez votre boîte mail</h2>
+              <p className="text-sm text-gray-600">
+                Si un compte existe pour <span className="font-bold text-gray-800">{resetEmail}</span>, un e-mail vient d'être envoyé.
+                Ouvrez-le et cliquez sur « Réinitialiser le mot de passe ». Pensez à regarder les spams ; le lien expire au bout d'une heure.
               </p>
-              <div className="bg-green-50 border border-green-100 rounded-2xl p-4 text-left space-y-1.5">
-                <p className="text-xs text-gray-600"><span className="font-bold text-green-700">1.</span> Ouvrez l'email de Lumoo.</p>
-                <p className="text-xs text-gray-600"><span className="font-bold text-green-700">2.</span> Cliquez sur le lien « Réinitialiser le mot de passe ».</p>
-                <p className="text-xs text-gray-600"><span className="font-bold text-green-700">3.</span> Choisissez votre nouveau mot de passe.</p>
-              </div>
-              <p className="text-[11px] text-gray-400">Pensez à vérifier vos spams. Le lien expire au bout d'une heure.</p>
-              <button
-                type="button"
-                onClick={() => { setResetSent(false); setMode('login'); setError(''); setResetEmailOrPhone(''); }}
-                className="w-full py-3.5 bg-gray-50 text-gray-700 font-bold rounded-xl hover:bg-gray-100 transition-all text-sm"
-              >
-                ← Retour à la connexion
-              </button>
-            </div>
-          )}
-
-          {mode === 'register' && !regSent && (
-            <form onSubmit={handleRegister} className="p-6 space-y-4">
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1.5">👤 Nom complet</label>
-                <input
-                  type="text"
-                  value={regName}
-                  onChange={e => setRegName(e.target.value)}
-                  placeholder="Ex: Amadou SANGARE"
-                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1.5">📧 Email</label>
-                <input
-                  type="email"
-                  value={regEmail}
-                  onChange={e => setRegEmail(e.target.value)}
-                  placeholder="asangare@lumoo.ml"
-                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  required
-                />
-              </div>
-              <div>
-                <label htmlFor="register-phone" className="block text-xs font-semibold text-gray-600 mb-1.5">Téléphone</label>
-                <MaliPhoneInput 
-                  id="register-phone"
-                  value={regPhone} 
-                  onChange={setRegPhone}
-                  required 
-                />
-              </div>
-              <div>
-                <label htmlFor="register-address" className="mb-1.5 block text-sm font-semibold text-gray-700">Adresse complète</label>
-                <textarea
-                  id="register-address"
-                  value={regAddress}
-                  onChange={event => setRegAddress(event.target.value)}
-                  placeholder="Quartier, rue et repère"
-                  autoComplete="street-address"
-                  minLength={5}
-                  maxLength={500}
-                  rows={2}
-                  className="w-full resize-y rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none transition-colors focus:border-green-600 focus:ring-2 focus:ring-green-100"
-                  required
-                />
-              </div>
-              <div>
-                <label htmlFor="register-password" className="block text-xs font-semibold text-gray-600 mb-1.5">🔒 Mot de passe</label>
-                <div className="relative">
-                  <input
-                    id="register-password"
-                    type={showRegPassword ? 'text' : 'password'}
-                    value={regPassword}
-                    onChange={e => setRegPassword(e.target.value)}
-                    placeholder="Minimum 6 caractères"
-                    className="w-full px-4 pr-12 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                    required
-                  />
-                  <PasswordVisibilityButton
-                    visible={showRegPassword}
-                    inputId="register-password"
-                    onToggle={() => setShowRegPassword(visible => !visible)}
-                  />
-                </div>
-              </div>
-              <div>
-                <label htmlFor="register-password-confirm" className="block text-xs font-semibold text-gray-600 mb-1.5">🔒 Confirmer le mot de passe</label>
-                <div className="relative">
-                  <input
-                    id="register-password-confirm"
-                    type={showRegConfirm ? 'text' : 'password'}
-                    value={regConfirm}
-                    onChange={e => setRegConfirm(e.target.value)}
-                    placeholder="Retapez le mot de passe"
-                    className="w-full px-4 pr-12 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                    required
-                  />
-                  <PasswordVisibilityButton
-                    visible={showRegConfirm}
-                    inputId="register-password-confirm"
-                    onToggle={() => setShowRegConfirm(visible => !visible)}
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3.5 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-bold rounded-xl hover:shadow-lg hover:shadow-green-200 transition-all text-sm disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                {loading ? (
-                  <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Création...</>
-                ) : '✨ Créer mon compte'}
-              </button>
-            </form>
-          )}
-
-          {mode === 'register' && regSent && (
-            <div className="p-6 space-y-4 text-center animate-bounce-in">
-              <span className="text-5xl block">📬</span>
-              <h3 className="text-lg font-extrabold text-gray-800">Vérifiez votre boîte mail</h3>
-              <p className="text-sm text-gray-500">
-                Un email d'activation a été envoyé à <span className="font-bold text-gray-700">{regEmail}</span>.
-              </p>
-              <div className="bg-green-50 border border-green-100 rounded-2xl p-4 text-left space-y-1.5">
-                <p className="text-xs text-gray-600"><span className="font-bold text-green-700">1.</span> Ouvrez l'email de Lumoo.</p>
-                <p className="text-xs text-gray-600"><span className="font-bold text-green-700">2.</span> Cliquez sur le lien d'activation.</p>
-                <p className="text-xs text-gray-600"><span className="font-bold text-green-700">3.</span> Connectez-vous.</p>
-              </div>
-              <p className="text-[11px] text-gray-400">Pensez à vérifier vos spams.</p>
-              <button
-                type="button"
-                onClick={() => { setRegSent(false); handleTabChange('login'); }}
-                className="w-full py-3.5 bg-gray-50 text-gray-700 font-bold rounded-xl hover:bg-gray-100 transition-all text-sm"
-              >
-                ← Aller à la connexion
-              </button>
+              {backButton('Retour à la connexion', 'team', 'team-identifier')}
             </div>
           )}
         </div>
-
       </div>
     </div>
   );

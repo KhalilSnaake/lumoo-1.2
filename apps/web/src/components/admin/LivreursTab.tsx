@@ -1,9 +1,9 @@
 // Onglet Livreurs — extrait de AdminPanel.tsx (un fichier par onglet, chargé à la demande).
 import { useState, useRef, useEffect } from 'react';
-import { useOrders, useAuth, apiGetLivreurVerification, formatMaliPhone } from '@lumoo/core';
+import { useOrders, useAuth, apiGetLivreurVerification, formatPhone } from '@lumoo/core';
 import type { Order, OrderStatus, User, LivreurUpdateInput } from '@lumoo/core';
 import { useToast } from '../../context/ToastContext';
-import MaliPhoneInput from '../MaliPhoneInput';
+import PhoneInput from '../PhoneInput';
 import { statusLabels, Modal } from './shared';
 
 function IdentityDocumentField({
@@ -274,7 +274,7 @@ function LivreurEditModal({
             </div>
             <div>
               <label htmlFor="edit-livreur-phone" className="mb-1 block text-sm font-semibold text-gray-700">Téléphone</label>
-              <MaliPhoneInput id="edit-livreur-phone" value={form.phone} onChange={phone => setForm({ ...form, phone })} required />
+              <PhoneInput international={false} id="edit-livreur-phone" value={form.phone} onChange={phone => setForm({ ...form, phone })} required />
             </div>
             <div className="sm:col-span-2">
               <label htmlFor="edit-livreur-address" className="mb-1 block text-sm font-semibold text-gray-700">Adresse complète</label>
@@ -316,7 +316,7 @@ function LivreurEditModal({
                 </div>
                 <div>
                   <label htmlFor="edit-guarantor-phone" className="mb-1 block text-sm font-semibold text-gray-700">Téléphone du garant</label>
-                  <MaliPhoneInput id="edit-guarantor-phone" value={form.guarantorPhone} onChange={guarantorPhone => setForm({ ...form, guarantorPhone })} required />
+                  <PhoneInput international={false} id="edit-guarantor-phone" value={form.guarantorPhone} onChange={guarantorPhone => setForm({ ...form, guarantorPhone })} required />
                 </div>
                 <div className="sm:col-span-2">
                   <label htmlFor="edit-guarantor-address" className="mb-1 block text-sm font-semibold text-gray-700">Adresse complète du garant</label>
@@ -489,7 +489,7 @@ export default function LivreursTab() {
                           {l.blocked ? 'Bloqué' : 'Actif'}
                         </span>
                       </div>
-                      <p className="mt-1 break-all text-sm text-gray-700">{formatMaliPhone(l.phone)}</p>
+                      <p className="mt-1 break-all text-sm text-gray-700">{formatPhone(l.phone)}</p>
                       <p className="mt-1 line-clamp-2 min-h-10 text-sm text-gray-600">{l.address || 'Adresse non renseignée'}</p>
                     </div>
                   </div>
@@ -595,7 +595,7 @@ export default function LivreursTab() {
                 </div>
                 <div>
                   <label htmlFor="new-livreur-phone" className="mb-1 block text-sm font-semibold text-gray-700">Téléphone</label>
-                  <MaliPhoneInput id="new-livreur-phone" value={newLivreur.phone} onChange={phone => setNewLivreur({ ...newLivreur, phone })} required />
+                  <PhoneInput international={false} id="new-livreur-phone" value={newLivreur.phone} onChange={phone => setNewLivreur({ ...newLivreur, phone })} required />
                 </div>
                 <div className="sm:col-span-2">
                   <label htmlFor="new-livreur-address" className="mb-1 block text-sm font-semibold text-gray-700">Adresse complète du livreur</label>
@@ -628,7 +628,7 @@ export default function LivreursTab() {
                 </div>
                 <div>
                   <label htmlFor="new-guarantor-phone" className="mb-1 block text-sm font-semibold text-gray-700">Téléphone</label>
-                  <MaliPhoneInput id="new-guarantor-phone" value={newLivreur.guarantorPhone} onChange={guarantorPhone => setNewLivreur({ ...newLivreur, guarantorPhone })} required />
+                  <PhoneInput international={false} id="new-guarantor-phone" value={newLivreur.guarantorPhone} onChange={guarantorPhone => setNewLivreur({ ...newLivreur, guarantorPhone })} required />
                 </div>
                 <div className="sm:col-span-2">
                   <label htmlFor="new-guarantor-address" className="mb-1 block text-sm font-semibold text-gray-700">Adresse complète</label>

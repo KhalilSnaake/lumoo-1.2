@@ -26,6 +26,17 @@ export function toUser(r: Row): User {
     city: r.city ?? '',
     gps_lat: r.gps_lat ?? undefined,
     gps_lng: r.gps_lng ?? undefined,
+    addresses: Array.isArray(r.addresses)
+      ? r.addresses.map((a: Row) => ({
+          id: String(a.id),
+          label: a.label ?? '',
+          address: a.address ?? '',
+          city: a.city ?? '',
+          gps_lat: a.gps_lat ?? null,
+          gps_lng: a.gps_lng ?? null,
+          isDefault: !!a.is_default,
+        }))
+      : undefined,
   };
 }
 
@@ -125,6 +136,8 @@ export function toOrder(r: Row): Order {
     paymentProofUrl: r.has_payment_proof ? `/admin/orders/${r.id}/payment-proof` : null,
     paymentProofFileName: r.payment_proof_file_name ?? null,
     paymentProofUploadedAt: r.payment_proof_uploaded_at ?? null,
+    paidAt: r.paid_at ?? null,
+    paidVia: r.paid_via ?? null,
   };
 }
 

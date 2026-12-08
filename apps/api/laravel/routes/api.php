@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AddressController;
 use App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CatalogController;
@@ -7,6 +8,7 @@ use App\Http\Controllers\Api\V1\ContactController;
 use App\Http\Controllers\Api\V1\DeliveryController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\OnlinePaymentController;
 use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\PrivateFileController;
 use App\Http\Controllers\Api\V1\PasswordResetController;
@@ -29,6 +31,10 @@ Route::get('/payment-methods', [CatalogController::class, 'paymentMethods']);
 // Suivi : ouvert aux invités, fréquence limitée (anti devinette de numéro).
 // Passer commande exige une connexion (voir plus bas).
 Route::post('/orders/track', [OrderController::class, 'track'])->middleware('throttle:track');
+
+// Rappel de NG Pay quand un paiement réussit (sans compte, non signé : il déclenche seulement une
+// vérification auprès de NG Pay).
+Route::post('/payments/ngpay/callback', [OnlinePaymentController::class, 'callback'])->middleware('throttle:payment-callback');
 
 // Formulaire de contact et jetons push : ouverts aux invités, fréquence limitée.
 Route::post('/contact', [ContactController::class, 'store'])->middleware('throttle:contact');
@@ -83,6 +89,14 @@ Route::middleware(['auth:sanctum', 'not_blocked'])->group(function () {
         // Vérifier (ou changer) le numéro du compte avec le code reçu sur WhatsApp.
         Route::post('/me/phone', [AuthController::class, 'verifyPhone'])->middleware('throttle:phone-verify');
         Route::post('/logout', [AuthController::class, 'logout']);
+
+        // Carnet d'adresses de livraison (10 au plus, une par défaut).
+        Route::middleware('throttle:addresses')->group(function () {
+            Route::post('/me/addresses', [AddressController::class, 'store']);
+            Route::patch('/me/addresses/{id}', [AddressController::class, 'update'])->whereNumber('id');
+            Route::delete('/me/addresses/{id}', [AddressController::class, 'destroy'])->whereNumber('id');
+            Route::post('/me/addresses/{id}/default', [AddressController::class, 'makeDefault'])->whereNumber('id');
+        });
     });
 
     Route::post('/uploads/images', [UploadController::class, 'image'])->middleware('throttle:uploads');
@@ -91,6 +105,8 @@ Route::middleware(['auth:sanctum', 'not_blocked'])->group(function () {
     Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:orders');
     Route::get('/orders', [OrderController::class, 'index']);
     Route::get('/orders/{id}', [OrderController::class, 'show']);
+    Route::post('/orders/{id}/payment/ngpay', [OnlinePaymentController::class, 'start'])->middleware('throttle:payments');
+    Route::get('/orders/{id}/payment', [OnlinePaymentController::class, 'status'])->middleware('throttle:payments');
 
     Route::prefix('notifications')->group(function () {
         Route::get('/', [NotificationController::class, 'index']);

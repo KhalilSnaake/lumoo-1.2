@@ -10,6 +10,7 @@ import {
   NotificationProvider,
   SearchProvider,
   getLegalDoc,
+  needsClientName,
 } from '@lumoo/core';
 import { ToastProvider } from './context/ToastContext';
 import { ContactMessagesProvider } from './context/ContactMessagesContext';
@@ -39,6 +40,9 @@ const AboutPage = lazyWithReload(() => import('./components/AboutPage'));
 const AccountDeletionModal = lazyWithReload(() => import('./components/AccountDeletionModal'));
 const ContactForm = lazyWithReload(() => import('./components/ContactForm'));
 const ResetPasswordModal = lazyWithReload(() => import('./components/ResetPasswordModal'));
+const ClientNameDialog = lazyWithReload(() => import('./components/ClientNameDialog'));
+
+const NAME_LATER_KEY = 'lumoo:name-later';
 
 export default function App() {
   return (
@@ -78,6 +82,12 @@ function MainApp() {
   const [showContactForm, setShowContactForm] = useState(false);
   const [legalSlug, setLegalSlug] = useState<string | null>(null);
   const [showDeletion, setShowDeletion] = useState(false);
+  // « Plus tard » sur la demande du nom : on ne redemande pas avant la prochaine visite.
+  const [nameLater, setNameLater] = useState(() => sessionStorage.getItem(NAME_LATER_KEY) === '1');
+  const askNameLater = () => {
+    sessionStorage.setItem(NAME_LATER_KEY, '1');
+    setNameLater(true);
+  };
 
   // Ouvre une page légale (?legal=confidentialite) ou la page de suppression de
   // compte (?delete-account) directement depuis l'URL → URLs publiques partageables
@@ -213,6 +223,9 @@ function MainApp() {
 
       {/* Auth Modal */}
       {showAuth && <AuthDialog onClose={() => setShowAuth(false)} />}
+
+      {/* Nouveau client (compte créé par code WhatsApp) : on lui demande son nom. */}
+      {!showAuth && !nameLater && needsClientName(user) && <ClientNameDialog onClose={askNameLater} />}
       </Suspense>
     </div>
   );

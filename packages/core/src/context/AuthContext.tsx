@@ -1,10 +1,10 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
-import type { User, RegisterInput, AuthContextType, PasswordRecovery, LivreurDetails, LivreurUpdateInput } from '../types/auth';
+import type { User, RegisterInput, AuthContextType, PasswordRecovery, LivreurDetails, LivreurUpdateInput, SavedAddressInput } from '../types/auth';
 import { onUnauthorized } from '../lib/http';
 import {
   apiLogin, apiRegister, apiLogout, apiGetCurrentUser, apiGetAllUsers, apiUpdateUser,
   apiUpdateProfile, apiDeleteUser, apiUpdateOwnPassword, apiResetPassword,
-  apiLoginWithPhoneCode, apiVerifyOwnPhone,
+  apiLoginWithPhoneCode, apiVerifyOwnPhone, apiSaveAddress, apiDeleteAddress, apiSetDefaultAddress,
 } from '../services/auth';
 import { apiCreateCourier, apiCreateUserAsAdmin, apiUpdateCourier } from '../services/couriers';
 
@@ -112,6 +112,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser((u) => (u ? { ...u, hasPassword: true } : u));
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    const u = await apiGetCurrentUser();
+    setUser(u);
+  }, []);
+
+  const saveAddress = useCallback(async (input: SavedAddressInput, id?: string) => {
+    const u = await apiSaveAddress(input, id);
+    setUser(u);
+    return u;
+  }, []);
+
+  const deleteAddress = useCallback(async (id: string) => {
+    const u = await apiDeleteAddress(id);
+    setUser(u);
+    return u;
+  }, []);
+
+  const setDefaultAddress = useCallback(async (id: string) => {
+    const u = await apiSetDefaultAddress(id);
+    setUser(u);
+    return u;
+  }, []);
+
   const startPasswordRecovery = useCallback((token: string, email: string) => {
     setPasswordRecovery({ token, email });
   }, []);
@@ -134,7 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authLoading,
       showAuth, setShowAuth,
       passwordRecovery, startPasswordRecovery, clearPasswordRecovery, resetPassword,
-      updateOwnPassword,
+      updateOwnPassword, refreshUser, saveAddress, deleteAddress, setDefaultAddress,
     }}>
       {children}
     </AuthContext.Provider>

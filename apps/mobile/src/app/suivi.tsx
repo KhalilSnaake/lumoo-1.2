@@ -3,7 +3,8 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, Text, TextInput, Vie
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { ChevronLeft, MapPin, Phone, Search } from "lucide-react-native";
-import { apiTrackOrder, errorMessage, type OrderStatus, type PaymentMethod, formatMaliPhone } from "@lumoo/core";
+import { apiTrackOrder, errorMessage, type OrderStatus, type PaymentMethod, formatPhone } from "@lumoo/core";
+import { CopyButton } from "@/components/copy-button";
 
 function formatFCFA(n: number) {
   return `${n.toLocaleString("fr-FR")} FCFA`;
@@ -14,6 +15,7 @@ const PAYMENT_NAMES: Record<PaymentMethod, string> = {
   moov_money: "Moov Money",
   wave: "Wave",
   livraison: "Paiement à la livraison",
+  ngpay: "Paiement en ligne",
 };
 
 const STATUS: Record<OrderStatus, { label: string; emoji: string; desc: string }> = {
@@ -96,17 +98,23 @@ export default function SuiviScreen() {
       <ScrollView contentContainerClassName="p-4" keyboardShouldPersistTaps="handled">
         {/* Recherche */}
         <View className="gap-2">
+          <Text nativeID="suivi-order-label" className="ml-1 font-body-semibold text-sm text-gray-700">Numéro de commande</Text>
           <View className="flex-row gap-2">
             <TextInput
               value={orderId}
               onChangeText={setOrderId}
               onSubmitEditing={search}
               returnKeyType="search"
-              placeholder="N° commande — Ex : LUM-M5X7KQ-A2B4"
-              placeholderTextColor="#9CA3AF"
+              placeholder="Ex : LUM-MXESI8N6-…"
+              placeholderTextColor="#6B7280"
               autoCapitalize="characters"
+              autoCorrect={false}
+              spellCheck={false}
+              multiline={false}
+              numberOfLines={1}
               accessibilityLabel="Numéro de commande"
-              className="min-h-12 flex-1 rounded-2xl border border-gray-200 bg-white px-4 py-3 font-body text-gray-900"
+              accessibilityLabelledBy="suivi-order-label"
+              className="h-12 flex-1 rounded-2xl border border-gray-200 bg-white px-4 font-body text-base text-gray-900"
             />
             <Pressable
               onPress={search}
@@ -118,6 +126,9 @@ export default function SuiviScreen() {
               {searching ? <ActivityIndicator color="#ffffff" /> : <Search size={20} color="#ffffff" />}
             </Pressable>
           </View>
+          <Text className="ml-1 font-body text-sm text-gray-600">
+            Il commence par « LUM- ». Tu le trouves sur l'écran de confirmation ou dans ton message WhatsApp.
+          </Text>
           {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="mt-1 font-body text-sm text-red-600">{error}</Text> : null}
         </View>
 
@@ -156,7 +167,7 @@ export default function SuiviScreen() {
                     className="flex-row items-center gap-1.5 rounded-xl bg-green-50 px-3 py-2 active:opacity-80"
                   >
                     <Phone size={14} color="#16a34a" />
-                    <Text className="font-body-semibold text-green-700">{formatMaliPhone(order.livreur.phone)}</Text>
+                    <Text className="font-body-semibold text-green-700">{formatPhone(order.livreur.phone)}</Text>
                   </Pressable>
                 </View>
               </View>
@@ -164,7 +175,13 @@ export default function SuiviScreen() {
 
             {/* Détails */}
             <View className="rounded-3xl bg-white p-4">
-              <Detail label="N° Commande" value={order.id} mono />
+              <View className="mb-2 flex-row items-center justify-between">
+                <Text className="font-body text-sm text-gray-500">N° Commande</Text>
+                <View className="max-w-[70%] flex-row items-center">
+                  <Text selectable className="shrink text-right font-body-semibold text-sm text-gray-700">{order.id}</Text>
+                  <CopyButton value={order.id} label="numéro de commande" size={16} />
+                </View>
+              </View>
               {order.customerName ? <Detail label="Client" value={order.customerName} /> : null}
               <Detail label="Adresse" value={order.address ? `${order.address}, ${order.city}` : order.city} />
               {order.gps_lat && order.gps_lng ? (

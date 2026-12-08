@@ -2,11 +2,12 @@ import { useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { ChevronRight, CircleAlert, KeyRound, LogOut, MessageCircle, Package, Pencil, Trash2, Truck } from "lucide-react-native";
-import { useAuth, apiDeleteOwnAccount, formatMaliPhone, errorMessage, ApiError } from "@lumoo/core";
-import { MaliPhoneInput } from "@/components/MaliPhoneInput";
+import { useAuth, apiDeleteOwnAccount, formatPhone, errorMessage, isValidPhone, ApiError } from "@lumoo/core";
+import { PhoneInput } from "@/components/PhoneInput";
 import { CityPicker } from "@/components/CityPicker";
 import { NotificationPreferences } from "@/components/notification-preferences";
 import { OwnPhoneVerification } from "@/components/own-phone-verification";
+import { AddressBook } from "@/components/address-book";
 
 const ROLE_LABELS: Record<string, string> = {
   client: "Client",
@@ -129,7 +130,7 @@ export function AccountProfile() {
   const save = async () => {
     const local: ProfileErrors = {};
     if (!editName.trim()) local.name = "Saisis ton nom complet.";
-    if (!user.phoneVerified && editPhone.replace(/\D/g, "").length < 11) local.phone = "Saisis les 8 chiffres de ton numéro.";
+    if (!user.phoneVerified && !isValidPhone(editPhone)) local.phone = "Saisis un numéro complet (vérifie le pays et le nombre de chiffres).";
     if (Object.keys(local).length > 0) {
       showErrors(local);
       return;
@@ -182,7 +183,7 @@ export function AccountProfile() {
           )}
           {!!user.phone && (
             <Text numberOfLines={1} className="text-gray-600">
-              {formatMaliPhone(user.phone)}{user.phoneVerified ? " · vérifié" : ""}
+              {formatPhone(user.phone)}{user.phoneVerified ? " · vérifié" : ""}
             </Text>
           )}
         </View>
@@ -238,11 +239,11 @@ export function AccountProfile() {
             {user.phoneVerified ? (
               <>
                 <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Téléphone (vérifié)</Text>
-                <Text className="min-h-12 rounded-2xl border border-gray-200 bg-gray-100 px-4 py-3 font-body text-gray-700">{formatMaliPhone(user.phone)}</Text>
+                <Text className="min-h-12 rounded-2xl border border-gray-200 bg-gray-100 px-4 py-3 font-body text-gray-700">{formatPhone(user.phone)}</Text>
                 <Text className="ml-1 mt-1 font-body text-xs text-gray-600">Pour en changer, utilise « Changer de numéro » ci-dessous.</Text>
               </>
             ) : (
-              <MaliPhoneInput
+              <PhoneInput
                 value={editPhone}
                 onChange={(v) => { setEditPhone(v); clearError("phone"); }}
                 label="Téléphone"
@@ -253,7 +254,7 @@ export function AccountProfile() {
             )}
             <FieldError message={errors.phone} />
           </View>
-          <Text className="mb-1 ml-1 mt-3 font-body-semibold text-xs text-muted">Adresse de livraison</Text>
+          <Text className="mb-1 ml-1 mt-3 font-body-semibold text-xs text-muted">Adresse de livraison par défaut</Text>
           <TextInput
             ref={addressRef}
             value={editAddress}
@@ -308,6 +309,8 @@ export function AccountProfile() {
       )}
 
       <OwnPhoneVerification />
+
+      <AddressBook />
 
       {/* Section activité */}
       <Text className="mb-2 ml-1 mt-8 text-xs font-bold uppercase tracking-wider text-gray-400">

@@ -1,0 +1,39 @@
+# Production (VPS) — toujours avec les deux fichiers :
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# (le script deploy/deploy.sh le fait). docker-compose.override.yml n'est jamais lu ici :
+# base de données et Redis ne sont ouverts à personne, seul Caddy écoute sur Internet (80/443).
+#
+# Variables lues dans apps/api/.env (créé par deploy/server-setup.sh, jamais commité) :
+#   POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, LUMOO_DOMAIN, ACME_EMAIL, WEB_ROOT
+services:
+  # Mailpit (boîte mail de test) n'existe qu'en local.
+  mailpit:
+    profiles: ["local-only"]
+
+  # Caddy : HTTPS automatique (certificats Let's Encrypt obtenus et renouvelés tout seuls),
+  # boutique (fichiers du site) sur le domaine, API sur api.<domaine> (relais vers nginx).
+  caddy:
+    image: caddy:2-alpine
+    container_name: lumoo_caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      LUMOO_DOMAIN: ${LUMOO_DOMAIN:?LUMOO_DOMAIN manquant dans apps/api/.env}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL manquant dans apps/api/.env}
+    volumes:
+      - ../../deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Versions du site : <WEB_ROOT>/current -> releases/<date> (bascule d'un coup, voir deploy.sh).
+      - ${WEB_ROOT:-/opt/lumoo-web}:/srv/web:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - nginx
+    networks:
+      - lumoo_network
+
+volumes:
+  caddy_data:
+  caddy_config:

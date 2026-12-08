@@ -1,0 +1,48 @@
+# Caddy (production) : HTTPS automatique pour la boutique et l'API.
+# {$LUMOO_DOMAIN} et {$ACME_EMAIL} viennent de apps/api/.env (voir docker-compose.prod.yml).
+# Les enregistrements DNS A de <domaine>, www.<domaine> et api.<domaine> doivent pointer vers le VPS
+# AVANT le premier démarrage, sinon Let's Encrypt refuse le certificat (Caddy réessaie ensuite tout seul).
+
+{
+	email {$ACME_EMAIL}
+}
+
+(securite) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+# www -> domaine principal (un seul site : le cookie de session et CORS ne connaissent que lui).
+www.{$LUMOO_DOMAIN} {
+	import securite
+	redir https://{$LUMOO_DOMAIN}{uri} permanent
+}
+
+# Boutique : fichiers construits par GitHub Actions (npm run build:web).
+{$LUMOO_DOMAIN} {
+	import securite
+	header X-Frame-Options "DENY"
+	root * /srv/web/current
+	encode zstd gzip
+
+	# Fichiers nommés par empreinte (Vite) : gardés un an par le téléphone (data chère au Mali).
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	# Page d'accueil : toujours revérifiée, pour recevoir la nouvelle version dès la mise en ligne.
+	@page path / /index.html
+	header @page Cache-Control "no-cache"
+
+	try_files {path} /index.html
+	file_server
+}
+
+# API Laravel (site et appli mobile).
+api.{$LUMOO_DOMAIN} {
+	import securite
+	encode zstd gzip
+	reverse_proxy nginx:80
+}

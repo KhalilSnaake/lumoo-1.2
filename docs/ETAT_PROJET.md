@@ -19,7 +19,8 @@ qu'à cette API (via `packages/core`).
   Les commits `42d7fd8` et `dbbd53b` ont été poussés le 2026-12-04. Les commits `f6b9341`
   (Sprint 2) et `1cb5cee` (livreurs réservés à l'admin), du 2026-12-04, ne sont **pas encore poussés**.
   Le 2026-12-08, les commits `c773a26` (carnet d'adresses mobile) et `ef18a11` (connexion mobile comme
-  sur le site, numéros internationaux) sont poussés : la branche locale est à jour avec GitHub.
+  sur le site, numéros internationaux) sont poussés, puis `ef4070e` (jeton push sans doublon) et
+  `10e1a36` (suivi par numéro LUM-, icônes de copie) : la branche locale est à jour avec GitHub.
 - **Installation chez Khalil (Windows 11)** : faite le 2026-12-04, **refaite le 2026-12-08** après la
   mise à jour WSL qui a effacé les données Docker (voir « Pièges connus ») : vrai catalogue et 8 comptes
   Supabase réimportés, 243 tests API verts. L'appli mobile tourne sur un téléphone Android 16 via
@@ -36,12 +37,14 @@ qu'à cette API (via `packages/core`).
 | API | Notifications (en base + push Expo via la file Redis, y compris pour les invités grâce au `device_id`). |
 | API | Images : envoi réencodé en WebP ; l'adresse renvoyée s'adapte à l'appareil (site ou téléphone). Commande `supabase:import-images` qui rapatrie les images de l'ancien Supabase. |
 | API | Commande `supabase:import-users [--dry-run]` (commit `42d7fd8`) : importe les comptes Supabase (`auth.users` + `profiles`) en **lecture seule** via `SUPABASE_DB_URL` (chaîne « Session pooler »). Chacun garde son mot de passe (hash bcrypt `$2a$` → `$2y$`). Un compte local de même e-mail n'est jamais modifié ; relançable sans doublon. La correspondance id Supabase → id local est gardée dans `storage/app/private/supabase-import/users-map.json`, pour l'import futur des commandes. |
+| API | Jeton push (commit `ef4070e`, 2026-12-08) : `POST /api/v1/devices` (`DeviceController`) enregistre le jeton par un upsert atomique. Avant, deux envois simultanés du même jeton (lancement + connexion de l'appli) finissaient en erreur `device_tokens_token_unique` dans `laravel.log`. 243 tests API verts. |
 | API | 126 tests automatiques, tous verts (2026-12-04) : import des comptes, miniatures, rôle livreur, droits de stockage compris. |
 | Sécurité | Un livreur ne peut être créé que par un admin, depuis l'onglet **Livreurs** du tableau de bord (`POST /admin/couriers`, avec pièce d'identité et garant). `/admin/users` refuse le rôle livreur (création et changement de rôle). L'inscription publique crée toujours un client. (commit `1cb5cee`) |
 | Site web | Toutes les pages branchées sur l'API. Chargement « façon LinkedIn » (squelettes animés). Image de remplacement quand une photo manque. |
 | Mobile | Écrans branchés sur l'API (catalogue, panier, commande, suivi, compte, livraisons, notifications). `device_id` généré par expo-crypto. |
 | Mobile | Carnet d'adresses (commit `c773a26`, 2026-12-08) : carte « Mes adresses de livraison » dans le Compte (ajout, modification, par défaut, suppression confirmée, GPS, voir sur la carte — `address-book.tsx`) ; à la commande, choix d'une adresse enregistrée (GPS repris) ou nouvelle adresse avec « Enregistrer cette adresse » (`delivery-address-picker.tsx`, `checkout.tsx`) ; confirmation avec icônes de copie à droite du n° et du code (bouton « Copier mon n° et mon code » retiré), cadenas en SVG ; suivi : champ du n° de commande avec titre, exemple court et aide. Vérifié par `tsc`, testé en partie sur Android 16 (Expo Go). |
 | Mobile | Connexion comme sur le site (commit `ef18a11`, 2026-12-08) : client = numéro + code WhatsApp seulement (compte créé tout seul) ; identifiant + mot de passe derrière « Espace équipe (admins et livreurs) », avec « Mot de passe oublié » (`auth-form.tsx`). Fenêtre « prénom et nom » après la première connexion d'un nouveau client (`client-name-modal.tsx`). Champ numéro international `PhoneInput.tsx` (pays avec drapeaux) à la connexion, commande, compte, contact et changement de numéro ; `MaliPhoneInput` gardé pour le numéro mobile money. **Pas encore testé en entier sur téléphone.** |
+| Site + mobile | Suivi par numéro LUM- et icônes de copie (commit `10e1a36`, 2026-12-08) : une commande se suit avec le seul numéro LUM- (le code de livraison sert seulement à la remise au livreur). Icône de copie (`CopyButton.tsx` sur le site, `copy-button.tsx` sur le mobile) à côté des numéros de commande et des codes de livraison : mobile = Commandes, détail, Suivi, Livraisons, confirmation ; site = suivi, confirmation (panier et panier latéral), Mon compte, admin Commandes. Confirmation : libellé « Numéro de commande et code de suivi ». Le mobile envoie encore le code en arrière-plan quand on ouvre le suivi depuis une commande enregistrée ou le détail (pour afficher adresse et livreur). |
 | Données | Vrai catalogue importé depuis Supabase en local : 18 produits (17 publiés ; « Gombo Frais Local » est non publié côté Supabase), 5 catégories, 4 publicités, 22 photos en WebP. Les 15 produits de démo sont masqués. Les 3 preuves de paiement sont archivées en privé. |
 | Données | Comptes Supabase importés en local (2026-12-04) : 8 comptes (3 admins, 2 livreurs, 3 clients). Les commandes Supabase ne sont pas encore importées. |
 
@@ -298,6 +301,12 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
   de numéro ; validation par `isValidPhone`. `MaliPhoneInput` reste pour le numéro mobile money.
 - [ ] **À tester sur le téléphone** : connexion par code avec un nouveau numéro puis fenêtre du nom ;
   Espace équipe (admin, livreur, mot de passe oublié) ; choix d'un pays étranger.
+- [x] **Suivi par numéro LUM- et icônes de copie** (commit `10e1a36`, 2026-12-08, aussi sur le site) :
+  suivi avec le seul numéro ; icône de copie du numéro et du code dans Commandes, détail, Suivi,
+  Livraisons et confirmation. À noter : le code est encore envoyé en arrière-plan depuis une commande
+  enregistrée ou le détail, pour afficher adresse et livreur. Test sur téléphone : non vérifié.
+- [x] **Jeton push sans doublon** (commit `ef4070e`, 2026-12-08) : plus d'erreur
+  `device_tokens_token_unique` quand l'appli envoie deux fois le même jeton au même moment.
 - [x] **Squelettes de chargement** sur l'accueil, le catalogue, « Mes commandes », les notifications et
   les livraisons (`components/skeleton.tsx`, pulsation en opacité, figée si « réduire les animations »).
   (2026-12-04, vérifié sur Expo web ; reste à voir sur téléphone.)
@@ -688,3 +697,13 @@ d'identifiants) ; mobile (pas de téléphone).
   contact, changement de numéro ; `MaliPhoneInput` gardé pour le mobile money), texte « Gratuit : ton
   numéro WhatsApp suffit. » dans « Créez votre compte ». Reste à tester sur le téléphone : nouveau numéro
   + fenêtre du nom, Espace équipe, pays étranger.
+- **2026-12-08** — Commit `ef4070e` poussé : **jeton push sans doublon** (`POST /api/v1/devices`,
+  `DeviceController` : upsert atomique sur le jeton). Avant, deux envois simultanés du même jeton
+  (lancement + connexion de l'appli) finissaient en erreur `device_tokens_token_unique` dans
+  `laravel.log`. 243 tests API verts.
+- **2026-12-08** — Commit `10e1a36` poussé : **suivi par le seul numéro LUM-** (le code de livraison sert
+  seulement à la remise au livreur) et **icônes de copie** des numéros et codes (`CopyButton` site,
+  `copy-button` mobile ; mobile : Commandes, détail, Suivi, Livraisons, confirmation ; site : suivi,
+  confirmation panier et panier latéral, Mon compte, admin Commandes). Confirmation : « Numéro de commande
+  et code de suivi ». Reste : le mobile envoie encore le code en arrière-plan depuis une commande
+  enregistrée ou le détail (adresse et livreur).

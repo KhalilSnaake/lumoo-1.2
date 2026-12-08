@@ -27,6 +27,7 @@ import { mobileStorage } from "../lib/storage";
 import { API_URL } from "../lib/env";
 import { WhatsAppButton } from "@/components/WhatsAppButton";
 import { CreateAccountModal } from "@/components/create-account-modal";
+import { ClientNameModal } from "@/components/client-name-modal";
 import { ToastProvider } from "@/context/ToastContext";
 import * as Notifications from "expo-notifications";
 import { registerForPushNotifications } from "@/lib/push";
@@ -187,6 +188,7 @@ export default function RootLayout() {
               <PushRegistrar />
               <WhatsAppButton />
               <CreateAccountModal />
+              <ClientNameModal />
               <StatusBar style="dark" />
             </OrderProvider>
           </CartProvider>

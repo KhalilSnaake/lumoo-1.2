@@ -6,8 +6,9 @@ import { Check, ChevronLeft, Copy, Lock, Smartphone } from "lucide-react-native"
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
-import { useCart, useOrders, useAuth, apiGetPaymentMethods, usePhoneVerification, orderWhatsAppMessage, formatPhone, type Order, type PaymentMethod, type PaymentMethodConfig, type PaymentMethodType } from "@lumoo/core";
+import { useCart, useOrders, useAuth, apiGetPaymentMethods, usePhoneVerification, isValidPhone, orderWhatsAppMessage, formatPhone, type Order, type PaymentMethod, type PaymentMethodConfig, type PaymentMethodType } from "@lumoo/core";
 import { MaliPhoneInput } from "@/components/MaliPhoneInput";
+import { PhoneInput } from "@/components/PhoneInput";
 import { PhoneVerificationBox } from "@/components/phone-verification";
 import { LocationPicker } from "@/components/LocationPicker";
 import { DeliveryAddressPicker } from "@/components/delivery-address-picker";
@@ -110,7 +111,7 @@ export default function CheckoutScreen() {
 
   // Sans compte : code WhatsApp obligatoire ; il connecte le client (commande rattachée à son compte).
   const phoneVerification = usePhoneVerification(phone, { name });
-  const phoneReady = phone.replace(/\D/g, "").length >= 11;
+  const phoneReady = isValidPhone(phone);
 
   const canProceed = !!(name && phone && address && city) && phoneVerification.canOrder;
   const canPay = !!paymentMethod && (selected?.type !== "manual" || !!paymentPhone);
@@ -219,7 +220,7 @@ export default function CheckoutScreen() {
               <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Nom complet *</Text>
               <TextInput value={name} onChangeText={setName} placeholder="Ex : Aïssata Traoré" placeholderTextColor="#9CA3AF" accessibilityLabel="Nom complet" className="min-h-12 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 font-body text-gray-900" />
             </View>
-            <MaliPhoneInput value={phone} onChange={setPhone} label="Téléphone (WhatsApp) *" />
+            <PhoneInput value={phone} onChange={setPhone} label="Téléphone (WhatsApp) *" />
             <PhoneVerificationBox verification={phoneVerification} phoneReady={phoneReady} />
             <DeliveryAddressPicker
               addresses={user?.addresses ?? []}

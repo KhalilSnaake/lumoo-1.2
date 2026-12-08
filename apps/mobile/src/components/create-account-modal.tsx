@@ -62,7 +62,7 @@ export function CreateAccountModal() {
 
           <View className="p-5">
             <Text className="font-display text-xl text-gray-900">Créez votre compte Lumoo</Text>
-            <Text className="mt-1 font-body text-gray-500">Gratuit, en 30 secondes.</Text>
+            <Text className="mt-1 font-body text-gray-500">Gratuit : ton numéro WhatsApp suffit.</Text>
 
             <View className="mt-4 gap-2">
               {BENEFITS.map((b) => (

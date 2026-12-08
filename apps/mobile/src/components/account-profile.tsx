@@ -2,8 +2,8 @@ import { useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { ChevronRight, CircleAlert, KeyRound, LogOut, MessageCircle, Package, Pencil, Trash2, Truck } from "lucide-react-native";
-import { useAuth, apiDeleteOwnAccount, formatPhone, errorMessage, ApiError } from "@lumoo/core";
-import { MaliPhoneInput } from "@/components/MaliPhoneInput";
+import { useAuth, apiDeleteOwnAccount, formatPhone, errorMessage, isValidPhone, ApiError } from "@lumoo/core";
+import { PhoneInput } from "@/components/PhoneInput";
 import { CityPicker } from "@/components/CityPicker";
 import { NotificationPreferences } from "@/components/notification-preferences";
 import { OwnPhoneVerification } from "@/components/own-phone-verification";
@@ -130,7 +130,7 @@ export function AccountProfile() {
   const save = async () => {
     const local: ProfileErrors = {};
     if (!editName.trim()) local.name = "Saisis ton nom complet.";
-    if (!user.phoneVerified && editPhone.replace(/\D/g, "").length < 11) local.phone = "Saisis les 8 chiffres de ton numéro.";
+    if (!user.phoneVerified && !isValidPhone(editPhone)) local.phone = "Saisis un numéro complet (vérifie le pays et le nombre de chiffres).";
     if (Object.keys(local).length > 0) {
       showErrors(local);
       return;
@@ -243,7 +243,7 @@ export function AccountProfile() {
                 <Text className="ml-1 mt-1 font-body text-xs text-gray-600">Pour en changer, utilise « Changer de numéro » ci-dessous.</Text>
               </>
             ) : (
-              <MaliPhoneInput
+              <PhoneInput
                 value={editPhone}
                 onChange={(v) => { setEditPhone(v); clearError("phone"); }}
                 label="Téléphone"

@@ -18,8 +18,8 @@ qu'à cette API (via `packages/core`).
   API, `ae6d071` front, `940359f` docs). Pas encore fusionnée dans `main` : Pull Request à ouvrir.
   Les commits `42d7fd8` et `dbbd53b` ont été poussés le 2026-12-04. Les commits `f6b9341`
   (Sprint 2) et `1cb5cee` (livreurs réservés à l'admin), du 2026-12-04, ne sont **pas encore poussés**.
-  Le 2026-12-08, le dernier commit `c773a26` (carnet d'adresses mobile) est poussé : la branche locale
-  est à jour avec GitHub.
+  Le 2026-12-08, les commits `c773a26` (carnet d'adresses mobile) et `ef18a11` (connexion mobile comme
+  sur le site, numéros internationaux) sont poussés : la branche locale est à jour avec GitHub.
 - **Installation chez Khalil (Windows 11)** : faite le 2026-12-04, **refaite le 2026-12-08** après la
   mise à jour WSL qui a effacé les données Docker (voir « Pièges connus ») : vrai catalogue et 8 comptes
   Supabase réimportés, 243 tests API verts. L'appli mobile tourne sur un téléphone Android 16 via
@@ -41,6 +41,7 @@ qu'à cette API (via `packages/core`).
 | Site web | Toutes les pages branchées sur l'API. Chargement « façon LinkedIn » (squelettes animés). Image de remplacement quand une photo manque. |
 | Mobile | Écrans branchés sur l'API (catalogue, panier, commande, suivi, compte, livraisons, notifications). `device_id` généré par expo-crypto. |
 | Mobile | Carnet d'adresses (commit `c773a26`, 2026-12-08) : carte « Mes adresses de livraison » dans le Compte (ajout, modification, par défaut, suppression confirmée, GPS, voir sur la carte — `address-book.tsx`) ; à la commande, choix d'une adresse enregistrée (GPS repris) ou nouvelle adresse avec « Enregistrer cette adresse » (`delivery-address-picker.tsx`, `checkout.tsx`) ; confirmation avec icônes de copie à droite du n° et du code (bouton « Copier mon n° et mon code » retiré), cadenas en SVG ; suivi : champ du n° de commande avec titre, exemple court et aide. Vérifié par `tsc`, testé en partie sur Android 16 (Expo Go). |
+| Mobile | Connexion comme sur le site (commit `ef18a11`, 2026-12-08) : client = numéro + code WhatsApp seulement (compte créé tout seul) ; identifiant + mot de passe derrière « Espace équipe (admins et livreurs) », avec « Mot de passe oublié » (`auth-form.tsx`). Fenêtre « prénom et nom » après la première connexion d'un nouveau client (`client-name-modal.tsx`). Champ numéro international `PhoneInput.tsx` (pays avec drapeaux) à la connexion, commande, compte, contact et changement de numéro ; `MaliPhoneInput` gardé pour le numéro mobile money. **Pas encore testé en entier sur téléphone.** |
 | Données | Vrai catalogue importé depuis Supabase en local : 18 produits (17 publiés ; « Gombo Frais Local » est non publié côté Supabase), 5 catégories, 4 publicités, 22 photos en WebP. Les 15 produits de démo sont masqués. Les 3 preuves de paiement sont archivées en privé. |
 | Données | Comptes Supabase importés en local (2026-12-04) : 8 comptes (3 admins, 2 livreurs, 3 clients). Les commandes Supabase ne sont pas encore importées. |
 
@@ -288,6 +289,15 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
 - [x] **Carnet d'adresses sur le mobile** (commit `c773a26`, 2026-12-08), aligné sur le site : compte,
   commande, confirmation (copie du n° et du code), suivi. Vérifié par `tsc` ; **reste à valider écran
   par écran sur le téléphone**.
+- [x] **Connexion comme sur le site** (commit `ef18a11`, 2026-12-08) : client = numéro + code WhatsApp
+  (compte créé tout seul), « Espace équipe (admins et livreurs) » pour identifiant + mot de passe et
+  « Mot de passe oublié » ; onglets Connexion/Inscription et Mot de passe/Code supprimés. Fenêtre
+  « prénom et nom » après la première connexion d'un nouveau client.
+- [x] **Numéros internationaux sur le mobile** (commit `ef18a11`) : `PhoneInput` (pays avec drapeaux,
+  chiffres groupés, numéro collé avec indicatif) à la connexion, commande, compte, contact et changement
+  de numéro ; validation par `isValidPhone`. `MaliPhoneInput` reste pour le numéro mobile money.
+- [ ] **À tester sur le téléphone** : connexion par code avec un nouveau numéro puis fenêtre du nom ;
+  Espace équipe (admin, livreur, mot de passe oublié) ; choix d'un pays étranger.
 - [x] **Squelettes de chargement** sur l'accueil, le catalogue, « Mes commandes », les notifications et
   les livraisons (`components/skeleton.tsx`, pulsation en opacité, figée si « réduire les animations »).
   (2026-12-04, vérifié sur Expo web ; reste à voir sur téléphone.)
@@ -670,3 +680,11 @@ d'identifiants) ; mobile (pas de téléphone).
   publiés, 5 catégories, 4 publicités) et des 8 comptes (3 admins, 2 livreurs), puis `SUPABASE_*` vidés.
   Numéro +223 75 16 04 88 vérifié sur un compte admin. 243 tests API verts. 5 pièges ajoutés (§ 2).
   Reste : `ADMIN_PASSWORD` local refusé par `AdminSeeder` (non bloquant) ; mot de passe Supabase à changer.
+- **2026-12-08** — Commit `ef18a11` poussé : **connexion mobile alignée sur le site** (client = numéro +
+  code WhatsApp, compte créé tout seul ; « Espace équipe (admins et livreurs) » pour identifiant + mot de
+  passe, avec « Mot de passe oublié » ; onglets Connexion/Inscription et Mot de passe/Code supprimés),
+  fenêtre « prénom et nom » après la première connexion d'un nouveau client (`client-name-modal.tsx`,
+  comme `ClientNameDialog` du site), champ numéro international `PhoneInput` (connexion, commande, compte,
+  contact, changement de numéro ; `MaliPhoneInput` gardé pour le mobile money), texte « Gratuit : ton
+  numéro WhatsApp suffit. » dans « Créez votre compte ». Reste à tester sur le téléphone : nouveau numéro
+  + fenêtre du nom, Espace équipe, pays étranger.

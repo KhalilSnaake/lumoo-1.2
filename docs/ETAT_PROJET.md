@@ -4,7 +4,7 @@
 > Demandez-lui « où en est-on ? », « comment je démarre le projet ? » ou « mets à jour l'état ».
 > Jamais de secret ici (mots de passe, clés, contenu des `.env`).
 
-**Dernière mise à jour : 2026-12-07**
+**Dernière mise à jour : 2026-12-08**
 
 ---
 
@@ -18,9 +18,12 @@ qu'à cette API (via `packages/core`).
   API, `ae6d071` front, `940359f` docs). Pas encore fusionnée dans `main` : Pull Request à ouvrir.
   Les commits `42d7fd8` et `dbbd53b` ont été poussés le 2026-12-04. Les commits `f6b9341`
   (Sprint 2) et `1cb5cee` (livreurs réservés à l'admin), du 2026-12-04, ne sont **pas encore poussés**.
-- **Installation chez Khalil (Windows 11)** : faite et fonctionnelle le 2026-12-04 (API, site, vrai
-  catalogue). L'appli mobile y est configurée (`apps/mobile/.env`) ; la recette sur téléphone reste à
-  faire (pare-feu Windows à régler, voir « Retours de test »).
+  Le 2026-12-08, le dernier commit `c773a26` (carnet d'adresses mobile) est poussé : la branche locale
+  est à jour avec GitHub.
+- **Installation chez Khalil (Windows 11)** : faite le 2026-12-04, **refaite le 2026-12-08** après la
+  mise à jour WSL qui a effacé les données Docker (voir « Pièges connus ») : vrai catalogue et 8 comptes
+  Supabase réimportés, 243 tests API verts. L'appli mobile tourne sur un téléphone Android 16 via
+  Expo Go (testée en partie, pas encore validée écran par écran).
 - **Sprint 2 terminé** le 2026-12-04 : site léger et accessible (voir § 3).
 
 ### Livré sur `feat/api-laravel` (testé en local)
@@ -37,6 +40,7 @@ qu'à cette API (via `packages/core`).
 | Sécurité | Un livreur ne peut être créé que par un admin, depuis l'onglet **Livreurs** du tableau de bord (`POST /admin/couriers`, avec pièce d'identité et garant). `/admin/users` refuse le rôle livreur (création et changement de rôle). L'inscription publique crée toujours un client. (commit `1cb5cee`) |
 | Site web | Toutes les pages branchées sur l'API. Chargement « façon LinkedIn » (squelettes animés). Image de remplacement quand une photo manque. |
 | Mobile | Écrans branchés sur l'API (catalogue, panier, commande, suivi, compte, livraisons, notifications). `device_id` généré par expo-crypto. |
+| Mobile | Carnet d'adresses (commit `c773a26`, 2026-12-08) : carte « Mes adresses de livraison » dans le Compte (ajout, modification, par défaut, suppression confirmée, GPS, voir sur la carte — `address-book.tsx`) ; à la commande, choix d'une adresse enregistrée (GPS repris) ou nouvelle adresse avec « Enregistrer cette adresse » (`delivery-address-picker.tsx`, `checkout.tsx`) ; confirmation avec icônes de copie à droite du n° et du code (bouton « Copier mon n° et mon code » retiré), cadenas en SVG ; suivi : champ du n° de commande avec titre, exemple court et aide. Vérifié par `tsc`, testé en partie sur Android 16 (Expo Go). |
 | Données | Vrai catalogue importé depuis Supabase en local : 18 produits (17 publiés ; « Gombo Frais Local » est non publié côté Supabase), 5 catégories, 4 publicités, 22 photos en WebP. Les 15 produits de démo sont masqués. Les 3 preuves de paiement sont archivées en privé. |
 | Données | Comptes Supabase importés en local (2026-12-04) : 8 comptes (3 admins, 2 livreurs, 3 clients). Les commandes Supabase ne sont pas encore importées. |
 
@@ -47,7 +51,9 @@ Contrat de toutes les routes : [`docs/api/CONTRAT_API.md`](api/CONTRAT_API.md).
 - 🔴 **URGENT — mot de passe de la base Supabase** : il a circulé dans une conversation. Il faut le
   réinitialiser (Supabase → Project Settings → Database → Reset database password), puis mettre la
   nouvelle chaîne dans `SUPABASE_DB_URL` seulement le temps d'un import. Seul le propriétaire du
-  compte Supabase peut le faire.
+  compte Supabase peut le faire. Toujours à faire au 2026-12-08 si ce n'est pas déjà fait (non vérifié).
+- 🟡 **`ADMIN_PASSWORD` du `.env` local refusé par `AdminSeeder`** (constaté le 2026-12-08 chez Khalil) :
+  à corriger. Non bloquant : les 3 admins Supabase sont importés et servent à se connecter.
 - 🔴 **Sécurité Supabase (production actuelle)** : la clé publique du site permet de lister et de
   télécharger les preuves de paiement du bucket `documents`. À corriger dans le tableau de bord
   Supabase (Storage → `documents` → Policies : retirer la lecture `anon`). Seul le propriétaire du
@@ -86,7 +92,8 @@ Contrat de toutes les routes : [`docs/api/CONTRAT_API.md`](api/CONTRAT_API.md).
   du vrai catalogue (voir § 2, étape 5).
 - 🟠 **Import des commandes Supabase** : pas encore écrit. Il s'appuiera sur la correspondance des
   comptes gardée par `supabase:import-users`.
-- 🟡 Appli mobile : `apps/mobile/.env` en place chez Khalil ; reste à tester sur un vrai téléphone.
+- 🟡 Appli mobile : tourne chez Khalil sur un Android 16 via Expo Go (2026-12-08) ; recette écran par
+  écran encore à faire, carnet d'adresses compris.
 - 🟡 `apps/web/src/components/UserManagement.tsx` est du **code mort** (jamais affiché), avec encore
   des boutons emoji. À supprimer.
 - 🟡 La Pull Request `feat/api-laravel` → `main` n'est **toujours pas ouverte**.
@@ -189,7 +196,21 @@ Pour retrouver les vrais comptes (chacun garde son mot de passe) :
 
 ### Pièges connus
 - **« WSL update required »** au lancement de Docker Desktop (Windows) : ouvrir un terminal en
-  administrateur, taper `wsl --update`, puis relancer Docker Desktop.
+  administrateur, taper `wsl --update`, puis relancer Docker Desktop. **Attention** : le 2026-12-08
+  (noyau WSL 2 manquant), cette mise à jour a **effacé les données Docker** (volumes `vendor` et
+  PostgreSQL). Il a fallu tout refaire : `composer install`, `key:generate`, `migrate --seed`, réimport
+  du catalogue (étape 5) et des comptes (étape 6).
+- **Wi-Fi Windows classé « Public »** : le pare-feu peut bloquer le téléphone vers le PC (ports 8081
+  pour Expo et 8091 pour l'API). Passer le réseau en « Privé », ou autoriser Docker Desktop et Node.js
+  sur les réseaux privés.
+- **`npx expo start` lancé en arrière-plan par Claude** : ajouter `--offline`. Sinon Expo CLI attend
+  une connexion au compte Expo et Expo Go affiche « Something went wrong ».
+- **Version d'Expo Go** : il faut celle du **SDK 54**. L'APK se télécharge sur expo.dev/go ;
+  désinstaller d'abord la version du Play Store, sinon Android affiche « package non valide ».
+- **L'IP du PC change** (box, autre Wi-Fi) : vérifier `EXPO_PUBLIC_API_URL` dans `apps/mobile/.env`
+  (`ipconfig`, adresse IPv4 du Wi-Fi), puis relancer Expo.
+- **`SUPABASE_DB_URL`** : utiliser l'adresse **Session pooler**, pas `db.<ref>.supabase.co`, et **pas
+  d'espace** après le « = ».
 - **Port 8090 interdit** sur certains PC Windows : un logiciel Wondershare l'occupe. Lumoo utilise
   donc **8091**.
 - **Ports locaux** : seule l'API (8091) est ouverte au réseau local, pour le téléphone de test.
@@ -262,8 +283,11 @@ Objectif : un site léger, qui s'ouvre vite en 3G, et propre côté accessibilit
 
 ### Sprint 3 — Mobile au niveau du site (prochain sprint, en cours)
 Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un réseau faible.
-- [ ] **Configurer le mobile chez Khalil** : téléphone Android avec Expo Go, sur le même Wi-Fi que
-  le PC (§ 2, étape 4).
+- [x] **Configurer le mobile chez Khalil** : téléphone Android avec Expo Go, sur le même Wi-Fi que
+  le PC (§ 2, étape 4). (2026-12-08 : Android 16, Expo Go SDK 54 ; testé en partie.)
+- [x] **Carnet d'adresses sur le mobile** (commit `c773a26`, 2026-12-08), aligné sur le site : compte,
+  commande, confirmation (copie du n° et du code), suivi. Vérifié par `tsc` ; **reste à valider écran
+  par écran sur le téléphone**.
 - [x] **Squelettes de chargement** sur l'accueil, le catalogue, « Mes commandes », les notifications et
   les livraisons (`components/skeleton.tsx`, pulsation en opacité, figée si « réduire les animations »).
   (2026-12-04, vérifié sur Expo web ; reste à voir sur téléphone.)
@@ -637,3 +661,12 @@ d'identifiants) ; mobile (pas de téléphone).
   243 tests API verts (9 nouveaux) ; parcours testé dans le navigateur sur petit écran. Corrigé au passage :
   la fenêtre « prénom et nom » remplaçait chaque « s » par une espace (« Moussa » → « Mou a »).
   Mobile : pas encore fait (la commande garde la saisie libre de l'adresse).
+- **2026-12-08** — Commit `c773a26` poussé : **carnet d'adresses sur le mobile** (carte « Mes adresses de
+  livraison » dans le Compte ; à la commande, adresse enregistrée avec son GPS ou nouvelle adresse à
+  enregistrer ; confirmation avec icônes de copie du n° et du code, cadenas SVG ; suivi avec titre, exemple
+  et aide). Vérifié par `tsc`, testé en partie sur Android 16 via Expo Go. Installation chez Khalil
+  **refaite** : la mise à jour WSL (noyau WSL 2 manquant, `wsl --update`) a effacé les données Docker ;
+  `composer install`, clé générée, `migrate --seed`, réimport Supabase du catalogue (18 produits dont 17
+  publiés, 5 catégories, 4 publicités) et des 8 comptes (3 admins, 2 livreurs), puis `SUPABASE_*` vidés.
+  Numéro +223 75 16 04 88 vérifié sur un compte admin. 243 tests API verts. 5 pièges ajoutés (§ 2).
+  Reste : `ADMIN_PASSWORD` local refusé par `AdminSeeder` (non bloquant) ; mot de passe Supabase à changer.

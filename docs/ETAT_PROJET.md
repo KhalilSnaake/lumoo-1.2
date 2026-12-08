@@ -364,6 +364,12 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
 - Décision (2026-12-07) : noms limités aux écritures latine, arabe et N'Ko ; pas de tifinagh pour l'instant.
 
 ### Sprint 5 — Mise en ligne du site et de l'appli
+- [ ] **VPS acheté le 2026-12-09** (LWS, `vps127779.serveur-vps.net`, IP 78.24.249.88, connexion root par
+  clé SSH seulement). Site **et** API sur le VPS (plus Vercel), mise en production automatique à chaque
+  push sur **main**. Procédure complète pour Khalil : skill `lumoo-vps`. Reste à faire, dans l'ordre :
+  clé SSH de Khalil sur le VPS, DNS (`@`, `www`, `api` → 78.24.249.88), fusion dans main,
+  `deploy/server-setup.sh`, secrets GitHub (Khalil, propriétaire du dépôt), secrets du serveur,
+  première mise en ligne, import des données. Domaine : à préciser.
 - [ ] Site (Vercel) : `VITE_API_URL` vers l'API de production, test complet sur le vrai domaine.
 - [ ] Mobile : build EAS `production` avec l'adresse de l'API de production, fiche Play Store
   (captures, description, politique de confidentialité déjà dans `legal/`), publication en test
@@ -707,3 +713,13 @@ d'identifiants) ; mobile (pas de téléphone).
   confirmation panier et panier latéral, Mon compte, admin Commandes). Confirmation : « Numéro de commande
   et code de suivi ». Reste : le mobile envoie encore le code en arrière-plan depuis une commande
   enregistrée ou le détail (adresse et livreur).
+- **2026-12-09** — **Mise en production préparée** (VPS LWS 78.24.249.88, rien encore installé dessus).
+  Décisions : site et API sur le VPS, déploiement automatique sur push de `main`, Khalil met les secrets
+  GitHub. Ajouté : `docker-compose.prod.yml` (Caddy : HTTPS Let's Encrypt automatique, boutique sur le
+  domaine, API sur `api.`), `deploy/` (installation du serveur : pare-feu, fail2ban, SSH par clé, Docker,
+  sauvegarde quotidienne ; mise à jour ; saisie des secrets sans les afficher ; clé de déploiement limitée
+  à la seule mise à jour), workflow GitHub Actions (tests API + code partagé + construction, puis mise en
+  ligne), `config/trustedproxy.php` (vraie IP des visiteurs derrière Caddy, pour les limites de fréquence),
+  skill `lumoo-vps` (procédure pas à pas pour une personne non technique). Ouvert : e-mails de production
+  (aucun service d'envoi choisi, `MAIL_MAILER=log`), copie des sauvegardes hors du VPS, IP du VPS à faire
+  autoriser par NG SYSTEM.

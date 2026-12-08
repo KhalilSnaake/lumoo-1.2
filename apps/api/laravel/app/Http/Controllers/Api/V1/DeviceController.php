@@ -25,10 +25,18 @@ class DeviceController extends Controller
             'token.regex' => "Ce jeton n'est pas un jeton Expo Push.",
         ]);
 
-        $device = DeviceToken::firstOrNew(['token' => $data['token']]);
-        $device->fill($data);
-        $device->user_id = $request->user('sanctum')?->id;
-        $device->save();
+        // Écriture atomique (INSERT … ON CONFLICT) : l'appli envoie souvent le même jeton deux fois
+        // en même temps (lancement + connexion) ; « chercher puis créer » finissait en doublon refusé.
+        DeviceToken::upsert(
+            [[
+                'token' => $data['token'],
+                'device_id' => $data['device_id'],
+                'platform' => $data['platform'],
+                'user_id' => $request->user('sanctum')?->id,
+            ]],
+            ['token'],
+            ['device_id', 'platform', 'user_id', 'updated_at'],
+        );
 
         return response()->noContent();
     }

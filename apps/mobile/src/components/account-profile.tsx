@@ -7,6 +7,7 @@ import { MaliPhoneInput } from "@/components/MaliPhoneInput";
 import { CityPicker } from "@/components/CityPicker";
 import { NotificationPreferences } from "@/components/notification-preferences";
 import { OwnPhoneVerification } from "@/components/own-phone-verification";
+import { AddressBook } from "@/components/address-book";
 
 const ROLE_LABELS: Record<string, string> = {
   client: "Client",
@@ -253,7 +254,7 @@ export function AccountProfile() {
             )}
             <FieldError message={errors.phone} />
           </View>
-          <Text className="mb-1 ml-1 mt-3 font-body-semibold text-xs text-muted">Adresse de livraison</Text>
+          <Text className="mb-1 ml-1 mt-3 font-body-semibold text-xs text-muted">Adresse de livraison par défaut</Text>
           <TextInput
             ref={addressRef}
             value={editAddress}
@@ -308,6 +309,8 @@ export function AccountProfile() {
       )}
 
       <OwnPhoneVerification />
+
+      <AddressBook />
 
       {/* Section activité */}
       <Text className="mb-2 ml-1 mt-8 text-xs font-bold uppercase tracking-wider text-gray-400">

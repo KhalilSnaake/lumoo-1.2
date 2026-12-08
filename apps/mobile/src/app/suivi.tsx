@@ -97,17 +97,23 @@ export default function SuiviScreen() {
       <ScrollView contentContainerClassName="p-4" keyboardShouldPersistTaps="handled">
         {/* Recherche */}
         <View className="gap-2">
+          <Text nativeID="suivi-order-label" className="ml-1 font-body-semibold text-sm text-gray-700">Numéro de commande</Text>
           <View className="flex-row gap-2">
             <TextInput
               value={orderId}
               onChangeText={setOrderId}
               onSubmitEditing={search}
               returnKeyType="search"
-              placeholder="N° commande — Ex : LUM-M5X7KQ-A2B4"
-              placeholderTextColor="#9CA3AF"
+              placeholder="Ex : LUM-MXESI8N6-…"
+              placeholderTextColor="#6B7280"
               autoCapitalize="characters"
+              autoCorrect={false}
+              spellCheck={false}
+              multiline={false}
+              numberOfLines={1}
               accessibilityLabel="Numéro de commande"
-              className="min-h-12 flex-1 rounded-2xl border border-gray-200 bg-white px-4 py-3 font-body text-gray-900"
+              accessibilityLabelledBy="suivi-order-label"
+              className="h-12 flex-1 rounded-2xl border border-gray-200 bg-white px-4 font-body text-base text-gray-900"
             />
             <Pressable
               onPress={search}
@@ -119,6 +125,9 @@ export default function SuiviScreen() {
               {searching ? <ActivityIndicator color="#ffffff" /> : <Search size={20} color="#ffffff" />}
             </Pressable>
           </View>
+          <Text className="ml-1 font-body text-sm text-gray-600">
+            Il commence par « LUM- ». Tu le trouves sur l'écran de confirmation ou dans ton message WhatsApp.
+          </Text>
           {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="mt-1 font-body text-sm text-red-600">{error}</Text> : null}
         </View>
 

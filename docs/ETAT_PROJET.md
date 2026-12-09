@@ -4,7 +4,7 @@
 > Demandez-lui « où en est-on ? », « comment je démarre le projet ? » ou « mets à jour l'état ».
 > Jamais de secret ici (mots de passe, clés, contenu des `.env`).
 
-**Dernière mise à jour : 2026-12-08**
+**Dernière mise à jour : 2026-12-09**
 
 ---
 
@@ -21,6 +21,9 @@ qu'à cette API (via `packages/core`).
   Le 2026-12-08, les commits `c773a26` (carnet d'adresses mobile) et `ef18a11` (connexion mobile comme
   sur le site, numéros internationaux) sont poussés, puis `ef4070e` (jeton push sans doublon) et
   `10e1a36` (suivi par numéro LUM-, icônes de copie) : la branche locale est à jour avec GitHub.
+  Re-vérifié le 2026-12-08 (début de session, `darlie`) : rien de nouveau sur GitHub, mais le
+  dossier de travail de Khalil contient des changements **non commités** (NG Pay à l'intérieur
+  des moyens de paiement, voir ci-dessous).
 - **Installation chez Khalil (Windows 11)** : faite le 2026-12-04, **refaite le 2026-12-08** après la
   mise à jour WSL qui a effacé les données Docker (voir « Pièges connus ») : vrai catalogue et 8 comptes
   Supabase réimportés, 243 tests API verts. L'appli mobile tourne sur un téléphone Android 16 via
@@ -46,6 +49,7 @@ qu'à cette API (via `packages/core`).
 | Mobile | Connexion comme sur le site (commit `ef18a11`, 2026-12-08) : client = numéro + code WhatsApp seulement (compte créé tout seul) ; identifiant + mot de passe derrière « Espace équipe (admins et livreurs) », avec « Mot de passe oublié » (`auth-form.tsx`). Fenêtre « prénom et nom » après la première connexion d'un nouveau client (`client-name-modal.tsx`). Champ numéro international `PhoneInput.tsx` (pays avec drapeaux) à la connexion, commande, compte, contact et changement de numéro ; `MaliPhoneInput` gardé pour le numéro mobile money. **Pas encore testé en entier sur téléphone.** |
 | Site + mobile | Suivi par numéro LUM- et icônes de copie (commit `10e1a36`, 2026-12-08) : une commande se suit avec le seul numéro LUM- (le code de livraison sert seulement à la remise au livreur). Icône de copie (`CopyButton.tsx` sur le site, `copy-button.tsx` sur le mobile) à côté des numéros de commande et des codes de livraison : mobile = Commandes, détail, Suivi, Livraisons, confirmation ; site = suivi, confirmation (panier et panier latéral), Mon compte, admin Commandes. Confirmation : libellé « Numéro de commande et code de suivi ». Le mobile envoie encore le code en arrière-plan quand on ouvre le suivi depuis une commande enregistrée ou le détail (pour afficher adresse et livreur). |
 | Données | Vrai catalogue importé depuis Supabase en local : 18 produits (17 publiés ; « Gombo Frais Local » est non publié côté Supabase), 5 catégories, 4 publicités, 22 photos en WebP. Les 15 produits de démo sont masqués. Les 3 preuves de paiement sont archivées en privé. |
+| Paiement (en cours) | Changements locaux **non commités** (2026-12-08, `darlie`) : NG Pay n'est plus un moyen de paiement à part, il devient l'option « Payer en ligne » **à l'intérieur** des moyens Orange Money, Moov Money et Wave. Colonne `orders.pay_online` (fixée à la création), migration `2026_12_08_000001_ngpay_inside_mobile_money_methods` (supprime le moyen `ngpay`, marque les anciennes commandes), site (paiement en ligne dans le choix du moyen, pastille « Payé » admin), mobile (boîte de paiement `online-payment-box.tsx` au checkout et dans la commande), contrat API. À tester puis à commiter par Khalil. |
 | Données | Comptes Supabase importés en local (2026-12-04) : 8 comptes (3 admins, 2 livreurs, 3 clients). Les commandes Supabase ne sont pas encore importées. |
 
 Contrat de toutes les routes : [`docs/api/CONTRAT_API.md`](api/CONTRAT_API.md).
@@ -109,7 +113,15 @@ Contrat de toutes les routes : [`docs/api/CONTRAT_API.md`](api/CONTRAT_API.md).
   de test, filtrage par adresse IP, le retour automatique (callback) n'a ni signature ni montant :
   il faudra toujours revérifier par `check/status`. Questions à poser à NG System : frais, adresse de
   retour du client, valeurs possibles de `etat`, montant dans `check/status`, signature du callback,
-  remboursements.
+  remboursements. **Mise à jour du 2026-12-08 : le code NG Pay existe (journal du 2026-12-07) et est
+  en cours de refonte locale (non commitée) pour passer à l'intérieur des moyens de paiement ;
+  toujours bloqué côté NG System par le filtrage IP (« Votre adresse IP n'est pas autorisée »,
+  IP 41.73.110.155 à leur demander d'autoriser) — l'aller-retour réel reste donc à tester.**
+- 🟡 **Changements non commités dans le dossier de travail** (constaté le 2026-12-08, `darlie`) :
+  le refonte NG Pay ci-dessus (19 fichiers : API, site, mobile, contrat) + la migration
+  `2026_12_08_000001`. À valider puis à commiter par Khalil. Ne pas toucher.
+- 🟡 **Dossier parasite `lumoo-1.2/`** à la racine : copie de l'ancien dépôt (avec `node_modules`,
+  SQL Supabase…). À retirer (nettoyage, voir « Côté serveur »).
 
 ---
 
@@ -316,8 +328,10 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
   AsyncStorage (`lib/catalog-cache.ts`, `hooks/use-product-list.ts`). Sans réseau : bandeau « Pas de
   connexion » + bouton Réessayer ; sans copie, message « Impossible de charger les produits ». Le
   panier était déjà sauvegardé sur l'appareil. (2026-12-04, vérifié sur Expo web avec coupure réseau.)
-- [ ] **Paiement en ligne** (moyen de type « lien » dans `checkout.tsx`) : tester l'aller-retour vers
-  la page de paiement, et vérifier que le statut vient bien du serveur, pas du retour de l'appli.
+- [ ] **Paiement en ligne** (refonte du 2026-12-08, non commitée : « Payer en ligne » à l'intérieur
+  des moyens Orange Money / Moov / Wave, boîte `online-payment-box.tsx` sur le mobile) : tester
+  l'aller-retour réel (bloqué tant que NG System n'a pas autorisé notre IP), et vérifier que le
+  statut de paiement vient bien du serveur (`check/status`), pas du retour de l'appli.
 - [ ] **Build EAS `preview`** (fichier APK), installé sur un vrai téléphone. Build terminé le
   2026-12-04 (23:47) ; **reste à l'installer et à l'essayer sur le téléphone**
   (compte `lumoo-mobile`, projet `@lumoo-mobile/lumoo`). L'adresse de l'API vient de la variable EAS
@@ -371,6 +385,38 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
   `deploy/server-setup.sh`, secrets GitHub (Khalil, propriétaire du dépôt), secrets du serveur,
   première mise en ligne, import des données. Domaine : **lumoo.ml**, DNS gérés par **Vercel** (ns1/ns2.vercel-dns.com) où tourne encore l'ancien site :
   bascule en deux temps, `api` vers le VPS d'abord, `@` et `www` seulement le jour de la bascule (skill, étape 2).
+  - [x] **2026-12-09 — étapes 1 à 4 du skill `lumoo-vps` faites** : clé SSH de Khalil OK ; DNS
+    `api.lumoo.ml` → 78.24.249.88 (`lumoo.ml` et `www` restent sur l'ancien site Vercel jusqu'à la
+    bascule) ; fichiers de déploiement sur main ; `deploy/server-setup.sh lumoo.ml <e-mail> main` exécuté
+    avec succès.
+  - Vérifié le 2026-12-09 : conteneurs caddy, database (healthy), nginx, php, queue, redis « Up » ;
+    `https://api.lumoo.ml/up` → 200 ; `/api/v1/payment-methods` répond en JSON ; http → redirection 308
+    vers https ; ports 5432 et 6379 fermés depuis l'extérieur ; sauvegarde quotidienne installée
+    (`/etc/cron.d/lumoo-backup`) ; clé de déploiement générée sur le serveur dans `/root/lumoo-ci-key`
+    (à copier dans le secret GitHub `VPS_SSH_KEY`, puis à effacer du serveur).
+  - [x] Étape 5 (2026-12-09) : secrets GitHub `VPS_HOST`, `VPS_KNOWN_HOSTS`, `VPS_SSH_KEY` et variable
+    `LUMOO_DOMAIN=lumoo.ml` enregistrés. Clé de déploiement effacée du serveur (`shred`) après une
+    première mise en ligne réussie.
+  - [ ] Étape 6 (partielle, 2026-12-09) : secrets du serveur via `set-env.sh`, par Khalil.
+    - [x] Green API configuré sur le serveur (état « authorized » vérifié).
+    - [ ] NG Pay : en attente de NG SYSTEM (autoriser l'IP 78.24.249.88), puis `set-env`
+      `NGPAY_LOGIN` / `NGPAY_PASSWORD`.
+    - [x] Compte admin : pas de `AdminSeeder` ; les 3 comptes admin de l'ancien site ont été importés
+      (étape 8).
+  - [x] Étape 7 (2026-12-09) : run manuel « Tests et mise en production » #3 tout vert (tests API,
+    tests + construction de la boutique, mise en production) ; boutique installée dans
+    `/opt/lumoo-web/releases`. Désormais, chaque push sur `main` est testé puis mis en ligne.
+  - [x] Étape 8 (2026-12-09) : catalogue importé (18 produits dont 1 non publié, 4 publicités, photos et
+    miniatures OK) et 8 comptes importés (dont 3 admins), 0 échec. Valeurs `SUPABASE_*` vidées du `.env`
+    du serveur ensuite.
+  - [ ] Étape 9 : vérifications. Reste : test de l'espace admin et d'une commande par l'équipe.
+  - [ ] E-mails de production (aujourd'hui `MAIL_MAILER=log`, aucun service d'envoi choisi).
+  - [ ] Copie des sauvegardes hors du VPS.
+  - [ ] Puis bascule DNS de `@` et `www` vers 78.24.249.88 (noter avant les anciennes valeurs Vercel).
+  - [ ] Build EAS de l'appli avec `https://api.lumoo.ml`.
+  - [ ] Changer le mot de passe de la base Supabase.
+  - Note : le `ssh` de Windows refusait la clé `lumoo_vps` (droits trop ouverts) ; corrigé avec `icacls`
+    (lecture pour l'utilisateur seul).
 - [ ] Site (Vercel) : `VITE_API_URL` vers l'API de production, test complet sur le vrai domaine.
 - [ ] Mobile : build EAS `production` avec l'adresse de l'API de production, fiche Play Store
   (captures, description, politique de confidentialité déjà dans `legal/`), publication en test
@@ -594,6 +640,24 @@ d'identifiants) ; mobile (pas de téléphone).
 
 ---
 
+## Mise à jour du 8 décembre 2026 (début de session, `darlie`)
+
+Revue de l'état réel du dépôt par rapport à ce fichier. Constats :
+
+1. **Synchronisation** : `git fetch` fait, branche `feat/api-laravel` à jour avec GitHub
+   (dernier commit `ca01e52` ; aucun nouveau sur l'origine).
+2. **Travail de Khalil non commité** : refonte du paiement en ligne (NG Pay à l'intérieur des
+   moyens de paiement) — 19 fichiers modifiés (API, site, mobile, contrat) + migration
+   `2026_12_08_000001`. Rien de tout ça n'était décrit ici : ajouté au § 1 (table « Livré »,
+   ligne « Paiement (en cours) »), aux points ouverts et au Sprint 3.
+3. **Dossier parasite** `lumoo-1.2/` à la racine (copie de l'ancien dépôt, avec `node_modules`
+   et les SQL Supabase) : ajouté aux points ouverts ; à retirer lors du nettoyage.
+4. **Retours de test restants** (section « Retours de test ») : les 4 points ouverts du
+   2026-12-05 (focus du menu en 375, formulaire effacé du panier latéral, format du numéro
+   dans les commandes, retest mobile) et le point téléphone du 2026-12-04 sont toujours non
+   résolus. Ils restent la priorité de la recette (Sprint 1).
+5. **Aucun code modifié par `darlie`** : seules les lignes ci-dessus de ce fichier sont changées.
+
 ## 4. Règles de travail
 
 - Interface en **français**. Design : `CLAUDE.md` à la racine (vert `#16a34a`, accessibilité,
@@ -714,6 +778,10 @@ d'identifiants) ; mobile (pas de téléphone).
   confirmation panier et panier latéral, Mon compte, admin Commandes). Confirmation : « Numéro de commande
   et code de suivi ». Reste : le mobile envoie encore le code en arrière-plan depuis une commande
   enregistrée ou le détail (adresse et livreur).
+- **2026-12-08** — Début de session : branche à jour avec GitHub (`ca01e52`), aucun nouveau commit.
+  Revue `darlie` : refonte NG Pay à l'intérieur des moyens de paiement (non commitée) et dossier
+  parasite `lumoo-1.2/` notés (§ 1, points ouverts, Sprint 3, section « Mise à jour du 8 décembre 2026 »).
+  Retours ouverts du 2026-12-05 et du 2026-12-04 toujours prioritaires (Sprint 1). Aucun code modifié.
 - **2026-12-09** — **Mise en production préparée** (VPS LWS 78.24.249.88, rien encore installé dessus).
   Décisions : site et API sur le VPS, déploiement automatique sur push de `main`, Khalil met les secrets
   GitHub. Ajouté : `docker-compose.prod.yml` (Caddy : HTTPS Let's Encrypt automatique, boutique sur le
@@ -724,3 +792,23 @@ d'identifiants) ; mobile (pas de téléphone).
   skill `lumoo-vps` (procédure pas à pas pour une personne non technique). Ouvert : e-mails de production
   (aucun service d'envoi choisi, `MAIL_MAILER=log`), copie des sauvegardes hors du VPS, IP du VPS à faire
   autoriser par NG SYSTEM.
+- **2026-12-09** — **Serveur de production installé** (skill `lumoo-vps`, étapes 1 à 4) : clé SSH, DNS
+  `api.lumoo.ml` → VPS (`@` et `www` encore sur Vercel), fichiers de déploiement sur main,
+  `deploy/server-setup.sh` réussi. Vérifié : 6 conteneurs « Up » (database healthy), `https://api.lumoo.ml/up`
+  → 200, `/api/v1/payment-methods` en JSON, http → https (308), ports 5432 et 6379 fermés de l'extérieur,
+  sauvegarde quotidienne en place, clé de déploiement prête dans `/root/lumoo-ci-key` (à mettre dans
+  `VPS_SSH_KEY` puis effacer). Reste : étapes 5 (secrets et variable GitHub), 6 (secrets serveur via
+  `set-env.sh`), 7 (première mise en ligne via Actions), 8 (import Supabase), 9 (vérifications), puis bascule
+  DNS de `@` et `www`.
+- **2026-12-09** — **Première mise en ligne réussie** (skill `lumoo-vps`, étapes 5, 7, 8 faites, 6 partielle).
+  Étape 5 : secrets GitHub `VPS_HOST`, `VPS_KNOWN_HOSTS`, `VPS_SSH_KEY` et variable `LUMOO_DOMAIN=lumoo.ml`
+  enregistrés ; clé de déploiement effacée du serveur (`shred`). Étape 7 : run manuel « Tests et mise en
+  production » #3 tout vert ; boutique dans `/opt/lumoo-web/releases` ; chaque push sur `main` est désormais
+  testé puis mis en ligne. Étape 6 : Green API « authorized » ; NG Pay en attente de NG SYSTEM ; pas de
+  `AdminSeeder`, les 3 admins de l'ancien site importés. Étape 8 : 18 produits (1 non publié), 4 publicités,
+  photos et miniatures OK, 8 comptes (dont 3 admins), 0 échec ; `SUPABASE_*` vidés du `.env` serveur.
+  Note : clé `lumoo_vps` refusée par le `ssh` de Windows (droits trop ouverts), corrigé avec `icacls`.
+  Reste : NG Pay (IP 78.24.249.88 à autoriser, puis `NGPAY_LOGIN` / `NGPAY_PASSWORD`), e-mails de production
+  (`MAIL_MAILER=log`), test admin et commande par l'équipe, bascule DNS de `@` et `www` (noter les valeurs
+  Vercel avant), copie des sauvegardes hors du VPS, build EAS avec `https://api.lumoo.ml`, changer le mot de
+  passe de la base Supabase.

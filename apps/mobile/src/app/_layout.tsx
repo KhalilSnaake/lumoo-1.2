@@ -57,9 +57,13 @@ async function openOrderFromNotification(orderId: string, isLoggedIn: boolean) {
   else router.push("/suivi");
 }
 
+// expo-notifications n'existe pas sur le web : on n'y appelle pas le hook (Platform.OS ne change jamais).
+const useLastNotificationResponse =
+  Platform.OS === "web" ? () => null : Notifications.useLastNotificationResponse;
+
 function PushRegistrar() {
   const { user } = useAuth();
-  const lastResponse = Notifications.useLastNotificationResponse();
+  const lastResponse = useLastNotificationResponse();
   const navState = useRootNavigationState();
   const handledRef = useRef<string | null>(null);
 

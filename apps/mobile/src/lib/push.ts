@@ -18,7 +18,7 @@ Notifications.setNotificationHandler({
 // Demande la permission, récupère l'ExpoPushToken et l'enregistre (lié au user_id si connecté).
 // No-op silencieux si refus / simulateur / pas de projectId.
 export async function registerForPushNotifications(): Promise<void> {
-  if (!Device.isDevice) return;
+  if (Platform.OS === "web" || !Device.isDevice) return;
 
   if (Platform.OS === "android") {
     await Notifications.setNotificationChannelAsync("default", {

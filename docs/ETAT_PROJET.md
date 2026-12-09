@@ -369,7 +369,8 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
   push sur **main**. Procédure complète pour Khalil : skill `lumoo-vps`. Reste à faire, dans l'ordre :
   clé SSH de Khalil sur le VPS, DNS (`@`, `www`, `api` → 78.24.249.88), fusion dans main,
   `deploy/server-setup.sh`, secrets GitHub (Khalil, propriétaire du dépôt), secrets du serveur,
-  première mise en ligne, import des données. Domaine : à préciser.
+  première mise en ligne, import des données. Domaine : **lumoo.ml**, DNS gérés par **Vercel** (ns1/ns2.vercel-dns.com) où tourne encore l'ancien site :
+  bascule en deux temps, `api` vers le VPS d'abord, `@` et `www` seulement le jour de la bascule (skill, étape 2).
 - [ ] Site (Vercel) : `VITE_API_URL` vers l'API de production, test complet sur le vrai domaine.
 - [ ] Mobile : build EAS `production` avec l'adresse de l'API de production, fiche Play Store
   (captures, description, politique de confidentialité déjà dans `legal/`), publication en test

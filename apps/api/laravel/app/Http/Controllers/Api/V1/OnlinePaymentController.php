@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\OnlinePayment;
 use App\Models\Order;
-use App\Models\PaymentMethod;
 use App\Support\Notifier;
 use App\Support\Payment\NgPayClient;
 use Illuminate\Http\JsonResponse;
@@ -16,7 +15,8 @@ use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
- * Paiement en ligne d'une commande par NG Pay (moyen de paiement « ngpay »).
+ * Paiement en ligne d'une commande par NG Pay : Orange Money, Moov Money ou Wave réglé sur « en ligne »
+ * dans l'admin (orders.pay_online, fixé à la création de la commande).
  *
  * 1. Le client demande un lien (start) : le montant est TOUJOURS le total de la commande calculé
  *    par le serveur.
@@ -40,7 +40,7 @@ class OnlinePaymentController extends Controller
     {
         $order = $this->ownOrder($request, $id);
 
-        if ($order->payment_method !== 'ngpay') {
+        if (! $order->pay_online) {
             return $this->error('Cette commande ne se paie pas en ligne.', 422);
         }
         if ($order->status === Order::STATUS_CANCELLED) {
@@ -96,7 +96,7 @@ class OnlinePaymentController extends Controller
     {
         $order = $this->ownOrder($request, $id);
 
-        if (! $order->paid_at && $order->payment_method === 'ngpay' && NgPayClient::configured()) {
+        if (! $order->paid_at && $order->pay_online && NgPayClient::configured()) {
             try {
                 $this->refresh($order);
             } catch (RuntimeException $e) {
@@ -129,10 +129,10 @@ class OnlinePaymentController extends Controller
         return response()->json(['status' => 'OK']);
     }
 
+    /** NG Pay est configuré (identifiants dans le .env). */
     public static function available(): bool
     {
-        return NgPayClient::configured()
-            && PaymentMethod::whereKey('ngpay')->where('enabled', true)->exists();
+        return NgPayClient::configured();
     }
 
     public static function callbackUrl(): string

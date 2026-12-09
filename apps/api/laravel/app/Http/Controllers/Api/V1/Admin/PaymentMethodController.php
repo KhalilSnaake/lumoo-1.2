@@ -7,6 +7,7 @@ use App\Http\Resources\PaymentMethodResource;
 use App\Models\PaymentMethod;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class PaymentMethodController extends Controller
 {
@@ -20,9 +21,11 @@ class PaymentMethodController extends Controller
             'type' => ['sometimes', Rule::in(PaymentMethod::TYPES)],
             'pay_url' => ['sometimes', 'nullable', 'string', 'max:500', 'url:https'],
         ]);
-        // Paiement en ligne NG Pay : son type et son lien ne se changent pas.
-        if ($paymentMethod->type === PaymentMethod::TYPE_ONLINE) {
-            unset($data['type'], $data['pay_url']);
+        // Paiement en ligne NG Pay : seulement pour le mobile money (pas le paiement à la livraison).
+        if (($data['type'] ?? null) === PaymentMethod::TYPE_ONLINE && ! in_array($paymentMethod->id, PaymentMethod::ONLINE_CAPABLE, true)) {
+            throw ValidationException::withMessages([
+                'type' => "Ce moyen de paiement ne peut pas passer par NG Pay.",
+            ]);
         }
         if (array_key_exists('description', $data)) {
             $data['description'] ??= '';

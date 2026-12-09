@@ -667,7 +667,7 @@ const [isUploading, setIsUploading] = useState(false);
                     </div>
 
                     {/* Commande à payer en ligne, pas encore payée : le client peut (re)payer d'ici. */}
-                    {user.role === 'client' && order.paymentMethod === 'ngpay' && !order.paidAt && order.status !== 'annulee' && (
+                    {user.role === 'client' && order.payOnline && !order.paidAt && order.status !== 'annulee' && (
                       <OnlinePaymentBox order={order} onPaid={() => refreshOrders()} />
                     )}
 

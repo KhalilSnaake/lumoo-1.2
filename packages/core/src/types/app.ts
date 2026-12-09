@@ -30,7 +30,8 @@ export interface CartItem {
   quantity: number;
 }
 
-/** « ngpay » : paiement en ligne NG Pay (Orange Money, Moov, Wave, Sama Money, carte) sur une seule page. */
+/** « ngpay » : ancien moyen « Payer en ligne », gardé pour l'affichage des anciennes commandes. NG Pay passe
+ * maintenant par Orange Money, Moov Money ou Wave réglés sur « en ligne » (voir Order.payOnline). */
 export type PaymentMethod = 'orange_money' | 'moov_money' | 'wave' | 'livraison' | 'ngpay';
 
 export type OrderStatus = 'en_attente' | 'confirmee' | 'en_preparation' | 'en_livraison' | 'livree' | 'annulee';
@@ -71,6 +72,8 @@ export interface Order {
   /** Paiement en ligne confirmé par NG Pay (date), et moyen utilisé (« WAVE », « ORANGE_MONEY »…). */
   paidAt?: string | null;
   paidVia?: string | null;
+  /** Se paie en ligne par NG Pay (moyen réglé sur « en ligne » au moment de la commande). */
+  payOnline?: boolean;
 }
 
 export interface OrderContextType {

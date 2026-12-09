@@ -4,6 +4,7 @@ import { Stack, router, useLocalSearchParams } from "expo-router";
 import { Truck } from "lucide-react-native";
 import { useOrders, type OrderStatus, type PaymentMethod } from "@lumoo/core";
 import { CopyButton } from "@/components/copy-button";
+import { OnlinePaymentBox } from "@/components/online-payment-box";
 
 const STATUS: Record<OrderStatus, { label: string; bg: string; text: string }> = {
   en_attente: { label: "En attente", bg: "bg-amber-100", text: "text-amber-700" },
@@ -43,7 +44,7 @@ function formatDate(iso?: string) {
 
 export default function OrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { orders } = useOrders();
+  const { orders, refreshOrders } = useOrders();
 
   const order = useMemo(() => orders.find((o) => o.id === id), [orders, id]);
 
@@ -89,6 +90,17 @@ export default function OrderDetailScreen() {
           <Truck size={20} color="#ffffff" />
           <Text className="font-display-semibold text-base text-white">Suivre ma commande</Text>
         </Pressable>
+
+        {/* Orange Money, Moov Money ou Wave payé en ligne par NG Pay */}
+        {order.payOnline && order.status !== "annulee" && (order.paidAt || order.status !== "livree") ? (
+          <View className="mt-3">
+            <OnlinePaymentBox
+              order={order}
+              methodLabel={PAYMENT_LABELS[order.paymentMethod]}
+              onPaid={() => void refreshOrders()}
+            />
+          </View>
+        ) : null}
 
         {/* Code de retrait */}
         {!!order.deliveryCode && (

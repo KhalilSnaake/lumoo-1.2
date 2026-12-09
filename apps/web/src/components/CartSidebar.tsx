@@ -402,7 +402,7 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
               </div>
               <p className="text-xs opacity-90 mt-1">À donner au livreur à la réception.</p>
             </div>
-            {createdOrder?.paymentMethod === 'ngpay' ? (
+            {createdOrder?.payOnline ? (
               <div className="w-full max-w-xs"><OnlinePaymentBox order={createdOrder} started /></div>
             ) : null}
             <p role="note" className="w-full max-w-xs rounded-xl border border-green-100 bg-white p-3 text-left text-sm text-gray-700">

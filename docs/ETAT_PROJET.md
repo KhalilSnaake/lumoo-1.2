@@ -17,7 +17,8 @@ qu'à cette API (via `packages/core`).
   Laravel sur le VPS LWS, `https://lumoo.ml` et `https://api.lumoo.ml`). L'ancienne base Supabase ne
   reçoit plus rien ; les commandes de l'ancien site n'ont pas été migrées (seuls catalogue et comptes).
   `feat/api-laravel` fusionnée dans `main` (commit `9d2c9e8`). Moyens de paiement tous en « manual » /
-  « cash » (aucun paiement en ligne tant que NG Pay n'est pas branché).
+  « cash » (aucun paiement en ligne tant que NG Pay n'est pas branché). E-mails envoyés pour de vrai
+  par **Brevo** depuis `noreply@lumoo.ml` (depuis le 2026-12-09, testé avec « mot de passe oublié »).
 - **En cours** : branche `feat/api-laravel`, **poussée sur GitHub le 2026-12-03** (commits `622de0d`
   API, `ae6d071` front, `940359f` docs). **Fusionnée dans `main` le 2026-12-09** (commit `9d2c9e8`, voir ci-dessus) ; l’historique ci-dessous est gardé pour mémoire.
   Les commits `42d7fd8` et `dbbd53b` ont été poussés le 2026-12-04. Les commits `f6b9341`
@@ -414,7 +415,21 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
     miniatures OK) et 8 comptes importés (dont 3 admins), 0 échec. Valeurs `SUPABASE_*` vidées du `.env`
     du serveur ensuite.
   - [ ] Étape 9 : vérifications. Reste : test de l'espace admin et d'une commande par l'équipe.
-  - [ ] E-mails de production (aujourd'hui `MAIL_MAILER=log`, aucun service d'envoi choisi).
+  - [x] **E-mails de production** (2026-12-09) : envoi par **Brevo** (offre gratuite, 300 e-mails/jour).
+    - Domaine `lumoo.ml` authentifié chez Brevo (tout vert). Ajouté dans les DNS Vercel : TXT `brevo-code`
+      sur `@` ; CNAME `brevo1._domainkey` → `b1.lumoo-ml.dkim.brevo.com` et `brevo2._domainkey` →
+      `b2.lumoo-ml.dkim.brevo.com` ; CNAME de marque `mail`, `r.mail`, `img.mail` (→ `*.brand.brevosend.com`).
+    - DMARC : une seule ligne `_dmarc` = `v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com` (l'ancienne
+      `v=DMARC1; p=none;` supprimée via la CLI Vercel). SPF mailhostbox et enregistrements
+      SendGrid / mailhostbox laissés intacts.
+    - Expéditeur Brevo `noreply@lumoo.ml` (nom « Lumoo »). Serveur : `MAIL_MAILER=smtp`,
+      `MAIL_HOST=smtp-relay.brevo.com`, `MAIL_PORT=587`, `MAIL_FROM_ADDRESS="noreply@lumoo.ml"` ;
+      `MAIL_USERNAME` et `MAIL_PASSWORD` (clé SMTP Brevo « serveur-lumoo ») saisis par Khalil avec `set-env.sh`.
+    - Piège : Brevo refuse une clé SMTP utilisée depuis une IP non autorisée (erreur
+      `535 Authentication failed`). Corrigé en autorisant 78.24.249.88 dans Brevo › Settings › Sécurité ›
+      IP autorisées.
+    - Testé par Khalil : « mot de passe oublié » sur https://lumoo.ml → e-mail reçu, lien fonctionnel.
+    - [ ] Optionnel : supprimer dans Brevo la clé SMTP inutilisée « serveur lumoo » (…zFnl4B).
   - [ ] Copie des sauvegardes hors du VPS.
   - [x] **Fusion dans `main`** (2026-12-09, commit `9d2c9e8`) : mise en production automatique réussie
     (tests API, tests + construction de la boutique, mise en production) ; migration NG Pay passée en
@@ -429,7 +444,8 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
       `lumoo.ml` et `www.lumoo.ml` au projet Vercel « lumoo » (Add Existing). Avant la bascule :
       `lumoo.ml` redirigeait en 308 vers `www`, `www` en Production.
     - Enregistrements e-mail (mailhostbox, sendgrid, `_dmarc`, SPF) laissés intacts dans les DNS Vercel.
-      Une authentification SendGrid existe déjà sur le domaine : utile pour les e-mails de production.
+      Une authentification SendGrid existe déjà sur le domaine. (Finalement, les e-mails de production
+      passent par Brevo, voir ci-dessus ; `_dmarc` a été modifié à cette occasion.)
   - [ ] Build EAS de l'appli avec `https://api.lumoo.ml`.
   - [ ] Changer le mot de passe de la base Supabase.
   - [ ] Plus tard : arrêter puis supprimer l'ancien projet Vercel et le projet Supabase, quand plus rien
@@ -844,3 +860,17 @@ Revue de l'état réel du dépôt par rapport à ce fichier. Constats :
   identifiants via `set-env`), e-mails de production (`MAIL_MAILER=log`), copie des sauvegardes hors du VPS,
   build EAS avec `https://api.lumoo.ml`, mot de passe de la base Supabase, puis plus tard arrêt de l'ancien
   projet Vercel et de Supabase.
+- **2026-12-09** — **E-mails de production en service via Brevo** (offre gratuite, 300 e-mails/jour).
+  Domaine `lumoo.ml` authentifié chez Brevo (tout vert) : dans les DNS Vercel, TXT `brevo-code` sur `@`,
+  CNAME `brevo1._domainkey` → `b1.lumoo-ml.dkim.brevo.com` et `brevo2._domainkey` →
+  `b2.lumoo-ml.dkim.brevo.com`, CNAME de marque `mail` / `r.mail` / `img.mail` (→ `*.brand.brevosend.com`).
+  DMARC : une seule ligne `_dmarc` = `v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com` (ancienne
+  `v=DMARC1; p=none;` supprimée via la CLI Vercel) ; SPF mailhostbox et enregistrements SendGrid /
+  mailhostbox intacts. Expéditeur `noreply@lumoo.ml` (nom « Lumoo »). Serveur : `MAIL_MAILER=smtp`,
+  `MAIL_HOST=smtp-relay.brevo.com`, `MAIL_PORT=587`, `MAIL_FROM_ADDRESS="noreply@lumoo.ml"` ; identifiants
+  SMTP (clé « serveur-lumoo ») saisis par Khalil avec `set-env.sh`. Piège : erreur `535 Authentication failed`
+  tant que l'IP 78.24.249.88 n'était pas autorisée dans Brevo (Settings › Sécurité › IP autorisées).
+  Testé par Khalil : « mot de passe oublié » sur https://lumoo.ml → e-mail reçu, lien fonctionnel.
+  Reste : copie des sauvegardes hors du VPS, NG Pay (IP 78.24.249.88 à autoriser par NG SYSTEM), build EAS
+  avec `https://api.lumoo.ml`, mot de passe de la base Supabase, plus tard arrêt de l'ancien Vercel et de
+  Supabase. Optionnel : supprimer dans Brevo la clé SMTP inutilisée « serveur lumoo » (…zFnl4B).

@@ -13,9 +13,13 @@
 On remplace **Supabase** par une **API Laravel** à nous. Le site et l'appli mobile ne parlent plus
 qu'à cette API (via `packages/core`).
 
-- **En ligne aujourd'hui (lumoo.ml)** : l'ancienne version, encore branchée sur Supabase.
+- **En ligne aujourd'hui (lumoo.ml, depuis le 2026-12-09)** : la **nouvelle version** (boutique + API
+  Laravel sur le VPS LWS, `https://lumoo.ml` et `https://api.lumoo.ml`). L'ancienne base Supabase ne
+  reçoit plus rien ; les commandes de l'ancien site n'ont pas été migrées (seuls catalogue et comptes).
+  `feat/api-laravel` fusionnée dans `main` (commit `9d2c9e8`). Moyens de paiement tous en « manual » /
+  « cash » (aucun paiement en ligne tant que NG Pay n'est pas branché).
 - **En cours** : branche `feat/api-laravel`, **poussée sur GitHub le 2026-12-03** (commits `622de0d`
-  API, `ae6d071` front, `940359f` docs). Pas encore fusionnée dans `main` : Pull Request à ouvrir.
+  API, `ae6d071` front, `940359f` docs). **Fusionnée dans `main` le 2026-12-09** (commit `9d2c9e8`, voir ci-dessus) ; l’historique ci-dessous est gardé pour mémoire.
   Les commits `42d7fd8` et `dbbd53b` ont été poussés le 2026-12-04. Les commits `f6b9341`
   (Sprint 2) et `1cb5cee` (livreurs réservés à l'admin), du 2026-12-04, ne sont **pas encore poussés**.
   Le 2026-12-08, les commits `c773a26` (carnet d'adresses mobile) et `ef18a11` (connexion mobile comme
@@ -412,9 +416,24 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
   - [ ] Étape 9 : vérifications. Reste : test de l'espace admin et d'une commande par l'équipe.
   - [ ] E-mails de production (aujourd'hui `MAIL_MAILER=log`, aucun service d'envoi choisi).
   - [ ] Copie des sauvegardes hors du VPS.
-  - [ ] Puis bascule DNS de `@` et `www` vers 78.24.249.88 (noter avant les anciennes valeurs Vercel).
+  - [x] **Fusion dans `main`** (2026-12-09, commit `9d2c9e8`) : mise en production automatique réussie
+    (tests API, tests + construction de la boutique, mise en production) ; migration NG Pay passée en
+    production ; moyens de paiement tous en « manual » / « cash ».
+  - [x] **Bascule DNS de `@` et `www` vers 78.24.249.88** (2026-12-09) : dans Vercel, `lumoo.ml` et
+    `www.lumoo.ml` détachés du projet « lumoo » (Disconnect Domain), puis enregistrements A `@` et `www`
+    → 78.24.249.88 (TTL 60) dans les DNS Vercel. Résolution vérifiée chez 8.8.8.8, 1.1.1.1 et
+    ns1.vercel-dns.com. Certificats obtenus par Caddy ; `https://lumoo.ml` → 200 (HSTS,
+    `X-Frame-Options: DENY`) ; `www` et http redirigent vers `https://lumoo.ml` ; CORS OK entre `lumoo.ml`
+    et `api.lumoo.ml`. Testé par Khalil : ça marche.
+    - **Retour arrière possible** : supprimer les A `@` / `www` dans les DNS Vercel, puis rattacher
+      `lumoo.ml` et `www.lumoo.ml` au projet Vercel « lumoo » (Add Existing). Avant la bascule :
+      `lumoo.ml` redirigeait en 308 vers `www`, `www` en Production.
+    - Enregistrements e-mail (mailhostbox, sendgrid, `_dmarc`, SPF) laissés intacts dans les DNS Vercel.
+      Une authentification SendGrid existe déjà sur le domaine : utile pour les e-mails de production.
   - [ ] Build EAS de l'appli avec `https://api.lumoo.ml`.
   - [ ] Changer le mot de passe de la base Supabase.
+  - [ ] Plus tard : arrêter puis supprimer l'ancien projet Vercel et le projet Supabase, quand plus rien
+    n'en dépend.
   - Note : le `ssh` de Windows refusait la clé `lumoo_vps` (droits trop ouverts) ; corrigé avec `icacls`
     (lecture pour l'utilisateur seul).
 - [ ] Site (Vercel) : `VITE_API_URL` vers l'API de production, test complet sur le vrai domaine.
@@ -812,3 +831,16 @@ Revue de l'état réel du dépôt par rapport à ce fichier. Constats :
   (`MAIL_MAILER=log`), test admin et commande par l'équipe, bascule DNS de `@` et `www` (noter les valeurs
   Vercel avant), copie des sauvegardes hors du VPS, build EAS avec `https://api.lumoo.ml`, changer le mot de
   passe de la base Supabase.
+- **2026-12-09** — **Bascule faite : la nouvelle version est en ligne sur lumoo.ml.** `feat/api-laravel`
+  fusionnée dans `main` (commit `9d2c9e8`) : mise en production automatique réussie (tests API, tests +
+  construction de la boutique, mise en production), migration NG Pay passée ; moyens de paiement tous en
+  « manual » / « cash ». DNS : `lumoo.ml` et `www` détachés du projet Vercel « lumoo », A `@` et `www` →
+  78.24.249.88 (TTL 60), résolution vérifiée (8.8.8.8, 1.1.1.1, ns1.vercel-dns.com). Caddy a ses certificats ;
+  `https://lumoo.ml` → 200 (HSTS, `X-Frame-Options: DENY`), `www` et http → `https://lumoo.ml`, CORS OK
+  avec `api.lumoo.ml` ; testé par Khalil. L'ancienne base Supabase ne reçoit plus rien ; commandes de
+  l'ancien site non migrées. Retour arrière : supprimer les A `@`/`www` et rattacher les deux domaines au
+  projet Vercel « lumoo ». Enregistrements e-mail (mailhostbox, sendgrid, `_dmarc`, SPF) intacts ;
+  authentification SendGrid déjà présente. Reste : NG Pay (IP 78.24.249.88 à autoriser par NG SYSTEM, puis
+  identifiants via `set-env`), e-mails de production (`MAIL_MAILER=log`), copie des sauvegardes hors du VPS,
+  build EAS avec `https://api.lumoo.ml`, mot de passe de la base Supabase, puis plus tard arrêt de l'ancien
+  projet Vercel et de Supabase.

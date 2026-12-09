@@ -39,7 +39,7 @@ export default function Footer({
 
   return (
     <footer id="apropos" className="bg-gray-900 text-gray-300">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-28">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           {/* Brand */}
           <div className="md:col-span-1">
@@ -137,31 +137,26 @@ export default function Footer({
           </div>
         </div>
 
-        {/* Liens légaux (CGU / CGV / Confidentialité / Mentions) + À propos */}
-        <div className="border-t border-gray-800 mt-10 pt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-          <button
-            onClick={() => onOpenLegal('apropos')}
-            className="text-xs font-semibold text-gray-300 hover:text-green-400 transition-colors"
-          >
-            À propos
-          </button>
-          {LEGAL_DOC_LINKS.map((l) => (
+        {/* Bas de page : copyright + liens légaux (À propos / CGU / CGV / Confidentialité / Mentions) */}
+        <div className="border-t border-gray-800 mt-10 pt-4 flex flex-col-reverse md:flex-row justify-between items-center gap-2 text-xs text-gray-400">
+          <p className="py-2">© 2025 Lumoo. Tous droits réservés.</p>
+          <nav aria-label="Informations légales" className="flex flex-wrap items-center justify-center md:justify-end gap-x-4">
             <button
-              key={l.slug}
-              onClick={() => onOpenLegal(l.slug)}
-              className="text-xs text-gray-400 hover:text-green-400 transition-colors"
+              onClick={() => onOpenLegal('apropos')}
+              className="min-h-11 font-semibold text-gray-300 hover:text-green-400 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400 transition-colors cursor-pointer"
             >
-              {l.label}
+              À propos
             </button>
-          ))}
-        </div>
-
-        {/* Bottom */}
-        <div className="mt-6 flex flex-col sm:flex-row justify-between items-center text-xs text-gray-400">
-          <p>© 2025 Lumoo. Tous droits réservés.</p>
-          <div className="flex items-center gap-3 mt-2 sm:mt-0">
-            <p>Fait avec 💚 au Mali</p>
-          </div>
+            {LEGAL_DOC_LINKS.map((l) => (
+              <button
+                key={l.slug}
+                onClick={() => onOpenLegal(l.slug)}
+                className="min-h-11 text-gray-400 hover:text-green-400 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400 transition-colors cursor-pointer"
+              >
+                {l.label}
+              </button>
+            ))}
+          </nav>
         </div>
       </div>
     </footer>

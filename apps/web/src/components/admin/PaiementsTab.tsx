@@ -59,8 +59,9 @@ function PaymentRow({ method, onChanged }: { method: PaymentMethodConfig; onChan
   const [payUrl, setPayUrl] = useState(method.payUrl ?? '');
   const [sortOrder, setSortOrder] = useState(String(method.sortOrder));
 
-  const isOnline = method.type === 'online';
-  const typeLabel = isOnline ? '💳 NG Pay (Orange Money, Moov, Wave, Sama, carte)' : method.type === 'link' ? '🔗 Paiement en ligne' : method.type === 'cash' ? '💵 À la livraison' : '📱 Numéro + WhatsApp';
+  // NG Pay : seulement pour le mobile money (pas le paiement à la livraison).
+  const canBeOnline = method.id === 'orange_money' || method.id === 'moov_money' || method.id === 'wave';
+  const typeLabel = method.type === 'online' ? '💳 Payé en ligne (NG Pay)' : method.type === 'link' ? '🔗 Paiement en ligne' : method.type === 'cash' ? '💵 À la livraison' : '📱 Numéro + WhatsApp';
   const inputCls = 'w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-green-500 outline-none';
 
   const toggle = async () => {
@@ -74,8 +75,8 @@ function PaymentRow({ method, onChanged }: { method: PaymentMethodConfig; onChan
     const ok = await apiUpdatePaymentMethod(method.id, {
       label: label.trim() || method.label,
       description: description.trim(),
-      // NG Pay : type et lien fixés par le serveur.
-      ...(isOnline ? {} : { type, payUrl: payUrl.trim() || null }),
+      type,
+      payUrl: type === 'link' ? payUrl.trim() || null : null,
       sortOrder: Number(sortOrder) || 0,
     });
     setSaving(false);
@@ -111,17 +112,17 @@ function PaymentRow({ method, onChanged }: { method: PaymentMethodConfig; onChan
             <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Description</label>
             <input value={description} onChange={e => setDescription(e.target.value)} className={inputCls} />
           </div>
-          {isOnline ? (
-            <p className="rounded-xl bg-green-50 p-3 text-xs text-green-900">Paiement en ligne NG Pay : le client paie sur la page NG Pay, et la commande passe « payée » toute seule après vérification. À activer seulement quand NG SYSTEM a autorisé l’adresse IP du serveur.</p>
-          ) : (
           <div>
             <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Type</label>
             <select value={type} onChange={e => setType(e.target.value as PaymentMethodType)} className={inputCls}>
               <option value="cash">À la livraison (espèces)</option>
               <option value="manual">Numéro + WhatsApp</option>
               <option value="link">Page de paiement en ligne</option>
+              {canBeOnline ? <option value="online">Payé en ligne par NG Pay</option> : null}
             </select>
           </div>
+          {type === 'online' && (
+            <p className="rounded-xl bg-green-50 p-3 text-xs text-green-900">Le client choisit {method.label}, puis paie sur la page NG Pay. La commande passe « payée » toute seule après vérification auprès de NG Pay. À choisir seulement quand NG SYSTEM a autorisé l’adresse IP du serveur.</p>
           )}
           {type === 'link' && (
             <div>

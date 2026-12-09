@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\OnlinePayment;
 use App\Models\Order;
 use App\Models\PaymentMethod;
+use Database\Seeders\PaymentMethodSeeder;
 use App\Models\Product;
 use App\Models\User;
 use App\Notifications\AppNotice;
@@ -41,7 +42,9 @@ class NgPayTest extends TestCase
             'services.ngpay.password' => 'secret-test',
             'services.ngpay.callback_url' => 'https://api.lumoo.test/api/v1/payments/ngpay/callback',
         ]);
-        PaymentMethod::whereKey('ngpay')->update(['enabled' => true]);
+        $this->seed(PaymentMethodSeeder::class);
+        // Orange Money passe par NG Pay (réglé « en ligne » dans l'admin).
+        PaymentMethod::whereKey('orange_money')->update(['enabled' => true, 'type' => PaymentMethod::TYPE_ONLINE]);
 
         Http::fake([
             self::BASE.'/ngpay/payLink' => fn () => Http::response($this->ngLink ?? [
@@ -56,7 +59,7 @@ class NgPayTest extends TestCase
         Sanctum::actingAs($this->client);
     }
 
-    private function order(?User $owner = null, string $method = 'ngpay'): Order
+    private function order(?User $owner = null, string $method = 'orange_money', bool $online = true): Order
     {
         $order = new Order([
             'customer_name' => 'Awa Traoré', 'customer_phone' => '+22370112233', 'address' => 'Hamdallaye',
@@ -67,6 +70,7 @@ class NgPayTest extends TestCase
         $order->total_price = 12500;
         $order->status = Order::STATUS_PENDING;
         $order->delivery_code = '4821';
+        $order->pay_online = $online;
         $order->save();
 
         return $order;
@@ -123,15 +127,16 @@ class NgPayTest extends TestCase
         $this->assertSame(1, OnlinePayment::count());
     }
 
-    public function test_refus_commande_d_un_autre_autre_moyen_ou_paiement_desactive(): void
+    public function test_refus_commande_d_un_autre_hors_ligne_ou_ng_pay_non_configure(): void
     {
         $other = $this->order(User::factory()->create());
         $this->postJson("/api/v1/orders/{$other->id}/payment/ngpay")->assertNotFound();
 
-        $wave = $this->order(null, 'wave');
+        // Wave payé à la main (pas en ligne) : pas de lien NG Pay.
+        $wave = $this->order(null, 'wave', false);
         $this->postJson("/api/v1/orders/{$wave->id}/payment/ngpay")->assertUnprocessable();
 
-        PaymentMethod::whereKey('ngpay')->update(['enabled' => false]);
+        config(['services.ngpay.password' => null]);
         $this->postJson('/api/v1/orders/'.$this->order()->id.'/payment/ngpay')->assertStatus(503);
 
         Http::assertNothingSent();
@@ -206,16 +211,34 @@ class NgPayTest extends TestCase
         $this->postJson('/api/v1/orders', [
             'items' => [['product_id' => $riz->id, 'quantity' => 1]],
             'customer_name' => 'Awa Traoré', 'customer_phone' => '+223 70 11 22 33',
-            'address' => 'Hamdallaye ACI 2000', 'city' => 'Bamako', 'payment_method' => 'ngpay',
+            'address' => 'Hamdallaye ACI 2000', 'city' => 'Bamako', 'payment_method' => 'orange_money',
         ])->assertUnprocessable()->assertJsonValidationErrors('payment_method');
     }
 
-    public function test_l_admin_ne_change_pas_le_type_du_paiement_en_ligne(): void
+    public function test_commande_orange_money_en_ligne_marquee_a_payer_par_ng_pay(): void
+    {
+        $category = Category::create(['name' => 'Alimentaire']);
+        $riz = Product::create(['name' => 'Riz 25kg', 'price' => 15000, 'unit' => 'sac', 'category_id' => $category->id]);
+        $commande = fn (string $method) => $this->postJson('/api/v1/orders', [
+            'items' => [['product_id' => $riz->id, 'quantity' => 1]],
+            'customer_name' => 'Awa Traoré', 'customer_phone' => '+223 70 11 22 33',
+            'address' => 'Hamdallaye ACI 2000', 'city' => 'Bamako', 'payment_method' => $method,
+        ]);
+
+        $commande('orange_money')->assertCreated()->assertJsonPath('data.pay_online', true);
+        $commande('livraison')->assertCreated()->assertJsonPath('data.pay_online', false);
+        // L'ancien moyen « ngpay » n'existe plus.
+        $commande('ngpay')->assertUnprocessable()->assertJsonValidationErrors('payment_method');
+    }
+
+    public function test_l_admin_met_le_mobile_money_en_ligne_mais_pas_la_livraison(): void
     {
         Sanctum::actingAs(User::factory()->create(['role' => User::ROLE_ADMIN]));
 
-        $this->patchJson('/api/v1/admin/payment-methods/ngpay', ['type' => 'link', 'pay_url' => 'https://pirate.test', 'enabled' => false])
+        $this->patchJson('/api/v1/admin/payment-methods/wave', ['type' => 'online'])
             ->assertOk()->assertJsonPath('data.type', 'online');
-        $this->assertFalse(PaymentMethod::find('ngpay')->enabled);
+        $this->patchJson('/api/v1/admin/payment-methods/livraison', ['type' => 'online'])
+            ->assertUnprocessable()->assertJsonValidationErrors('type');
+        $this->assertSame('cash', PaymentMethod::find('livraison')->type);
     }
 }

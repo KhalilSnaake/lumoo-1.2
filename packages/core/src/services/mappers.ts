@@ -138,6 +138,7 @@ export function toOrder(r: Row): Order {
     paymentProofUploadedAt: r.payment_proof_uploaded_at ?? null,
     paidAt: r.paid_at ?? null,
     paidVia: r.paid_via ?? null,
+    payOnline: !!r.pay_online || r.payment_method === 'ngpay',
   };
 }
 

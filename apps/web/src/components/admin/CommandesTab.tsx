@@ -302,7 +302,7 @@ export default function CommandesTab({ initialSearch = '' }: { initialSearch?: s
                   Payé en ligne le {new Date(selectedOrderDetails.paidAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
                   {selectedOrderDetails.paidVia ? ` (${paymentModeLabel(selectedOrderDetails.paidVia)})` : ''}
                 </p>
-              ) : selectedOrderDetails.paymentMethod === 'ngpay' ? (
+              ) : selectedOrderDetails.payOnline ? (
                 <p className="mt-1 text-xs font-semibold text-amber-800">Paiement en ligne pas encore reçu</p>
               ) : null}
             </div>

@@ -45,6 +45,8 @@ class OrderResource extends JsonResource
             // Paiement en ligne confirmé par NG Pay (null sinon) et moyen utilisé (WAVE, ORANGE_MONEY…).
             'paid_at' => $this->paid_at?->toIso8601String(),
             'paid_via' => $this->paid_via,
+            // Se paie en ligne par NG Pay (Orange Money, Moov Money ou Wave réglé sur « en ligne »).
+            'pay_online' => (bool) $this->pay_online,
             'total_price' => $this->total_price,
             'livreur_id' => $this->livreur_id,
             'livreur' => $this->whenLoaded('livreur', fn () => $this->livreur

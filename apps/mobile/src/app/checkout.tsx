@@ -9,6 +9,7 @@ import * as Linking from "expo-linking";
 import { useCart, useOrders, useAuth, apiGetPaymentMethods, usePhoneVerification, isValidPhone, orderWhatsAppMessage, formatPhone, type Order, type PaymentMethod, type PaymentMethodConfig, type PaymentMethodType } from "@lumoo/core";
 import { MaliPhoneInput } from "@/components/MaliPhoneInput";
 import { PhoneInput } from "@/components/PhoneInput";
+import { OnlinePaymentBox } from "@/components/online-payment-box";
 import { PhoneVerificationBox } from "@/components/phone-verification";
 import { LocationPicker } from "@/components/LocationPicker";
 import { DeliveryAddressPicker } from "@/components/delivery-address-picker";
@@ -104,7 +105,7 @@ export default function CheckoutScreen() {
 
   const payments = (
     pmConfig.length
-      ? pmConfig.filter((m) => m.enabled && m.type !== "online").map((m) => ({ id: m.id, name: m.label, desc: m.description, type: m.type, payUrl: m.payUrl }))
+      ? pmConfig.filter((m) => m.enabled).map((m) => ({ id: m.id, name: m.label, desc: m.description, type: m.type, payUrl: m.payUrl }))
       : PM_DEFAULT
   ).map((m) => ({ ...m, logo: PM_LOGOS[m.id] }));
   const selected = payments.find((p) => p.id === paymentMethod);
@@ -310,6 +311,9 @@ export default function CheckoutScreen() {
               </View>
               <Text className="mt-1 text-center font-body text-xs text-white">Garde ce code : tu le donnes au livreur à la réception.</Text>
             </View>
+            {createdOrder?.payOnline ? (
+              <OnlinePaymentBox order={createdOrder} methodLabel={selected?.name} autoStart />
+            ) : null}
             <View accessibilityRole="text" className="w-full flex-row items-start gap-2 rounded-2xl border border-green-100 bg-white p-4">
               <Smartphone size={20} color="#15803d" />
               <Text className="flex-1 font-body text-sm text-gray-700">

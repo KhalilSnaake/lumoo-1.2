@@ -16,8 +16,13 @@ class PaymentMethodSeeder extends Seeder
             ['id' => 'livraison', 'label' => 'Paiement à la livraison', 'type' => 'cash', 'sort_order' => 4],
         ];
 
+        // Seulement les moyens absents : un nouveau seed ne doit pas défaire les réglages de l'admin
+        // (activé, type « en ligne » par NG Pay, lien…).
         foreach ($methods as $m) {
             $method = PaymentMethod::firstOrNew(['id' => $m['id']]);
+            if ($method->exists) {
+                continue;
+            }
             $method->fill(array_diff_key($m, ['id' => 1]) + ['enabled' => true]);
             $method->save();
         }

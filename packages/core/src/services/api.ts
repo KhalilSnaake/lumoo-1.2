@@ -250,7 +250,8 @@ export function paymentModeLabel(mode: string | null | undefined): string {
 // ─── Méthodes de paiement (configurées par l'admin) ───
 
 // 'cash' = à la livraison · 'manual' = numéro + WhatsApp · 'link' = page de paiement hébergée (pay_url)
-// · 'online' = paiement en ligne NG Pay (lien demandé à l'API, voir apiStartOnlinePayment)
+// · 'online' = Orange Money, Moov Money ou Wave payé en ligne par NG Pay (lien demandé à l'API,
+//   voir apiStartOnlinePayment)
 export type PaymentMethodType = 'cash' | 'manual' | 'link' | 'online';
 
 export type PaymentMethodConfig = {

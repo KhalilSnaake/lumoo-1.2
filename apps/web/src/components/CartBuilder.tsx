@@ -503,7 +503,7 @@ export default function CartBuilder() {
                 <p className="text-xs opacity-90">Gardez ce code : vous le donnez au livreur à la réception.</p>
               </div>
 
-              {createdOrder?.paymentMethod === 'ngpay' ? (
+              {createdOrder?.payOnline ? (
                 <OnlinePaymentBox order={createdOrder} started={paymentStarted} />
               ) : null}
 

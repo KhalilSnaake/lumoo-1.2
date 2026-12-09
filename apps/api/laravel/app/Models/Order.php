@@ -71,6 +71,7 @@ class Order extends Model
             'delivered_at' => 'datetime',
             'payment_proof_uploaded_at' => 'datetime',
             'paid_at' => 'datetime',
+            'pay_online' => 'boolean',
         ];
     }
 

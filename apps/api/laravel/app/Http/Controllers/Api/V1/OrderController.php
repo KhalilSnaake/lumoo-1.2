@@ -62,18 +62,21 @@ class OrderController extends Controller
             }
         }
 
-        if ($data['payment_method'] === 'ngpay' && ! OnlinePaymentController::available()) {
+        // Orange Money, Moov Money ou Wave réglés sur « en ligne » : paiement par NG Pay.
+        $payOnline = PaymentMethod::whereKey($data['payment_method'])->value('type') === PaymentMethod::TYPE_ONLINE;
+        if ($payOnline && ! OnlinePaymentController::available()) {
             throw ValidationException::withMessages([
-                'payment_method' => "Le paiement en ligne n'est pas disponible pour le moment.",
+                'payment_method' => "Le paiement en ligne n'est pas disponible pour le moment. Choisissez un autre moyen de paiement.",
             ]);
         }
 
         ['lines' => $lines, 'total' => $total] = OrderCart::price($data['items']);
 
-        $order = DB::transaction(function () use ($data, $lines, $total, $user) {
+        $order = DB::transaction(function () use ($data, $lines, $total, $user, $payOnline) {
             $order = new Order(collect($data)->except(['items', 'save_address', 'address_label'])->all());
             $order->id = Order::newId();
             $order->user_id = $user->id;
+            $order->pay_online = $payOnline;
             $order->payment_phone = $data['payment_phone'] ?? '';
             $order->total_price = $total;
             $order->status = Order::STATUS_PENDING;

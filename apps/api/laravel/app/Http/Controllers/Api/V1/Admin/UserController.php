@@ -98,8 +98,10 @@ class UserController extends Controller
 
     public function destroy(Request $request, User $user): Response
     {
-        if ($user->isAdmin()) {
-            abort(403, 'Un administrateur ne peut pas être supprimé.');
+        // Garde-fou : un admin ne se supprime pas lui-même (il reste donc toujours au moins un admin).
+        // Supprimer un AUTRE admin est permis : c'était déjà possible en lui retirant d'abord son rôle.
+        if ($request->user()->is($user)) {
+            abort(422, 'Vous ne pouvez pas supprimer votre propre compte depuis l’administration.');
         }
 
         DB::transaction(function () use ($user) {

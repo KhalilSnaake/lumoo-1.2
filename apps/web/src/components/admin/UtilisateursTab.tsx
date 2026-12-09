@@ -546,6 +546,11 @@ export default function UtilisateursTab() {
             <p id="delete-user-description" className="mt-2 text-center text-sm leading-6 text-gray-700">
               Le compte et le profil seront supprimés. Ses commandes seront conservées, mais dissociées de cet utilisateur. Cette action est irréversible.
             </p>
+            {deletingUser.role === 'admin' && (
+              <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-center text-sm font-semibold text-amber-950">
+                C’est un administrateur : il perdra immédiatement tout accès à l’espace admin.
+              </p>
+            )}
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button
                 type="button"

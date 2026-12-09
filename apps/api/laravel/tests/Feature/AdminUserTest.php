@@ -60,13 +60,22 @@ class AdminUserTest extends TestCase
         $this->assertTrue($admin->fresh()->isAdmin());
     }
 
-    public function test_un_admin_ne_peut_pas_etre_supprime(): void
+    public function test_un_admin_peut_supprimer_un_autre_admin(): void
     {
         $other = User::factory()->admin()->create();
         Sanctum::actingAs(User::factory()->admin()->create());
 
-        $this->deleteJson("/api/v1/admin/users/{$other->id}")->assertForbidden();
-        $this->assertModelExists($other);
+        $this->deleteJson("/api/v1/admin/users/{$other->id}")->assertNoContent();
+        $this->assertModelMissing($other);
+    }
+
+    public function test_un_admin_ne_peut_pas_se_supprimer_lui_meme(): void
+    {
+        $admin = User::factory()->admin()->create();
+        Sanctum::actingAs($admin);
+
+        $this->deleteJson("/api/v1/admin/users/{$admin->id}")->assertUnprocessable();
+        $this->assertModelExists($admin);
     }
 
     public function test_un_livreur_ne_se_cree_pas_par_la_route_utilisateurs(): void

@@ -168,8 +168,14 @@ Ne lance **jamais** `db:seed` sans `--class` en production : il créerait les pr
 - **NG Pay** : écrire à NG SYSTEM pour autoriser l'IP **78.24.249.88** (en plus de celle du PC de test),
   puis activer « Payer en ligne » dans l'admin (onglet Paiements). Le rappel est
   `https://api.<domaine>/api/v1/payments/ngpay/callback` (automatique).
-- **E-mails** : `MAIL_MAILER=log` pour l'instant (mot de passe oublié et confirmation d'adresse ne
-  partent pas). Choisir un service (ex. Brevo), puis `set-env.sh MAIL_MAILER MAIL_HOST MAIL_USERNAME MAIL_PASSWORD`.
+- **E-mails** : faits le 2026-12-09 avec **Brevo** (gratuit, 300/jour). `MAIL_MAILER=smtp`,
+  `MAIL_HOST=smtp-relay.brevo.com`, `MAIL_PORT=587`, `MAIL_FROM_ADDRESS="noreply@lumoo.ml"` ;
+  `MAIL_USERNAME` / `MAIL_PASSWORD` (clé SMTP `xsmtpsib-…`) par `set-env.sh`. Domaine authentifié chez
+  Brevo (DKIM `brevo1/brevo2._domainkey`, une seule ligne `_dmarc`). Test de connexion sans envoyer :
+  `$C exec -T php php artisan tinker --execute='app("mail.manager")->mailer()->getSymfonyTransport()->start(); echo "OK";'`.
+  **Piège** : « 535 Authentication failed » avec une clé correcte = IP du serveur non autorisée dans
+  Brevo › Settings › Sécurité › IP autorisées (ajouter 78.24.249.88). En cas de panne de Brevo, remettre
+  `MAIL_MAILER=log` puis `optimize` pour que « mot de passe oublié » ne plante pas.
 - **Appli mobile** : build EAS avec `https://api.<domaine>` (Sprint 5).
 - **Copie des sauvegardes hors du VPS** (voir plus bas).
 

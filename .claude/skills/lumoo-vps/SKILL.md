@@ -65,15 +65,27 @@ But : pouvoir se connecter au serveur sans mot de passe (le serveur n'accepte qu
 
 ### Étape 2 — Le nom de domaine (chez le vendeur du domaine)
 But : que `<domaine>`, `www.<domaine>` et `api.<domaine>` mènent au VPS (obligatoire pour le HTTPS).
-1. Demande le domaine et le vendeur (registrar). Dans la page **DNS** du domaine, il crée 3
-   enregistrements **A** vers `78.24.249.88` : `@`, `www`, `api`. Il supprime un ancien A ou CNAME
-   sur `@` / `www` (page « parking » du vendeur).
-2. Vérifie toi-même (tu peux le refaire toutes les 5 minutes, c'est parfois long) :
-   ```powershell
-   Resolve-DnsName <domaine> -Type A; Resolve-DnsName www.<domaine> -Type A; Resolve-DnsName api.<domaine> -Type A
-   ```
-   Les trois doivent donner 78.24.249.88. **Ne passe pas à l'étape 4 avant** : Let's Encrypt
-   refuserait le certificat, et trop d'échecs bloquent le domaine une heure.
+Le domaine est **lumoo.ml**. Ses DNS sont gérés par **Vercel** (serveurs de noms `ns1/ns2.vercel-dns.com`,
+constaté le 2026-12-09) : les enregistrements se changent dans **vercel.com › le projet ou le compte ›
+Domains › lumoo.ml › DNS Records**, pas chez le vendeur du domaine. Le 2026-12-09, `lumoo.ml`, `www` et
+`api` pointaient tous vers Vercel : **l'ancien site en ligne y tourne encore** (vrais clients).
+
+On bascule donc **en deux temps**, pour ne jamais couper l'ancien site trop tôt :
+1. **Tout de suite : `api` seulement.** Dans Vercel, ajouter un enregistrement **A** `api` →
+   `78.24.249.88` (TTL 60). S'il existe une entrée « * » (joker) ou un ancien `api`, l'enregistrement
+   précis `api` passe devant le joker. Ne pas toucher `@` ni `www`.
+   Vérifie : `Resolve-DnsName api.lumoo.ml -Type A -Server 8.8.8.8` → 78.24.249.88 seulement.
+   Pendant ce temps, Caddy n'obtient pas les certificats de `lumoo.ml` / `www` (ils pointent encore
+   vers Vercel) : il réessaie tout seul, sans gêner l'API. Normal.
+2. **Le jour de la bascule** (serveur installé, données importées, parcours testés par l'équipe sur
+   `https://api.lumoo.ml` et l'appli) : remplacer dans Vercel les enregistrements de `@` et `www` par
+   des **A** vers `78.24.249.88` (supprimer les anciens ALIAS/A/CNAME Vercel de `@` et `www`). Puis
+   `$C restart caddy` sur le serveur et vérifier `https://lumoo.ml`. Prévenir l'équipe : à partir de là,
+   les commandes passent sur la nouvelle base (l'ancienne Supabase ne reçoit plus rien).
+   Retour arrière possible : remettre les anciens enregistrements Vercel (noter leurs valeurs avant).
+
+**Ne lance pas l'étape 4 avant que `api.lumoo.ml` donne 78.24.249.88** : Let's Encrypt refuserait le
+certificat, et trop d'échecs bloquent le nom une heure.
 
 ### Étape 3 — Le code sur main
 Le serveur et GitHub Actions utilisent la branche **main**. Les fichiers de déploiement (`deploy/`,
@@ -95,8 +107,9 @@ But : pare-feu, Docker, code, base de données, HTTPS, sauvegardes, en une fois 
    ```
    Récupère le script depuis GitHub (pas une copie de son PC Windows : fins de ligne CRLF).
    Il se relance sans danger s'il s'arrête (chaque étape vérifie si elle est déjà faite).
-4. À la fin : `https://<domaine>` montre la page « Lumoo arrive bientôt » et
-   `curl -s https://api.<domaine>/up` répond. Le premier certificat peut prendre 1 à 2 minutes.
+4. À la fin : `curl -s https://api.lumoo.ml/up` répond (le premier certificat peut prendre 1 à 2 min).
+   `https://lumoo.ml` reste l'ancien site Vercel jusqu'à la bascule (étape 2, second temps) ; après,
+   il montre la page « Lumoo arrive bientôt » puis la vraie boutique dès la première mise en ligne.
 
 ### Étape 5 — Les réglages GitHub (Khalil, propriétaire du dépôt)
 Dans github.com/KhalilSnaake/lumoo-1.2 › **Settings › Secrets and variables › Actions**.

@@ -17,6 +17,7 @@ exec 9>/tmp/lumoo-deploy.lock
 flock -n 9 || { echo "Une mise à jour est déjà en cours." >&2; exit 1; }
 
 say "Code : ${SHA:-dernier commit de main}"
+CADDY_BEFORE="$(sha1sum deploy/Caddyfile 2>/dev/null || true)"
 git fetch --quiet origin main
 git reset --quiet --hard "${SHA:-origin/main}"
 git log -1 --format='    %h %s (%an)'
@@ -33,6 +34,12 @@ $COMPOSE exec -T php php artisan migrate --force
 $COMPOSE exec -T php php artisan optimize
 # La file d'attente garde l'ancien code en mémoire : on la redémarre.
 $COMPOSE restart queue
+# Caddyfile modifié (nouveau sous-domaine…) : git le remplace par un nouveau fichier, que le conteneur
+# ne voit qu'après un redémarrage. Quelques secondes de coupure, seulement dans ce cas.
+if [ "$CADDY_BEFORE" != "$(cd "$APP_DIR" && sha1sum deploy/Caddyfile)" ]; then
+  say "HTTPS : nouveaux réglages de Caddy"
+  $COMPOSE restart caddy
+fi
 
 if [ -n "$WEB_ARCHIVE" ] && [ -s "$WEB_ARCHIVE" ]; then
   say "Boutique : nouvelle version"

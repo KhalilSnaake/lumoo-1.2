@@ -44,6 +44,12 @@ const ClientNameDialog = lazyWithReload(() => import('./components/ClientNameDia
 
 const NAME_LATER_KEY = 'lumoo:name-later';
 
+// Sous-domaine de l'administration (office.lumoo.ml) et adresse de la boutique correspondante.
+const IS_OFFICE_HOST = window.location.hostname.startsWith('office.');
+const SHOP_URL = IS_OFFICE_HOST
+  ? `${window.location.protocol}//${window.location.host.replace(/^office\./, '')}/`
+  : '/';
+
 export default function App() {
   return (
     <ToastProvider>
@@ -72,7 +78,7 @@ export default function App() {
 }
 
 function MainApp() {
-  const { user, showAuth, setShowAuth, passwordRecovery, startPasswordRecovery } = useAuth();
+  const { user, authLoading, showAuth, setShowAuth, passwordRecovery, startPasswordRecovery } = useAuth();
   const { products } = useProducts();
   const { categories } = useCategories();
   const [showAdmin, setShowAdmin] = useState<string | boolean>(false);
@@ -127,6 +133,19 @@ function MainApp() {
   const closeDeletion = () => {
     setShowDeletion(false);
     cleanParam('delete-account');
+  };
+
+  // office.lumoo.ml : même site, mais l'espace admin s'ouvre directement (connexion d'abord si besoin).
+  // Le contrôle d'accès reste fait par l'API (rôle admin) : le sous-domaine n'est qu'un raccourci.
+  useEffect(() => {
+    if (!IS_OFFICE_HOST || authLoading) return;
+    if (!user) setShowAuth(true);
+    else if (user.role === 'admin') setShowAdmin((current) => current || true);
+  }, [authLoading, user, setShowAuth]);
+
+  const closeAdmin = () => {
+    if (IS_OFFICE_HOST) window.location.href = SHOP_URL;
+    else setShowAdmin(false);
   };
 
   // Accès rapide administration : restreint strictement au rôle admin
@@ -202,7 +221,7 @@ function MainApp() {
       <Suspense fallback={<LazyFallback />}>
       {showTracker && <OrderTracker onClose={() => setShowTracker(false)} />}
 
-      {showAdmin && <AdminPanel initialOrderId={typeof showAdmin === 'string' ? showAdmin : undefined} onClose={() => setShowAdmin(false)} />}
+      {showAdmin && <AdminPanel initialOrderId={typeof showAdmin === 'string' ? showAdmin : undefined} onClose={closeAdmin} />}
       {showUsers && <UserManagement onClose={() => setShowUsers(false)} />}
       {showDashboard && <UserDashboard initialOrderId={typeof showDashboard === 'string' ? showDashboard : undefined} onClose={() => setShowDashboard(false)} />}
 

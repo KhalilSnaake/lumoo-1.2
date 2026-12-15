@@ -51,6 +51,9 @@ qu'à cette API (via `packages/core`).
 | API | 126 tests automatiques, tous verts (2026-12-04) : import des comptes, miniatures, rôle livreur, droits de stockage compris. |
 | Sécurité | Un livreur ne peut être créé que par un admin, depuis l'onglet **Livreurs** du tableau de bord (`POST /admin/couriers`, avec pièce d'identité et garant). `/admin/users` refuse le rôle livreur (création et changement de rôle). L'inscription publique crée toujours un client. (commit `1cb5cee`) |
 | Site web | Toutes les pages branchées sur l'API. Chargement « façon LinkedIn » (squelettes animés). Image de remplacement quand une photo manque. |
+| Site web (poussé sur `main` le 2026-12-15) | 2026-12-15 : refonte visuelle de la boutique (docs/design/REFONTE_2026.md) et **nouvelle console d'administration** (modèle : back-office SO-MOTO) : menu latéral, recherche globale (Ctrl + K), tableau de bord par période, tableaux paginés, fiche de commande, adresse par onglet (#/commandes). L'API gagne une route en lecture seule, `GET /admin/reports`, et trois filtres sur `GET /admin/orders` (aucune migration) : site et API doivent partir ensemble. |
+| Sécurité (poussé sur `main` le 2026-12-15) | 2026-12-15 : **console d'administration séparée de la boutique**. Application à part `apps/admin` (port 5174 en local, office.lumoo.ml en ligne) ; plus aucun code d'administration dans la boutique (vérifié par GitHub Actions avant mise en ligne). Session et jeton CSRF propres à la console ; un admin ne se connecte plus sur la boutique ; l'API refuse `/admin/*` venant de la boutique ou d'un jeton mobile (`App\Support\AdminConsole`, `EnsureConsoleSeparation`). Rien à régler sur le serveur : l'adresse `office.` de `CORS_ALLOWED_ORIGINS` est reprise. 254 tests API verts. |
+| Console (poussé sur `main` le 2026-12-15) | 2026-12-15 : formulaires refaits en **étapes sans défilement** (`apps/admin/src/components/admin/form.tsx` : `FormModal`, `Field`, `FileField`…), étoile rouge sur les champs obligatoires, erreurs en français sous chaque champ. Page de connexion redessinée. **Tableau de bord, menu et barre du haut refaits** (vert #074D2A, police Plus Jakarta Sans, couleurs dans `apps/admin/src/index.css`) : sections dans `apps/admin/src/components/admin/dashboard/`, courbe avec période précédente, alertes à traiter, recherche étendue aux livreurs, menu blanc repliable. Aucun changement de l'API. Non affichés faute de donnée : livraisons en retard, stock faible, note des livreurs, carte des quartiers, page Paramètres. |
 | Mobile | Écrans branchés sur l'API (catalogue, panier, commande, suivi, compte, livraisons, notifications). `device_id` généré par expo-crypto. |
 | Mobile | Carnet d'adresses (commit `c773a26`, 2026-12-08) : carte « Mes adresses de livraison » dans le Compte (ajout, modification, par défaut, suppression confirmée, GPS, voir sur la carte — `address-book.tsx`) ; à la commande, choix d'une adresse enregistrée (GPS repris) ou nouvelle adresse avec « Enregistrer cette adresse » (`delivery-address-picker.tsx`, `checkout.tsx`) ; confirmation avec icônes de copie à droite du n° et du code (bouton « Copier mon n° et mon code » retiré), cadenas en SVG ; suivi : champ du n° de commande avec titre, exemple court et aide. Vérifié par `tsc`, testé en partie sur Android 16 (Expo Go). |
 | Mobile | Connexion comme sur le site (commit `ef18a11`, 2026-12-08) : client = numéro + code WhatsApp seulement (compte créé tout seul) ; identifiant + mot de passe derrière « Espace équipe (admins et livreurs) », avec « Mot de passe oublié » (`auth-form.tsx`). Fenêtre « prénom et nom » après la première connexion d'un nouveau client (`client-name-modal.tsx`). Champ numéro international `PhoneInput.tsx` (pays avec drapeaux) à la connexion, commande, compte, contact et changement de numéro ; `MaliPhoneInput` gardé pour le numéro mobile money. **Pas encore testé en entier sur téléphone.** |
@@ -187,6 +190,9 @@ PostgreSQL, Redis et Mailpit n'écoutent que sur la machine elle-même (127.0.0.
 ```bash
 cp .env.example .env        # VITE_API_URL=http://localhost:8091
 npm run dev:web             # http://localhost:5173 (obligatoirement ce port : autorisé par l'API)
+npm run dev:admin           # console d'administration : http://localhost:5174 (obligatoirement ce port)
+# Installation d'avant le 2026-12-15 : recopier dans apps/api/laravel/.env les lignes SANCTUM_STATEFUL_DOMAINS,
+# CORS_ALLOWED_ORIGINS et ADMIN_ORIGINS de .env.example, sinon la console ne peut pas se connecter.
 ```
 
 ### Étape 4 — L'appli mobile
@@ -483,7 +489,7 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
       ouvert directement ; le fermer ramène à lumoo.ml. L'accès reste contrôlé par l'API (rôle admin) ;
       l'admin reste aussi accessible depuis lumoo.ml.
     - Serveur (`laravel/.env`) : `CORS_ALLOWED_ORIGINS=https://lumoo.ml,https://office.lumoo.ml` et
-      `SANCTUM_STATEFUL_DOMAINS=lumoo.ml,office.lumoo.ml` (`SESSION_DOMAIN=.lumoo.ml` : session partagée).
+      `SANCTUM_STATEFUL_DOMAINS=lumoo.ml,office.lumoo.ml` (`SESSION_DOMAIN=.lumoo.ml` ; depuis la séparation de la console, sessions distinctes).
     - `deploy/deploy.sh` redémarre désormais Caddy quand le `Caddyfile` change (sinon le conteneur garde
       l'ancien fichier). Pour cette première fois, redémarrage fait à la main.
   - [ ] **Réception des e-mails `@lumoo.ml`** (constaté le 2026-12-09) : `contact@lumoo.ml`, affichée

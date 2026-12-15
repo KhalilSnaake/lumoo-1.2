@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { apiCreateCategory, apiDeleteCategory, apiGetCategories, apiUpdateCategory } from '../services/catalog';
+import { apiGetCategories } from '../services/catalog';
+import { requireAdminApi } from '../lib/adminRegistry';
 import type { Category as CoreCategory } from '../types/category';
 
 // Forme historique utilisée par les écrans (created_at en snake_case).
@@ -43,7 +44,7 @@ export function CategoryProvider({ children }: { children: ReactNode }) {
 
   const addCategory = useCallback(async (input: { name: string }) => {
     try {
-      const c = toLegacy(await apiCreateCategory(input.name));
+      const c = toLegacy(await requireAdminApi().createCategory(input.name));
       setCategories((prev) => [c, ...prev]);
       return c;
     } catch {
@@ -54,7 +55,7 @@ export function CategoryProvider({ children }: { children: ReactNode }) {
   const updateCategory = useCallback(async (id: number, updates: { name?: string }) => {
     if (updates.name === undefined) return categories.find((c) => c.id === id) ?? null;
     try {
-      const c = toLegacy(await apiUpdateCategory(id, updates.name));
+      const c = toLegacy(await requireAdminApi().updateCategory(id, updates.name));
       setCategories((prev) => prev.map((x) => (x.id === id ? c : x)));
       return c;
     } catch {
@@ -64,7 +65,7 @@ export function CategoryProvider({ children }: { children: ReactNode }) {
 
   const deleteCategory = useCallback(async (id: number) => {
     try {
-      await apiDeleteCategory(id);
+      await requireAdminApi().deleteCategory(id);
       setCategories((prev) => prev.filter((c) => c.id !== id));
       return true;
     } catch {

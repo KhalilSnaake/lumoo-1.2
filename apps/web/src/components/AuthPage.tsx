@@ -46,8 +46,8 @@ const linkButtonClass =
  * Connexion à Lumoo.
  * - Clients : uniquement le numéro de téléphone et un code reçu sur WhatsApp. Un numéro nouveau
  *   crée le compte ; le nom est demandé juste après (ClientNameDialog).
- * - Équipe (admins et livreurs) : identifiant + mot de passe, derrière le lien « Espace équipe ».
- *   L'API refuse la connexion par code à ces comptes.
+ * - Livreurs : identifiant + mot de passe, derrière le lien « Espace livreur ».
+ *   L'API refuse la connexion par code à ces comptes. Les administrateurs ont leur propre site (apps/admin).
  */
 export default function AuthPage() {
   const { login, loginWithPhoneCode } = useAuth();
@@ -158,7 +158,7 @@ export default function AuthPage() {
                   onClick={() => goTo('team', 'team-identifier')}
                   className={`${linkButtonClass} text-gray-600 hover:text-green-700`}
                 >
-                  <UserCog size={18} aria-hidden="true" /> Espace équipe (admins et livreurs)
+                  <UserCog size={18} aria-hidden="true" /> Espace livreur
                 </button>
               </div>
             </div>
@@ -167,8 +167,8 @@ export default function AuthPage() {
           {mode === 'team' && (
             <form onSubmit={handleTeamLogin} className="p-6 space-y-4">
               <div>
-                <h2 className="text-xl font-extrabold text-gray-900">Espace équipe</h2>
-                <p className="mt-1 text-sm text-gray-600">Réservé aux administrateurs et aux livreurs.</p>
+                <h2 className="text-xl font-extrabold text-gray-900">Espace livreur</h2>
+                <p className="mt-1 text-sm text-gray-600">Réservé aux livreurs de Lumoo.</p>
               </div>
               <div>
                 <label htmlFor="team-identifier" className="block text-sm font-semibold text-gray-700 mb-1.5">E-mail ou numéro de téléphone</label>

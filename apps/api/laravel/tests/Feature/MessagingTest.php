@@ -139,6 +139,52 @@ class MessagingTest extends TestCase
         $this->getJson('/api/v1/admin/stats')->assertForbidden();
     }
 
+    public function test_bilan_de_periode_et_filtres_de_la_liste_des_commandes(): void
+    {
+        $courier = User::factory()->courier()->create();
+        $this->makeOrder(status: Order::STATUS_PENDING, total: 5000);
+        $this->makeOrder(status: Order::STATUS_CANCELLED, total: 9000);
+        $confirmed = $this->makeOrder(status: Order::STATUS_CONFIRMED, total: 4000);
+        $delivered = $this->makeOrder(status: Order::STATUS_DELIVERED, total: 3000);
+        $delivered->livreur_id = $courier->id;
+        $delivered->save();
+        $old = $this->makeOrder(status: Order::STATUS_DELIVERED, total: 2000);
+        $old->created_at = now()->subDay();
+        $old->save();
+
+        $today = now()->toDateString();
+        $yesterday = now()->subDay()->toDateString();
+
+        Sanctum::actingAs($this->admin);
+        $this->getJson("/api/v1/admin/reports?from=$today&to=$today")
+            ->assertOk()
+            ->assertJsonPath('data.totals.orders', 4)
+            ->assertJsonPath('data.totals.revenue', 12000)      // annulée exclue
+            ->assertJsonPath('data.totals.average_basket', 4000)
+            ->assertJsonPath('data.totals.cancelled', 1)
+            ->assertJsonPath('data.previous.revenue', 2000)
+            ->assertJsonPath('data.by_status.livree', 1)
+            ->assertJsonCount(1, 'data.by_day')
+            ->assertJsonPath('data.couriers.0.delivered', 1)
+            ->assertJsonPath('data.waiting.to_confirm', 1)
+            ->assertJsonPath('data.waiting.without_courier', 1);
+        $this->getJson("/api/v1/admin/reports?from=$yesterday&to=$today")
+            ->assertJsonCount(2, 'data.by_day')
+            ->assertJsonPath('data.by_day.0.revenue', 2000)
+            ->assertJsonPath('data.by_day.1.revenue', 12000);
+
+        $this->getJson("/api/v1/admin/reports?from=$today&to=$yesterday")->assertUnprocessable();
+        $this->getJson('/api/v1/admin/reports?from=2020-01-01&to=2024-01-01')->assertUnprocessable();
+
+        $this->getJson("/api/v1/admin/orders?from=$today&to=$today")->assertJsonCount(4, 'data');
+        $this->getJson("/api/v1/admin/orders?to=$yesterday")->assertJsonCount(1, 'data');
+        $this->getJson('/api/v1/admin/orders?without_livreur=1')
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $confirmed->id);
+
+        Sanctum::actingAs($courier);
+        $this->getJson("/api/v1/admin/reports?from=$today&to=$today")->assertForbidden();
+    }
+
     // ─── Contact ────────────────────────────────────────────────────────────────
 
     public function test_un_visiteur_envoie_un_message_et_les_admins_sont_prevenus(): void

@@ -1,0 +1,81 @@
+// Onglet Ads — extrait de AdminPanel.tsx (un fichier par onglet, chargé à la demande).
+import { useState, useEffect } from 'react';
+import { useAds } from '@lumoo/core';
+import type { Ad, AdPosition } from '@lumoo/core';
+import { useToast } from '../../context/ToastContext';
+import { Skeleton, SkeletonGroup, repeat } from '../Skeleton';
+import AdForm from './AdForm';
+import { Pencil, Trash2 } from 'lucide-react';
+import ActionButton from '../ActionButton';
+import { useConfirm } from './console';
+import { Button, EmptyState, Page, PageHeader } from './ui';
+import { Megaphone, Plus } from 'lucide-react';
+
+const POSITIONS: Partial<Record<AdPosition, string>> = { top: 'Haut de page', middle: 'Milieu de page', footer: 'Bas de page' };
+
+export default function AdsTab() {
+  const { ads, updateAd, deleteAd, loading, error: adsError } = useAds();
+  const { showToast } = useToast();
+  const confirm = useConfirm();
+  // Erreur renvoyée par l'API (validation, droits…) lors d'une action sur une publicité.
+  useEffect(() => { if (adsError) showToast(adsError, 'error'); }, [adsError, showToast]);
+  const [showAdd, setShowAdd] = useState(false);
+  const [editingAd, setEditingAd] = useState<Ad | null>(null);
+
+  const remove = async (ad: Ad) => {
+    if (!(await confirm({ title: `Supprimer « ${ad.title} » ?`, confirmLabel: 'Supprimer', danger: true }))) return;
+    const ok = await deleteAd(ad.id);
+    showToast(ok ? 'Publicité supprimée.' : "La publicité n'a pas pu être supprimée.", ok ? undefined : 'error');
+  };
+
+  return (
+    <Page>
+      <PageHeader
+        title="Publicités"
+        count={ads.length}
+        description="Bannières affichées sur la page d'accueil de la boutique."
+        actions={<Button variant="primary" icon={Plus} onClick={() => setShowAdd(true)}>Nouvelle publicité</Button>}
+      />
+      {!loading && ads.length === 0 && (
+        <div className="rounded-2xl border border-line bg-white"><EmptyState icon={Megaphone} title="Aucune publicité" message="Créez une bannière pour mettre une offre en avant." /></div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        {loading && ads.length === 0 ? (
+          <SkeletonGroup label="Chargement des publicités…" className="contents">
+            {repeat(3, (i) => (
+              <div key={i} className="bg-white rounded-3xl border-2 border-gray-100 overflow-hidden flex flex-col">
+                <Skeleton className="h-48 w-full" />
+                <div className="p-4 flex flex-col gap-2">
+                  <Skeleton className="h-4 w-2/3 rounded-full" />
+                  <Skeleton className="h-3 w-1/3 rounded-full" />
+                </div>
+              </div>
+            ))}
+          </SkeletonGroup>
+        ) :
+          ads.map(ad => (
+            <div key={ad.id} className={`bg-white rounded-3xl border-2 transition-all overflow-hidden flex flex-col ${ad.active ? 'border-gray-100 shadow-sm' : 'border-red-100 opacity-60 bg-red-50/10'}`}>
+              <div className="h-48 bg-gray-100 relative">
+                <img src={ad.image_url} alt="" className="w-full h-full object-contain bg-white p-2" />
+                <div className="absolute top-2 right-2 bg-black/60 text-white text-xs px-2.5 py-1 rounded-full font-bold">{POSITIONS[ad.position] ?? ad.position}</div>
+                {!ad.active && <div className="absolute inset-0 bg-red-900/20 flex items-center justify-center"><span className="bg-red-600 text-white text-[10px] font-black px-3 py-1 rounded-full shadow-lg">DÉSACTIVÉE</span></div>}
+              </div>
+              <div className="p-4 space-y-4 flex-1 flex flex-col justify-between">
+                <h4 className="font-bold text-gray-800 text-sm line-clamp-1">{ad.title}</h4>
+                <div className="flex gap-2">
+                  <button onClick={() => updateAd(ad.id, { active: !ad.active })} className={`flex-1 min-h-11 cursor-pointer rounded-xl text-sm font-bold transition-colors ${ad.active ? 'bg-green-50 text-green-800 hover:bg-green-100' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>{ad.active ? 'Active' : 'Désactivée'}</button>
+                  <ActionButton icon={Pencil} label="Modifier" tone="blue" onClick={() => setEditingAd(ad)} />
+                  <ActionButton icon={Trash2} label="Supprimer" tone="red" onClick={() => void remove(ad)} />
+                </div>
+              </div>
+            </div>
+          ))
+        }
+      </div>
+
+      {showAdd && <AdForm onClose={() => setShowAdd(false)} />}
+      {editingAd && <AdForm ad={editingAd} onClose={() => setEditingAd(null)} />}
+    </Page>
+  );
+}

@@ -1,122 +1,273 @@
-import { useCart } from '@lumoo/core';
-import { getEffectiveProductPrice, hasPromoPrice } from '@lumoo/core';
-import type { Product } from '@lumoo/core';
+import { useCart, useProducts, type Product } from '@lumoo/core';
+import { KeyRound, MapPin, PackageSearch, ShoppingBag, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '../context/ToastContext';
-import { useState } from 'react';
+import { useModalDialog } from '../hooks/useModalDialog';
 import ProductImage from './ProductImage';
+import ProductPrice from './ProductPrice';
+import QuantitySelector from './QuantitySelector';
+import {
+  categoryName,
+  formatPrice,
+  formatUnit,
+  isAvailable,
+  MAX_CART_QUANTITY,
+  productLabels,
+  productPricing,
+  sanitizeDescription,
+} from '../utils/product';
+import { cn } from '../utils/cn';
 
 interface ProductModalProps {
   product: Product;
   onClose: () => void;
 }
 
-export default function ProductModal({ product, onClose }: ProductModalProps) {
-  const { addToCart, items } = useCart();
-  const { showToast } = useToast();
-  const [qty, setQty] = useState(1);
+/** Bloque le défilement de la page derrière la fenêtre, sans perdre la position. */
+function useScrollLock() {
+  useEffect(() => {
+    const { body, documentElement } = document;
+    const prevOverflow = body.style.overflow;
+    const prevPadding = body.style.paddingRight;
+    const scrollbar = window.innerWidth - documentElement.clientWidth;
+    body.style.overflow = 'hidden';
+    if (scrollbar > 0) body.style.paddingRight = `${scrollbar}px`;
+    return () => {
+      body.style.overflow = prevOverflow;
+      body.style.paddingRight = prevPadding;
+    };
+  }, []);
+}
 
-  const cartItem = items.find(i => i.product.id === product.id);
-  const formatPrice = (p: number) => p.toLocaleString('fr-FR');
+/**
+ * Fiche produit en fenêtre : photo (zoom au clic) à gauche, informations à droite sur ordinateur ;
+ * l'une sous l'autre sur mobile. Échap ferme, le focus revient sur la carte d'origine.
+ */
+export default function ProductModal({ product, onClose }: ProductModalProps) {
+  const { addToCart, updateQuantity, items } = useCart();
+  const { products } = useProducts();
+  const { showToast } = useToast();
+  const [current, setCurrent] = useState(product);
+  const [qty, setQty] = useState(1);
+  const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useModalDialog<HTMLDivElement>(true, onClose, closeRef);
+  useScrollLock();
+
+  const inCart = items.find((i) => i.product.id === current.id)?.quantity ?? 0;
+  const available = isAvailable(current);
+  const { current: unitPrice, discountPercent } = productPricing(current);
+  const unit = formatUnit(current.unit);
+  const labels = productLabels(current).filter((l) => l.toLowerCase() !== 'promo');
+  const description = useMemo(() => sanitizeDescription(current.description), [current.description]);
+  const room = Math.max(0, MAX_CART_QUANTITY - inCart);
+
+  const similar = useMemo(
+    () =>
+      products
+        .filter((p) => p.id !== current.id && p.published !== false && p.category_id != null && p.category_id === current.category_id)
+        .slice(0, 4),
+    [products, current],
+  );
+
+  const show = (next: Product) => {
+    setCurrent(next);
+    setQty(1);
+    setZoom(null);
+    scrollRef.current?.scrollTo({ top: 0 });
+  };
 
   const handleAdd = () => {
-    for (let i = 0; i < qty; i++) addToCart(product);
-    showToast(`${qty}× ${product.name} ajouté au panier`);
+    const amount = Math.min(qty, room);
+    if (amount <= 0 || !available) return;
+    if (inCart === 0) addToCart(current);
+    updateQuantity(current.id, inCart + amount);
+    showToast(`${amount} × ${current.name} ajouté${amount > 1 ? 's' : ''} au panier`);
     onClose();
   };
 
+  const toggleZoom = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (zoom) return setZoom(null);
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX ? ((e.clientX - r.left) / r.width) * 100 : 50;
+    const y = e.clientY ? ((e.clientY - r.top) / r.height) * 100 : 50;
+    setZoom({ x, y });
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden animate-slide-up">
-        {/* Image */}
-        <div className="h-96 flex items-center justify-center relative bg-gray-50 overflow-hidden">
-          <ProductImage src={product.image_url} alt={product.name} fallbackSize="text-7xl" className="w-full h-full object-contain" />
-          <div className="absolute top-4 left-4 flex flex-col gap-2">
-            {hasPromoPrice(product) && (
-              <span className="rounded-xl bg-red-700 px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-white shadow-lg">
-                Promo
-              </span>
-            )}
-            {product.category === 'legumes' && (
-              <span className="bg-emerald-500 text-white text-[10px] font-black px-3 py-1.5 rounded-xl uppercase tracking-widest shadow-lg flex items-center gap-1.5">
-                <span>🥬</span> FRAIS
-              </span>
-            )}
-            {product.labels?.split(',').map((label, idx) => {
-              const text = label.trim().toLowerCase();
-              if (!text) return null;
-              if (hasPromoPrice(product) && text === 'promo') return null;
-              let bg = 'bg-green-500';
-              let icon = '✨';
-              if (text === 'top') { bg = 'bg-orange-500'; icon = '🔥'; }
-              if (text === 'promo') { bg = 'bg-red-500'; icon = '🏷️'; }
-              if (text === 'bio') { bg = 'bg-lime-600'; icon = '🌿'; }
-              if (text === 'local') { bg = 'bg-teal-600'; icon = '🇲🇱'; }
-              return (
-                <span key={idx} className={`${bg} text-white text-[10px] font-black px-3 py-1.5 rounded-xl uppercase tracking-widest shadow-lg flex items-center gap-1.5`}>
-                  <span>{icon}</span> {label.trim().toUpperCase()}
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
+      <div className="absolute inset-0 animate-fade-in bg-ink/55" onClick={onClose} aria-hidden="true" />
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="product-modal-title"
+        tabIndex={-1}
+        className="relative flex max-h-[92dvh] w-full max-w-[1040px] animate-slide-up flex-col overflow-hidden rounded-t-[24px] bg-surface shadow-lift sm:rounded-[24px]"
+      >
+        <button
+          ref={closeRef}
+          type="button"
+          onClick={onClose}
+          aria-label="Fermer la fiche produit"
+          className="absolute right-3 top-3 z-20 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-line bg-white text-ink transition-colors duration-200 hover:bg-cream"
+        >
+          <X aria-hidden="true" className="h-5 w-5" />
+        </button>
+
+        <div ref={scrollRef} className="overflow-y-auto overscroll-contain">
+          <div className="grid md:grid-cols-2">
+            {/* Galerie */}
+            <div className="relative self-start border-b border-line bg-white md:sticky md:top-0 md:border-b-0 md:border-r">
+              <button
+                type="button"
+                onClick={toggleZoom}
+                onMouseMove={(e) => {
+                  if (!zoom) return;
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setZoom({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 });
+                }}
+                aria-label={zoom ? 'Réduire la photo' : `Agrandir la photo de ${current.name}`}
+                className={cn(
+                  'relative block aspect-square max-h-[42dvh] w-full overflow-hidden md:max-h-none',
+                  zoom ? 'cursor-zoom-out' : 'cursor-zoom-in',
+                )}
+              >
+                <ProductImage
+                  key={current.id}
+                  src={current.image_url}
+                  alt={current.name}
+                  loading="eager"
+                  width={1200}
+                  height={1200}
+                  fallbackSize="text-7xl"
+                  className="h-full w-full object-contain p-6 transition-transform duration-200 ease-out sm:p-10"
+                  style={zoom ? { transform: 'scale(2)', transformOrigin: `${zoom.x}% ${zoom.y}%` } : undefined}
+                />
+                <span className="pointer-events-none absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white/95 text-primary">
+                  {zoom ? <ZoomOut aria-hidden="true" className="h-5 w-5" /> : <ZoomIn aria-hidden="true" className="h-5 w-5" />}
                 </span>
-              );
-            })}
-          </div>
-          <button
-            onClick={onClose}
-            aria-label="Fermer"
-            className="after:absolute after:-inset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 absolute top-4 right-4 w-8 h-8 rounded-full bg-white/80 backdrop-blur-sm flex items-center justify-center hover:bg-white transition-colors"
-          >
-            <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-
-        {/* Info */}
-        <div className="p-6 space-y-4">
-          <div>
-            <h2 className="text-xl font-extrabold text-gray-800">{product.name}</h2>
-            <p className="text-sm text-gray-500 mt-1 leading-relaxed">{product.description}</p>
-          </div>
-
-          <div className="flex items-baseline gap-2">
-            {hasPromoPrice(product) && (
-              <span className="text-lg font-semibold text-gray-400 line-through">{formatPrice(product.price)}</span>
-            )}
-            <span className="text-3xl font-extrabold text-green-600">{formatPrice(getEffectiveProductPrice(product))}</span>
-            <span className="text-sm text-gray-400 font-medium">FCFA</span>
-            <span className="text-xs text-gray-400 ml-1">/ {product.unit}</span>
-          </div>
-
-          {cartItem && (
-            <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-2 text-sm text-green-700 font-medium flex items-center gap-2">
-              <span className="animate-pulse">🛒</span> Déjà {cartItem.quantity} dans votre panier
+              </button>
+              {discountPercent !== null && (
+                <span className="pointer-events-none absolute left-4 top-4 rounded-full bg-brand-raspberry px-3 py-1 text-sm font-bold text-white">
+                  Promo −{discountPercent} %
+                </span>
+              )}
             </div>
+
+            {/* Informations */}
+            <div className="flex flex-col gap-5 p-5 sm:p-8">
+              <div className="pr-12">
+                {categoryName(current) && (
+                  <p className="mb-1 text-sm font-semibold uppercase tracking-wide text-ink-soft">{categoryName(current)}</p>
+                )}
+                <h2 id="product-modal-title" className="text-h3 font-extrabold text-ink">
+                  {current.name}
+                </h2>
+                {unit && <p className="mt-1 text-base text-ink-soft">Conditionnement : {unit}</p>}
+              </div>
+
+              <ProductPrice product={current} size="detail" />
+
+              {labels.length > 0 && (
+                <ul className="flex flex-wrap gap-2" aria-label="Caractéristiques">
+                  {labels.map((l) => (
+                    <li key={l} className="rounded-full bg-cream px-3 py-1 text-sm font-semibold text-primary">
+                      {l}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {description && (
+                <div
+                  className="product-rich-text text-base leading-relaxed text-ink-soft"
+                  // HTML nettoyé par sanitizeDescription : balises de mise en forme seulement, sans attribut.
+                  dangerouslySetInnerHTML={{ __html: description }}
+                />
+              )}
+
+              <div className="space-y-3 rounded-[16px] bg-cream p-4">
+                {inCart > 0 && (
+                  <p className="flex items-center gap-2 text-sm font-semibold text-primary">
+                    <ShoppingBag aria-hidden="true" className="h-4 w-4" />
+                    Déjà {inCart} dans votre panier
+                  </p>
+                )}
+                {available ? (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <QuantitySelector value={qty} onChange={setQty} productName={current.name} min={1} max={Math.max(1, room)} />
+                      <p className="text-right">
+                        <span className="block text-sm text-ink-soft">Total</span>
+                        <span className="text-xl font-extrabold tabular-nums text-ink" aria-live="polite">
+                          {formatPrice(unitPrice * qty)}
+                        </span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAdd}
+                      disabled={room === 0}
+                      className="flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-[14px] bg-primary px-5 text-base font-bold text-white transition-colors duration-200 hover:bg-primary-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-disabled disabled:text-ink-soft"
+                    >
+                      <ShoppingBag aria-hidden="true" className="h-5 w-5" />
+                      {room === 0 ? 'Quantité maximale atteinte' : 'Ajouter au panier'}
+                    </button>
+                  </>
+                ) : (
+                  <p className="text-base font-semibold text-ink-soft">Ce produit est momentanément indisponible.</p>
+                )}
+              </div>
+
+              <ul className="space-y-2.5 text-sm text-ink-soft">
+                <li className="flex gap-3">
+                  <MapPin aria-hidden="true" className="h-5 w-5 shrink-0 text-primary" />
+                  Livraison à l'adresse de votre choix, indiquée lors de la commande.
+                </li>
+                <li className="flex gap-3">
+                  <KeyRound aria-hidden="true" className="h-5 w-5 shrink-0 text-primary" />
+                  Un code de livraison vous est remis : vous le donnez au livreur à la réception.
+                </li>
+                <li className="flex gap-3">
+                  <PackageSearch aria-hidden="true" className="h-5 w-5 shrink-0 text-primary" />
+                  Suivi de la commande avec son numéro, depuis « Suivre ma commande ».
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          {similar.length > 0 && (
+            <section aria-labelledby="similar-title" className="border-t border-line bg-cream/60 p-5 sm:p-8">
+              <h3 id="similar-title" className="mb-4 text-lg font-extrabold text-ink">
+                Dans la même catégorie
+              </h3>
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {similar.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => show(p)}
+                      className="flex h-full w-full cursor-pointer flex-col gap-2 rounded-[16px] border border-line bg-white p-3 text-left transition-shadow duration-200 hover:shadow-soft"
+                    >
+                      <ProductImage
+                        src={p.image_url}
+                        thumbSrc={p.image_thumb_url}
+                        alt=""
+                        sizes="160px"
+                        width={160}
+                        height={160}
+                        className="aspect-square w-full object-contain"
+                      />
+                      <span className="line-clamp-2 text-sm font-bold text-ink">{p.name}</span>
+                      <span className="mt-auto text-sm font-extrabold text-primary">{formatPrice(productPricing(p).current)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
-
-          {/* Quantity + Add */}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 bg-gray-100 rounded-xl p-1 shadow-inner">
-              <button
-                onClick={() => setQty(Math.max(1, qty - 1))}
-                className="w-10 h-10 rounded-lg bg-white flex items-center justify-center text-gray-600 hover:text-red-500 transition-all font-bold text-lg shadow-sm"
-              >
-                −
-              </button>
-              <span className="w-10 text-center text-lg font-extrabold text-gray-800">{qty}</span>
-              <button
-                onClick={() => setQty(qty + 1)}
-                className="w-10 h-10 rounded-lg bg-white flex items-center justify-center text-gray-600 hover:text-green-500 transition-all font-bold text-lg shadow-sm"
-              >
-                +
-              </button>
-            </div>
-            <button
-              onClick={handleAdd}
-              className="flex-1 py-3 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-bold rounded-xl hover:shadow-lg hover:shadow-green-200 transition-all active:scale-95 text-sm flex items-center justify-center gap-2"
-            >
-              <span className="text-xs uppercase opacity-80 font-black">Ajouter au panier</span>
-              <span className="text-sm font-bold">{formatPrice(getEffectiveProductPrice(product) * qty)}</span>
-            </button>
-          </div>
         </div>
       </div>
     </div>

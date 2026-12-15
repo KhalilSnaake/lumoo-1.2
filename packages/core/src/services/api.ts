@@ -1,5 +1,5 @@
 import type { Order, OrderStatus, CreateOrderInput, PaymentMethod } from '../types';
-import { http, ApiError, type Wrapped } from '../lib/http';
+import { http, ApiError, type Paginated, type Wrapped } from '../lib/http';
 import { toOrder } from './mappers';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -62,13 +62,15 @@ export async function apiTrackOrder(orderId: string, deliveryCode?: string): Pro
   }
 }
 
-/**
- * Commandes visibles par l'utilisateur connecté : les siennes (client),
- * ou toutes (admin, via /admin/orders).
- */
-export async function apiGetOrders(scope: 'mine' | 'admin' = 'mine'): Promise<Order[]> {
-  const path = scope === 'admin' ? '/admin/orders' : '/orders';
-  const res = await http.get<{ data: any[] }>(path, { query: { per_page: 200 } });
+/** Commandes de la personne connectée. */
+export async function apiGetOrders(): Promise<Order[]> {
+  const res = await http.get<{ data: any[] }>('/orders', { query: { per_page: 200 } });
+  return res.data.map(toOrder);
+}
+
+/** Console : les 200 dernières commandes, tous clients confondus. */
+export async function apiGetAllOrders(): Promise<Order[]> {
+  const res = await http.get<{ data: any[] }>('/admin/orders', { query: { per_page: 200 } });
   return res.data.map(toOrder);
 }
 
@@ -122,6 +124,38 @@ export async function apiConfirmDelivery(
 }
 
 // ─── Administration des commandes ───
+
+export interface AdminOrdersQuery {
+  /** Commence à 1. */
+  page: number;
+  perPage: number;
+  status?: OrderStatus;
+  /** Numéro, nom ou téléphone du client. */
+  search?: string;
+  livreurId?: string;
+  /** Commandes confirmées ou en préparation sans livreur. */
+  withoutLivreur?: boolean;
+  /** Dates de commande incluses, au format AAAA-MM-JJ. */
+  from?: string;
+  to?: string;
+}
+
+/** Admin : une page de commandes, cherchées et filtrées par l'API sur tout l'historique. */
+export async function apiGetAdminOrdersPage(q: AdminOrdersQuery): Promise<{ orders: Order[]; total: number; pageCount: number }> {
+  const res = await http.get<Paginated<any>>('/admin/orders', {
+    query: {
+      page: q.page,
+      per_page: q.perPage,
+      status: q.status,
+      search: q.search?.trim() || undefined,
+      livreur_id: q.livreurId || undefined,
+      without_livreur: q.withoutLivreur ? 1 : undefined,
+      from: q.from || undefined,
+      to: q.to || undefined,
+    },
+  });
+  return { orders: res.data.map(toOrder), total: res.meta.total, pageCount: res.meta.last_page };
+}
 
 export async function apiUpdateOrderStatus(orderId: string, status: OrderStatus): Promise<Order | null> {
   const res = await http.patch<Wrapped<any>>(`/admin/orders/${encodeURIComponent(orderId)}/status`, { status });
@@ -202,6 +236,53 @@ export async function apiGetStats(): Promise<DashboardStats> {
     todayOrders: d.today_orders,
     todayRevenue: d.today_revenue,
     byStatus: d.by_status ?? {},
+  };
+}
+
+export interface PeriodTotals {
+  orders: number;
+  revenue: number;
+  delivered: number;
+  cancelled: number;
+  averageBasket: number;
+  newClients: number;
+}
+
+/** Bilan d'une période (tableau de bord admin). L'argent exclut les commandes annulées. */
+export interface PeriodReport {
+  totals: PeriodTotals;
+  /** Période précédente de même durée. */
+  previous: PeriodTotals;
+  byStatus: Record<OrderStatus, number>;
+  byDay: { date: string; orders: number; revenue: number }[];
+  topProducts: { productId: number | null; name: string; quantity: number; revenue: number }[];
+  couriers: { id: string; name: string; delivered: number; assigned: number }[];
+  byPaymentMethod: { paymentMethod: PaymentMethod; orders: number; revenue: number }[];
+  /** À traiter maintenant, quelle que soit la période. */
+  waiting: { toConfirm: number; withoutCourier: number };
+}
+
+const toTotals = (t: any): PeriodTotals => ({
+  orders: t.orders,
+  revenue: t.revenue,
+  delivered: t.delivered,
+  cancelled: t.cancelled,
+  averageBasket: t.average_basket,
+  newClients: t.new_clients,
+});
+
+/** `from` et `to` inclus, au format AAAA-MM-JJ (un an maximum). */
+export async function apiGetPeriodReport(from: string, to: string, signal?: AbortSignal): Promise<PeriodReport> {
+  const { data: d } = await http.get<Wrapped<any>>('/admin/reports', { query: { from, to }, signal });
+  return {
+    totals: toTotals(d.totals),
+    previous: toTotals(d.previous),
+    byStatus: d.by_status,
+    byDay: d.by_day,
+    topProducts: d.top_products.map((p: any) => ({ productId: p.product_id, name: p.name, quantity: p.quantity, revenue: p.revenue })),
+    couriers: d.couriers,
+    byPaymentMethod: d.by_payment_method.map((m: any) => ({ paymentMethod: m.payment_method, orders: m.orders, revenue: m.revenue })),
+    waiting: { toConfirm: d.waiting.to_confirm, withoutCourier: d.waiting.without_courier },
   };
 }
 

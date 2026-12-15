@@ -4,6 +4,13 @@ return [
     // Adresse du site (lien des emails « mot de passe oublié » côté web).
     'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
 
+    // Adresses de la console d'administration, séparées par des virgules. Sans réglage : les adresses
+    // « office.… » déjà autorisées dans CORS_ALLOWED_ORIGINS (cas de la production).
+    'admin_origins' => array_values(array_filter(
+        array_map(fn ($o) => strtolower(rtrim(trim($o), '/')), explode(',', (string) (env('ADMIN_ORIGINS') ?: env('CORS_ALLOWED_ORIGINS', '')))),
+        fn ($o) => $o !== '' && (env('ADMIN_ORIGINS') || str_contains($o, '://office.')),
+    )),
+
     // Lien profond de l'application mobile pour la réinitialisation du mot de passe.
     'mobile_reset_url' => env('MOBILE_RESET_URL', 'lumoo://reset-password'),
 

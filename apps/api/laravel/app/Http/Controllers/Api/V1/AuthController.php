@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Support\AdminConsole;
 use App\Support\AddressBook;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
@@ -541,6 +542,14 @@ class AuthController extends Controller
 
     private function startSession(Request $request, User $user, int $status = 200): JsonResponse
     {
+        // Navigateur : un administrateur n'ouvre de session que dans la console, et la console n'accepte
+        // que lui. (L'application mobile, elle, demande un jeton : device_name.)
+        if (! $request->filled('device_name') && AdminConsole::enforced() && $user->isAdmin() !== AdminConsole::isRequest($request)) {
+            abort(403, $user->isAdmin()
+                ? "Les administrateurs se connectent depuis la console d'administration."
+                : 'Cet espace est réservé aux administrateurs.');
+        }
+
         $payload = ['user' => new UserResource($user)];
         // Preuve « appareil connu » (DeviceTrust) : champ pour l'application, cookie HttpOnly pour le site.
         $proof = DeviceTrust::issue($user);

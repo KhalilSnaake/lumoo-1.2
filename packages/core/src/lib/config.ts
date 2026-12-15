@@ -18,11 +18,13 @@ export interface CoreConfig {
   storage?: AsyncStorageLike;
   /** Nom de l'appareil envoyé à la connexion en mode 'token' (ex. "android"). */
   deviceName?: string;
+  /** Nom du cookie CSRF en mode 'cookie'. Défaut : XSRF-TOKEN ; la console d'administration a le sien. */
+  csrfCookie?: string;
   /** Délai max d'une requête, en ms. Défaut : 20 s (réseaux lents). */
   timeoutMs?: number;
 }
 
-let config: Required<Pick<CoreConfig, 'apiUrl' | 'authMode' | 'timeoutMs'>> &
+let config: Required<Pick<CoreConfig, 'apiUrl' | 'authMode' | 'timeoutMs' | 'csrfCookie'>> &
   Pick<CoreConfig, 'storage' | 'deviceName'> | null = null;
 
 export function initCore(cfg: CoreConfig): void {
@@ -35,6 +37,7 @@ export function initCore(cfg: CoreConfig): void {
     apiUrl: cfg.apiUrl.replace(/\/+$/, ''),
     authMode: cfg.authMode,
     timeoutMs: cfg.timeoutMs ?? 20_000,
+    csrfCookie: cfg.csrfCookie ?? 'XSRF-TOKEN',
     storage: cfg.storage,
     deviceName: cfg.deviceName,
   };

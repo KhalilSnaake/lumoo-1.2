@@ -39,12 +39,8 @@ export async function apiGetProductsPage(
   };
 }
 
-/**
- * Catalogue complet. `admin: true` inclut les produits non publiés (réservé à l'admin).
- * Parcourt toutes les pages de l'API.
- */
-export async function apiGetAllProducts(admin = false): Promise<Product[]> {
-  const path = admin ? '/admin/products' : '/products';
+/** Catalogue complet : parcourt toutes les pages de l'API. */
+async function getEveryProduct(path: string): Promise<Product[]> {
   const all: Product[] = [];
   for (let page = 1; ; page++) {
     const res = await http.get<Paginated<any>>(path, { query: { page, per_page: 100 } });
@@ -53,6 +49,12 @@ export async function apiGetAllProducts(admin = false): Promise<Product[]> {
   }
   return all;
 }
+
+/** Produits publiés. */
+export const apiGetAllProducts = (): Promise<Product[]> => getEveryProduct('/products');
+
+/** Console : tous les produits, non publiés compris. */
+export const apiGetAdminProducts = (): Promise<Product[]> => getEveryProduct('/admin/products');
 
 export async function apiGetProduct(id: number): Promise<Product> {
   const res = await http.get<Wrapped<any>>(`/products/${id}`);
@@ -96,9 +98,15 @@ export async function apiDeleteCategory(id: number): Promise<void> {
 
 // ─── Publicités ───
 
-/** `admin: true` inclut les publicités désactivées. */
-export async function apiGetAds(admin = false): Promise<Ad[]> {
-  const res = await http.get<{ data: any[] }>(admin ? '/admin/ads' : '/ads');
+/** Publicités actives. */
+export async function apiGetAds(): Promise<Ad[]> {
+  const res = await http.get<{ data: any[] }>('/ads');
+  return res.data.map(toAd);
+}
+
+/** Console : toutes les publicités, désactivées comprises. */
+export async function apiGetAdminAds(): Promise<Ad[]> {
+  const res = await http.get<{ data: any[] }>('/admin/ads');
   return res.data.map(toAd);
 }
 

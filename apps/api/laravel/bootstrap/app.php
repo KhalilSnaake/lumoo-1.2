@@ -1,7 +1,10 @@
 <?php
 
+use App\Http\Middleware\EnsureConsoleSeparation;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\EnsureUserIsNotBlocked;
+use App\Http\Middleware\UseConsoleSession;
+use App\Http\Middleware\VerifyCsrfToken;
 use App\Support\DeviceTrust;
 use App\Support\WaitDelay;
 use Illuminate\Auth\AuthenticationException;
@@ -9,6 +12,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
@@ -26,6 +30,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Le site web (même site que l'API) s'authentifie par cookie de session Sanctum ;
         // l'application mobile par jeton. Les deux passent par le garde « sanctum ».
         $middleware->statefulApi();
+        // Console d'administration (office.<domaine>) : session et jeton CSRF à elle (App\Support\AdminConsole).
+        $middleware->prepend(UseConsoleSession::class);
+        $middleware->web(replace: [PreventRequestForgery::class => VerifyCsrfToken::class]);
         $middleware->throttleApi('api');
         // Preuve « appareil connu » : déjà chiffrée et authentifiée par DeviceTrust (Crypt), lue aussi
         // sur les requêtes non « stateful » (où EncryptCookies ne passe pas).
@@ -44,10 +51,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => EnsureRole::class,
             'not_blocked' => EnsureUserIsNotBlocked::class,
+            'console' => EnsureConsoleSeparation::class,
         ]);
         // Compte bloqué et rôle vérifiés AVANT la liaison des modèles ({user}, {product}…) :
         // sinon un non-admin recevrait 404 au lieu de 403 et pourrait sonder les identifiants existants.
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureUserIsNotBlocked::class);
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureConsoleSeparation::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureRole::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

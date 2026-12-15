@@ -35,7 +35,7 @@ clé privée de déploiement, `APP_KEY`, mot de passe de la base. Donc :
 | VPS | LWS, `vps127779.serveur-vps.net`, IP **78.24.249.88**, connexion `root` par clé SSH seulement |
 | Code | `/opt/lumoo` (clone de github.com/KhalilSnaake/lumoo-1.2, branche **main**), propriétaire `deploy` |
 | Conteneurs | `apps/api/docker-compose.yml` + `docker-compose.prod.yml` : php, queue, nginx, database (PostgreSQL), redis, **caddy** |
-| HTTPS | Caddy (`deploy/Caddyfile`) : certificats Let's Encrypt automatiques. Boutique sur `<domaine>`, API sur `api.<domaine>`, espace admin direct sur `office.<domaine>` (même boutique, noindex), `www` redirigé. Caddy est redémarré par `deploy.sh` quand le Caddyfile change |
+| HTTPS | Caddy (`deploy/Caddyfile`) : certificats Let's Encrypt automatiques. Boutique sur `<domaine>`, API sur `api.<domaine>`, console d'administration sur `office.<domaine>` (application à part `apps/admin`, dossier `_console` de la livraison, noindex, CSP ; `ADMIN_ORIGINS` sinon l'adresse `office.` de `CORS_ALLOWED_ORIGINS` dans `laravel/.env`), `www` redirigé. Caddy est redémarré par `deploy.sh` quand le Caddyfile change |
 | Boutique | `/opt/lumoo-web/current` → `releases/<date>` (3 dernières versions gardées) |
 | Réglages | `apps/api/.env` (Docker : mot de passe base, domaine) et `apps/api/laravel/.env` (Laravel) — **jamais dans git** |
 | Mise en ligne | GitHub Actions `.github/workflows/deploy.yml` : push sur `main` → tests → `ssh deploy@VPS "deploy <sha>"` |

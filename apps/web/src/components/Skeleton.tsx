@@ -30,31 +30,15 @@ export function repeat(count: number, render: (i: number) => ReactNode) {
 /** Carte produit de l'accueil (ProductCard). */
 export function ProductCardSkeleton() {
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden flex flex-col shadow-sm">
-      <Skeleton className="h-44 w-full" />
-      <div className="p-4 flex flex-col gap-2.5 flex-1">
+    <div className="flex flex-col overflow-hidden rounded-[20px] border border-line bg-white p-2 sm:p-2.5">
+      <Skeleton className="aspect-[6/5] w-full rounded-[14px]" />
+      <div className="flex flex-1 flex-col gap-2.5 p-3 sm:p-4">
         <Skeleton className="h-4 w-4/5 rounded-full" />
-        <Skeleton className="h-3 w-1/2 rounded-full" />
-        <div className="mt-auto pt-3 flex items-center justify-between">
-          <Skeleton className="h-5 w-16 rounded-full" />
-          <Skeleton className="h-10 w-10 rounded-xl" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Carte du carrousel « Produits populaires ». */
-export function PopularCardSkeleton() {
-  return (
-    <div className="flex-shrink-0 w-52 bg-white rounded-2xl border border-gray-100 overflow-hidden">
-      <Skeleton className="h-36 w-full" />
-      <div className="p-3 flex flex-col gap-2">
-        <Skeleton className="h-4 w-3/4 rounded-full" />
-        <Skeleton className="h-3 w-1/2 rounded-full" />
-        <div className="pt-2 flex items-center justify-between">
-          <Skeleton className="h-5 w-14 rounded-full" />
-          <Skeleton className="h-9 w-9 rounded-xl" />
+        <Skeleton className="h-4 w-3/5 rounded-full" />
+        <Skeleton className="h-3 w-1/3 rounded-full" />
+        <div className="mt-auto flex items-center justify-between pt-2">
+          <Skeleton className="h-5 w-20 rounded-full" />
+          <Skeleton className="h-11 w-11 rounded-[12px] sm:h-12 sm:w-12" />
         </div>
       </div>
     </div>

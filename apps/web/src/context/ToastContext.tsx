@@ -1,3 +1,4 @@
+import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
 import { createContext, useContext, useState, useCallback, type ReactNode } from 'react';
 
 export interface Toast {
@@ -20,7 +21,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const showToast = useCallback((message: string, type: Toast['type'] = 'success') => {
     const id = ++toastId;
-    setToasts(prev => [...prev, { id, message, type }]);
+    // Un seul message à la fois : le nouveau remplace l'ancien (pas de pile qui masque la page).
+    setToasts([{ id, message, type }]);
     setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
     }, 3000);
@@ -29,20 +31,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ toasts, showToast }}>
       {children}
-      {/* Toast Container */}
-      <div className="fixed top-20 right-4 z-[60] space-y-2 pointer-events-none">
+      {/* Mobile : en bas, au-dessus de la barre du panier. Ordinateur : en haut à droite, sous l'en-tête. */}
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-4 bottom-[calc(96px+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 lg:inset-x-auto lg:bottom-auto lg:right-6 lg:top-[96px] lg:items-end"
+      >
         {toasts.map(toast => (
           <div
             key={toast.id}
-            className={`pointer-events-auto flex items-center gap-2 px-4 py-3 rounded-xl shadow-2xl text-sm font-semibold animate-slide-in max-w-xs ${
-              toast.type === 'success' ? 'bg-green-600 text-white' :
-              toast.type === 'error' ? 'bg-red-600 text-white' :
-              'bg-gray-800 text-white'
+            role={toast.type === 'error' ? 'alert' : 'status'}
+            className={`pointer-events-auto flex max-w-sm animate-slide-up items-center gap-2.5 rounded-[14px] px-4 py-3 text-[0.9375rem] font-semibold text-white shadow-lift ${
+              toast.type === 'success' ? 'bg-primary' :
+              toast.type === 'error' ? 'bg-error' :
+              'bg-ink'
             }`}
           >
-            <span>
-              {toast.type === 'success' ? '✅' : toast.type === 'error' ? '❌' : 'ℹ️'}
-            </span>
+            {toast.type === 'success' ? <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0 text-brand-lime" />
+              : toast.type === 'error' ? <AlertCircle aria-hidden="true" className="h-5 w-5 shrink-0" />
+              : <Info aria-hidden="true" className="h-5 w-5 shrink-0" />}
             <span>{toast.message}</span>
           </div>
         ))}

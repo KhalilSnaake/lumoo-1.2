@@ -37,16 +37,22 @@ www.{$LUMOO_DOMAIN} {
 	header @page Cache-Control "no-cache"
 
 	try_files {path} /index.html
-	file_server
+	# La console est dans la même livraison (_console) mais n'est jamais servie par la boutique.
+	file_server {
+		hide _console
+	}
 }
 
-# Administration : la même boutique, qui ouvre directement l'espace admin (voir apps/web/src/App.tsx).
-# Pas de référencement. L'accès reste contrôlé par l'API (rôle admin).
+# Console d'administration : application à part (apps/admin, npm run build:admin), pas de référencement.
+# Sa session est distincte de celle de la boutique, et l'API n'accepte les routes /admin que depuis
+# cette adresse (App\Support\AdminConsole). Content-Security-Policy : la page n'exécute que ses propres
+# fichiers et ne parle qu'à notre API.
 office.{$LUMOO_DOMAIN} {
 	import securite
 	header X-Frame-Options "DENY"
 	header X-Robots-Tag "noindex, nofollow"
-	root * /srv/web/current
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; connect-src 'self' https://api.{$LUMOO_DOMAIN}; frame-src blob: https://api.{$LUMOO_DOMAIN}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	root * /srv/web/current/_console
 	encode zstd gzip
 
 	@assets path /assets/*

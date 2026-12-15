@@ -1,0 +1,129 @@
+import { getEffectiveProductPrice, hasPromoPrice, type Product } from '@lumoo/core';
+
+/**
+ * Prix en francs CFA, format malien : « 25 000 F CFA ». Un seul formateur pour tout le site.
+ * Intl (devise XOF) donne le bon montant ; ses espaces fines (U+202F), presque invisibles dans
+ * certaines polices (« FCFA »), sont remplacées par des espaces insécables normales.
+ */
+const xof = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'XOF', maximumFractionDigits: 0 });
+
+export function formatPrice(amount: number): string {
+  return xof.format(Number.isFinite(amount) ? amount : 0).replace(/[  ]/g, ' ');
+}
+
+export interface ProductPricing {
+  /** Prix payé (promo comprise). */
+  current: number;
+  /** Prix barré, seulement si la promo est valide (inférieure au prix normal). */
+  original: number | null;
+  /** Réduction en %, arrondie, seulement en promo. */
+  discountPercent: number | null;
+}
+
+export function productPricing(product: Pick<Product, 'price' | 'promo_price'>): ProductPricing {
+  const promo = hasPromoPrice(product);
+  const current = getEffectiveProductPrice(product);
+  return {
+    current,
+    original: promo ? product.price : null,
+    discountPercent: promo && product.price > 0 ? Math.round((1 - current / product.price) * 100) : null,
+  };
+}
+
+/**
+ * Conditionnement tel que saisi par l'admin (« Sac », « boite », « Boîte  »…) : espaces superflus
+ * retirés, première lettre en majuscule (« Sachet »). Rien d'inventé : vide si absent.
+ */
+export function formatUnit(unit: string | null | undefined): string {
+  const u = (unit ?? '').replace(/\s+/g, ' ').trim();
+  if (!u) return '';
+  return u.charAt(0).toLocaleUpperCase('fr-FR') + u.slice(1);
+}
+
+const ALLOWED_TAGS = new Set(['P', 'BR', 'UL', 'OL', 'LI', 'STRONG', 'B', 'EM', 'I', 'U']);
+
+/** Caractères invisibles (zéro-largeur, BOM) et ponctuation isolée en tête, saisis par erreur. */
+function tidy(text: string): string {
+  return text.replace(/[​-‍﻿]/g, '').replace(/^[\s.·•,;:-]+/, '');
+}
+
+/**
+ * Description produit en HTML sûr : seules quelques balises de mise en forme sont gardées, sans
+ * aucun attribut (pas de lien, d'image, de script ni de style). Le texte est recopié en nœuds
+ * texte, donc jamais interprété comme du HTML.
+ */
+export function sanitizeDescription(raw: string | null | undefined): string {
+  const source = tidy(raw ?? '');
+  if (!source.trim() || typeof DOMParser === 'undefined') return '';
+  const parsed = new DOMParser().parseFromString(`<div>${source}</div>`, 'text/html');
+  const out = document.createElement('div');
+
+  const copy = (from: Node, to: Node) => {
+    from.childNodes.forEach((node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        to.appendChild(document.createTextNode(node.textContent ?? ''));
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        const el = node as Element;
+        if (['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'TEMPLATE'].includes(el.tagName)) return;
+        if (ALLOWED_TAGS.has(el.tagName)) {
+          const clean = document.createElement(el.tagName.toLowerCase());
+          copy(el, clean);
+          to.appendChild(clean);
+        } else {
+          copy(el, to); // balise non autorisée : on garde seulement son texte
+        }
+      }
+    });
+  };
+  copy(parsed.body.firstChild ?? parsed.body, out);
+  return out.innerHTML.trim();
+}
+
+/** Description en texte brut (cartes, attributs alt, recherche). */
+export function plainDescription(raw: string | null | undefined): string {
+  const source = tidy(raw ?? '');
+  if (!source) return '';
+  if (typeof DOMParser === 'undefined') return source.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  const text = new DOMParser().parseFromString(source.replace(/<(br|\/p|\/li)\b[^>]*>/gi, ' $&'), 'text/html').body.textContent ?? '';
+  return tidy(text.replace(/\s+/g, ' ').trim());
+}
+
+/** Recherche insensible aux accents et à la casse. */
+export function normalizeSearch(text: string): string {
+  return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('fr-FR').trim();
+}
+
+/** Nom de la catégorie d'un produit (l'API renvoie un objet, l'ancien format une chaîne). */
+export function categoryName(product: Pick<Product, 'category'>): string {
+  const c = product.category;
+  if (!c) return '';
+  return typeof c === 'string' ? c : c.name ?? '';
+}
+
+/** Étiquettes saisies par l'admin (« Frais, Local ») en liste. */
+export function productLabels(product: Pick<Product, 'labels'>): string[] {
+  return (product.labels ?? '')
+    .split(',')
+    .map((l) => l.trim())
+    .filter(Boolean);
+}
+
+export function productMatches(product: Product, query: string): boolean {
+  const q = normalizeSearch(query);
+  if (!q) return true;
+  const haystack = normalizeSearch(
+    [product.name, categoryName(product), product.unit, product.labels ?? '', plainDescription(product.description)].join(' '),
+  );
+  return q.split(/\s+/).every((word) => haystack.includes(word));
+}
+
+/**
+ * Produit commandable : même règle qu'avant la refonte (indicateur « en stock » de l'admin).
+ * La quantité en stock n'est pas contrôlée par l'API à la commande, on ne l'impose donc pas ici.
+ */
+export function isAvailable(product: Pick<Product, 'inStock'>): boolean {
+  return product.inStock !== false;
+}
+
+/** Plafond par article, identique à celui du panier (CartContext). */
+export const MAX_CART_QUANTITY = 999;

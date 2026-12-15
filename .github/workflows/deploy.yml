@@ -47,7 +47,7 @@ jobs:
           php artisan test
 
   web:
-    name: Tests et construction de la boutique
+    name: Tests et construction de la boutique et de la console
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,12 +61,22 @@ jobs:
         run: npm run test:core
       - name: Vérification des types (site)
         run: npm run typecheck --workspace apps/web
+      - name: Vérification des types (console d'administration)
+        run: npm run typecheck --workspace apps/admin
       - name: Construction
         if: vars.LUMOO_DOMAIN != ''
         env:
           VITE_API_URL: https://api.${{ vars.LUMOO_DOMAIN }}
+          VITE_SHOP_URL: https://${{ vars.LUMOO_DOMAIN }}
         run: |
           npm run build:web
+          npm run build:admin
+          # La boutique ne doit contenir aucun code d'administration.
+          if grep -rqE "/admin/|XSRF-TOKEN-CONSOLE" apps/web/dist/assets; then
+            echo "Code d'administration trouvé dans la boutique : mise en ligne refusée."; exit 1
+          fi
+          # Une seule livraison : la console dans _console, servie uniquement par office.<domaine>.
+          cp -r apps/admin/dist apps/web/dist/_console
           tar czf web.tgz -C apps/web/dist .
       - uses: actions/upload-artifact@v4
         if: vars.LUMOO_DOMAIN != ''
@@ -100,8 +110,9 @@ jobs:
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
           # La clé ne peut lancer que « deploy <sha> » sur le serveur (deploy/ci-entry.sh).
           ssh -i ~/.ssh/lumoo -o StrictHostKeyChecking=yes "deploy@$VPS_HOST" "deploy $GITHUB_SHA" < web.tgz
-      - name: Boutique et API en ligne ?
+      - name: Boutique, console et API en ligne ?
         run: |
           curl -fsS --max-time 20 -o /dev/null "https://${{ vars.LUMOO_DOMAIN }}/"
           curl -fsS --max-time 20 "https://api.${{ vars.LUMOO_DOMAIN }}/api/v1/payment-methods" > /dev/null
+          curl -fsS --max-time 20 "https://office.${{ vars.LUMOO_DOMAIN }}/" | grep -q "Console Lumoo"
           echo "En ligne : https://${{ vars.LUMOO_DOMAIN }}"

@@ -65,7 +65,7 @@ function readCookie(name: string): string | null {
 
 let csrfPromise: Promise<void> | null = null;
 async function ensureCsrfCookie(force = false): Promise<void> {
-  if (!force && readCookie('XSRF-TOKEN')) return;
+  if (!force && readCookie(getConfig().csrfCookie)) return;
   if (!csrfPromise) {
     const { apiUrl } = getConfig();
     csrfPromise = fetch(`${apiUrl}/sanctum/csrf-cookie`, {
@@ -119,7 +119,7 @@ async function send<T>(method: Method, path: string, opts: RequestOptions = {}, 
   if (cfg.authMode === 'cookie') {
     if (method !== 'GET') {
       await ensureCsrfCookie();
-      const xsrf = readCookie('XSRF-TOKEN');
+      const xsrf = readCookie(cfg.csrfCookie);
       if (xsrf) headers['X-XSRF-TOKEN'] = xsrf;
     }
   } else {

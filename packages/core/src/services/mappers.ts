@@ -133,7 +133,7 @@ export function toOrder(r: Row): Order {
     updatedAt: r.updated_at,
     // Le fichier est privé : on ne garde qu'un repère « une preuve existe ».
     // Le lien d'affichage, temporaire, s'obtient avec apiGetPaymentProofUrl(orderId).
-    paymentProofUrl: r.has_payment_proof ? `/admin/orders/${r.id}/payment-proof` : null,
+    paymentProofUrl: r.has_payment_proof ? `preuve:${r.id}` : null,
     paymentProofFileName: r.payment_proof_file_name ?? null,
     paymentProofUploadedAt: r.payment_proof_uploaded_at ?? null,
     paidAt: r.paid_at ?? null,

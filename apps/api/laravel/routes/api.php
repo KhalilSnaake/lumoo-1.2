@@ -80,7 +80,7 @@ Route::middleware(['signed', 'throttle:email-confirm'])->group(function () {
 });
 
 // ─── Connecté (session web ou jeton mobile) ──────────────────────────────────
-Route::middleware(['auth:sanctum', 'not_blocked'])->group(function () {
+Route::middleware(['auth:sanctum', 'not_blocked', 'console'])->group(function () {
     Route::prefix('auth')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::patch('/me', [AuthController::class, 'updateMe']);
@@ -124,6 +124,7 @@ Route::middleware(['auth:sanctum', 'not_blocked'])->group(function () {
     });
 
     // ─── Admin ───────────────────────────────────────────────────────────────
+    // Seulement depuis la console (office.<domaine>) : voir EnsureConsoleSeparation.
     Route::middleware('role:admin')->prefix('admin')->group(function () {
         Route::get('/products', [Admin\ProductController::class, 'index']);
         Route::post('/products', [Admin\ProductController::class, 'store']);
@@ -152,6 +153,7 @@ Route::middleware(['auth:sanctum', 'not_blocked'])->group(function () {
         Route::delete('/orders/{id}/payment-proof', [Admin\PaymentProofController::class, 'destroy']);
 
         Route::get('/stats', Admin\StatsController::class);
+        Route::get('/reports', Admin\ReportController::class);
 
         Route::get('/messages', [Admin\MessageController::class, 'index']);
         Route::patch('/messages/{message}', [Admin\MessageController::class, 'update']);

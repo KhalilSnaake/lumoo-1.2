@@ -1,4 +1,5 @@
 import { useEffect, useState, type ImgHTMLAttributes } from 'react';
+import { ShoppingBasket } from 'lucide-react';
 
 type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> & {
   src?: string | null;
@@ -33,9 +34,9 @@ export default function ProductImage({ src, alt = '', className = '', onFallback
         role={alt ? 'img' : undefined}
         aria-label={alt || undefined}
         aria-hidden={alt ? undefined : true}
-        className={`${className} flex items-center justify-center bg-gradient-to-br from-green-50 to-emerald-100 ${fallbackSize}`}
+        className={`${className} flex flex-col items-center justify-center gap-1 bg-cream text-primary/45 ${fallbackSize}`}
       >
-        <span aria-hidden="true">🛒</span>
+        <ShoppingBasket aria-hidden="true" className="h-[1.25em] w-[1.25em]" strokeWidth={1.5} />
       </div>
     );
   }

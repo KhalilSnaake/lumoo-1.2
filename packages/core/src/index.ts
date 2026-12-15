@@ -5,6 +5,10 @@ export type { AsyncStorageLike } from './lib/storage';
 export { ApiError, errorMessage, onUnauthorized } from './lib/http';
 export type { FieldErrors } from './lib/http';
 
+// Administration : appelée seulement par la console (apps/admin)
+export { enableAdminApi } from './admin';
+export type { AdminApi } from './admin';
+
 // Types métier
 export * from './types';
 

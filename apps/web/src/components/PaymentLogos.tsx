@@ -1,23 +1,26 @@
 export const OrangeMoneyLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-  <div className={`${className} bg-black rounded-lg flex items-center justify-center p-0 shadow-sm border border-gray-800`}>
-    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048" width="60" height="60" preserveAspectRatio="xMidYMid">
+  <span className={`${className} bg-black rounded-lg flex items-center justify-center p-0 shadow-sm border border-gray-800`}>
+    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048" className="h-full w-full" preserveAspectRatio="xMidYMid">
       <path transform="translate(0,0)" fill="rgb(255,255,255)" d="M 0 0 L 2048 0 L 2048 2048 L 0 2048 L 0 0 z" />
       <path transform="translate(0,0)" fill="rgb(254,103,0)" d="M 1714.11 638.394 C 1773.08 630.984 1826.53 680.097 1825.27 739.755 C 1824.24 789.069 1798.65 808.6 1766.27 840.878 L 1702.05 904.964 L 1442.34 1165.18 L 1589.4 1164.98 C 1608.52 1164.97 1628.06 1165.2 1647.15 1164.98 C 1680.25 1164.6 1705.77 1169.57 1730.17 1193.47 C 1749.51 1212.41 1760.59 1238.23 1761 1265.3 C 1761.14 1292.72 1750.27 1319.05 1730.84 1338.39 C 1695.72 1373.42 1655.61 1368.28 1610.06 1368.29 L 1525.28 1368.3 L 1207.56 1368.25 C 1175.51 1367.78 1151.77 1362.9 1127.42 1340.29 C 1106.7 1321.06 1095.93 1294.65 1095.76 1266.51 C 1095.54 1229.3 1095.61 1191.88 1095.63 1154.59 L 1095.67 948.869 L 1095.59 847.665 C 1095.56 832.51 1094.71 802.03 1096.91 788.001 C 1100.25 767.279 1109.78 748.053 1124.26 732.855 C 1163.26 692.499 1229.14 692.393 1268.85 731.857 C 1282 744.712 1291.26 761.02 1295.54 778.903 C 1299.76 797.145 1298.21 846.455 1298.21 867.852 L 1298.25 1021.25 C 1327.06 993.945 1356.8 962.591 1385.11 934.266 L 1562.1 757.256 L 1624.39 694.914 C 1653.46 665.791 1670.64 642.816 1714.11 638.394 z" />
       <path transform="translate(0,0)" fill="rgb(0,0,0)" d="M 410.545 703.399 C 423.621 702.11 451.224 703.04 465.713 703.079 L 568.806 703.161 L 882.939 702.935 C 911.065 703.157 935.21 712.217 955.339 732.095 C 988.594 764.936 984.814 807.675 984.809 850.095 L 984.748 941.359 C 984.732 1044.01 984.852 1146.69 984.747 1249.36 C 984.71 1285.58 980.456 1312.93 953.406 1339.43 C 933.866 1358.57 907.997 1368.16 880.52 1367.51 C 853.492 1367.08 827.759 1355.86 809.061 1336.34 C 771.326 1296.27 782.611 1236.97 781.722 1185.48 C 780.957 1141.08 780.733 1093.85 781.984 1049.53 C 726.129 1103.6 670.355 1160.67 615.296 1215.75 L 490.309 1340.98 C 481.822 1349.51 473.385 1358.18 464.797 1366.61 C 431.382 1399.42 409.03 1431.47 357.717 1432.56 C 330.47 1432.88 304.199 1422.42 284.635 1403.45 C 265.571 1384.44 254.847 1358.63 254.826 1331.7 C 254.603 1282.84 282.083 1261.37 313.616 1229.9 L 380.647 1162.98 L 637.809 905.579 C 619.836 904.282 594.365 904.978 576.083 904.968 L 467.155 904.974 C 447.891 904.998 415.766 906.181 398.184 902.613 C 383.155 899.542 369.086 892.902 357.163 883.252 C 312.885 848.061 307.007 782 342.772 738.547 C 359.722 718.199 384.149 705.532 410.545 703.399 z" />
     </svg>
-  </div>
+  </span>
 );
 
 export const MoovMoneyLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-  <div className={`${className} bg-[#005CA9] rounded-lg flex flex-col items-center justify-center p-0.5 shadow-sm border border-blue-400`}>
-    <div className="text-[7px] font-black text-white italic -mb-1 tracking-tighter uppercase">Moov</div>
-    <div className="text-[9px] font-black text-[#FF7900] uppercase">Money</div>
-  </div>
+  <span className={`${className} bg-[#005CA9] rounded-lg flex items-center justify-center shadow-sm border border-blue-400`}>
+    {/* Texte en SVG : il suit la taille du logo. */}
+    <svg viewBox="0 0 32 32" className="h-full w-full" fontWeight="900" textAnchor="middle">
+      <text x="16" y="13.5" fontSize="8" fontStyle="italic" fill="white">MOOV</text>
+      <text x="16" y="23" fontSize="9" textLength="28" lengthAdjust="spacingAndGlyphs" fill="#FF7900">MONEY</text>
+    </svg>
+  </span>
 );
 
 export const WaveLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-  <div className={`${className} bg-[#1DC1F2] rounded-lg flex items-center justify-center overflow-hidden shadow-sm border border-blue-300`}>
-    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1600" width="400" height="400" preserveAspectRatio="xMidYMid">
+  <span className={`${className} bg-[#1DC1F2] rounded-lg flex items-center justify-center overflow-hidden shadow-sm border border-blue-300`}>
+    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1600" className="h-full w-full" preserveAspectRatio="xMidYMid">
       <path transform="translate(0,0)" fill="rgb(28,200,253)" d="M 0 0 L 1600 0 L 1600 1600 L 0 1600 L 0 0 z" />
       <path transform="translate(0,0)" fill="rgb(0,0,0)" d="M 559.102 632.173 L 581.944 469.18 C 586.085 439.136 592.108 384.399 598.978 356.849 C 612.046 304.907 642.596 259.046 685.494 226.975 C 735.171 190.158 797.434 174.572 858.598 183.645 C 919.835 192.892 974.85 226.194 1011.44 276.162 C 1054.85 335.082 1056.32 396.971 1065.97 466.783 L 1092.49 656.871 L 1129.95 925.542 C 1135.84 967.937 1145.18 1021.71 1148.6 1063.64 C 1150.95 1091.23 1150.14 1119 1146.19 1146.41 C 1139.03 1191.65 1122.32 1234.84 1097.18 1273.13 C 1088.88 1285.78 1079.32 1297.19 1071.06 1309.39 C 1108.71 1333.73 1132.17 1376.88 1129.32 1421.86 C 1103.64 1420.32 1073.89 1420.93 1047.86 1420.92 L 923.062 1420.8 C 914.269 1420.79 869.92 1421.83 863.965 1420.25 C 845.364 1418.8 804.419 1420.1 784.027 1420.15 C 772.49 1421.48 755.237 1421.05 743.317 1421.01 L 680.116 1420.82 C 628.229 1420.8 569.315 1422.39 517.874 1420.9 C 513.262 1375.4 543.014 1333.34 578.291 1307.73 L 577.77 1306.76 C 572.519 1297.21 562.572 1285.53 556.377 1276.01 C 545.037 1258.59 534.491 1238.89 526.912 1219.59 C 508.971 1174.35 501.034 1125.77 503.646 1077.17 C 505.175 1049.24 510.614 1019.98 513.602 992.034 C 515.236 976.759 517.681 963.554 516.957 947.887 C 516.185 934.071 513.297 920.455 508.392 907.516 C 497.488 878.713 478.482 861.991 457.429 841.021 L 387.181 770.735 C 371.976 755.408 355.142 740.08 341.694 723.257 C 289.714 658.064 306.354 556.009 377.097 511.712 C 390.973 503.024 410.115 503.614 422.547 513.957 C 462.374 547.095 500.868 581.826 540.224 615.534 C 546.47 620.884 553.208 626.521 559.102 632.173 z" />
       <path transform="translate(0,0)" fill="rgb(247,122,1)" d="M 863.965 1420.25 C 865.54 1394.36 869.099 1375.6 882.713 1352.53 C 900.549 1322.36 929.569 1300.44 963.471 1291.53 C 1002.7 1281.49 1037.15 1289.15 1071.06 1309.39 C 1108.71 1333.73 1132.17 1376.88 1129.32 1421.86 C 1103.64 1420.32 1073.89 1420.93 1047.86 1420.92 L 923.062 1420.8 C 914.269 1420.79 869.92 1421.83 863.965 1420.25 z" />
@@ -27,12 +30,12 @@ export const WaveLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
       <path transform="translate(0,0)" fill="rgb(254,254,254)" d="M 740.73 356.099 C 783.728 353.061 795.519 411.968 752.854 428.695 C 709.12 434.062 697.255 369.843 740.73 356.099 z" />
       <path transform="translate(0,0)" fill="rgb(254,254,254)" d="M 895.682 356.076 C 940.699 354.012 949.908 413.61 907.7 428.715 C 864.681 432.66 852.3 371.62 895.682 356.076 z" />
     </svg>
-  </div>
+  </span>
 );
 
 export const CashLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-  <div className={`${className} bg-green-600 rounded-lg flex items-center justify-center p-1 shadow-sm border border-green-400`}>
-    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 1143" width="400" height="400" preserveAspectRatio="xMidYMid">
+  <span className={`${className} bg-green-600 rounded-lg flex items-center justify-center p-1 shadow-sm border border-green-400`}>
+    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 1143" className="h-full w-full" preserveAspectRatio="xMidYMid">
       <path transform="translate(0,0)" fill="rgb(243,243,242)" d="M 0 0 L 2048 0 L 2048 1143 L 0 1143 L 0 0 z" />
       <path transform="translate(0,0)" fill="rgb(131,176,58)" d="M 131.278 69.4747 C 236.677 67.9852 345.536 69.4489 451.33 69.4524 L 1088.18 69.4624 L 1640.54 69.4456 L 1823.08 69.4258 C 1853.48 69.4204 1883.89 69.3304 1914.29 69.4077 C 1921.9 69.4271 1937.65 70.2151 1939.03 80.3989 C 1941.95 102.008 1940.77 125.439 1940.77 147.339 L 1940.77 274.951 L 1940.74 804.598 L 1940.8 936.163 C 1940.81 955.419 1940.91 974.688 1940.75 993.943 C 1940.63 1007.8 1940.63 1017.39 1925.05 1020.92 L 806.417 1021.07 L 358.86 1021.08 L 210.202 1021.09 C 183.799 1021.09 157.387 1021.18 130.989 1020.93 C 122.52 1020.89 114.156 1017.12 113.289 1007.66 C 111.223 985.12 112.114 961.004 112.115 938.354 L 112.118 794.703 L 112.138 267.862 L 112.13 148.652 C 112.124 128.58 111.721 108.452 112.438 88.4038 C 112.898 75.5394 119.169 70.9956 131.278 69.4747 z" />
       <path transform="translate(0,0)" fill="rgb(190,230,122)" d="M 148.109 105.428 L 1245.74 105.282 L 1676.2 105.253 C 1750.13 105.246 1831.38 103.608 1904.9 105.631 L 1904.85 985.34 L 896.528 985.149 L 412.258 985.154 C 324.5 985.157 235.678 984.434 147.979 985.412 C 147.196 929.675 147.817 872.579 147.815 816.689 L 147.813 502.252 L 147.804 249.016 C 147.795 201.874 147.07 152.38 148.109 105.428 z" />
@@ -45,17 +48,17 @@ export const CashLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
       <path transform="translate(0,0)" fill="rgb(131,176,58)" d="M 998.531 415.88 L 1001.01 416.314 C 1003 421.721 1001.8 480.419 1001.76 490.016 C 992.173 486.215 987.158 484.509 978.195 479.297 C 976.191 477.808 972.246 475.081 970.855 473.219 C 949.69 444.879 974.422 424.775 998.531 415.88 z" />
       <path transform="translate(0,0)" fill="rgb(131,176,58)" d="M 1054.76 580.221 C 1084.07 587.816 1108.15 615.823 1079.86 641.142 C 1070.03 647.931 1065.48 649.122 1054.31 652.436 C 1054.42 637.114 1054.41 621.791 1054.28 606.47 C 1054.24 599.685 1053.83 586.393 1054.76 580.221 z" />
     </svg>
-  </div>
+  </span>
 );
 
 /** Paiement en ligne NG Pay (Orange Money, Moov, Wave, Sama Money, carte) : icône carte + téléphone. */
 export const OnlinePayLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-  <div aria-hidden="true" className={`${className} rounded-lg bg-gradient-to-br from-green-500 to-emerald-600 flex items-center justify-center shadow-sm`}>
+  <span aria-hidden="true" className={`${className} rounded-lg bg-gradient-to-br from-green-500 to-emerald-600 flex items-center justify-center shadow-sm`}>
     <svg viewBox="0 0 24 24" className="w-[70%] h-[70%]" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <rect x="2" y="5" width="16" height="11" rx="2" />
       <path d="M2 9h16" />
       <rect x="14" y="10" width="8" height="12" rx="1.5" fill="rgb(5,150,105)" />
       <path d="M17 19h2" />
     </svg>
-  </div>
+  </span>
 );

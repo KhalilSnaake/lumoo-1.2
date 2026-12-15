@@ -13,25 +13,22 @@ import {
   needsClientName,
 } from '@lumoo/core';
 import { ToastProvider } from './context/ToastContext';
-import { ContactMessagesProvider } from './context/ContactMessagesContext';
 
 import Header from './components/Header';
-import HeroSection from './components/HeroSection';
+import HeroBanner from './components/HeroBanner';
 import ProductGrid from './components/ProductGrid';
 import CartSidebar from './components/CartSidebar';
 import CartBuilder from './components/CartBuilder';
-import FloatingCartButton from './components/FloatingCartButton';
-import WhatsAppButton from './components/WhatsAppButton';
-import PopularProducts from './components/PopularProducts';
-import Testimonials from './components/Testimonials';
+import MobileCartBar from './components/MobileCartBar';
+import TrustSection from './components/TrustSection';
+import { ListChecks } from 'lucide-react';
+import { formatPrice } from './utils/product';
 import Footer from './components/Footer';
 import AdBanner from './components/AdBanner';
 import LazyFallback from './components/LazyFallback';
 
 // Fenêtres chargées à la demande : leur code n'est téléchargé qu'à l'ouverture.
-// L'espace admin (et sa bibliothèque Excel) n'est ainsi jamais téléchargé par les clients.
-const AdminPanel = lazyWithReload(() => import('./components/AdminPanel'));
-const UserManagement = lazyWithReload(() => import('./components/UserManagement'));
+// L'administration n'est pas ici : c'est une application à part (apps/admin, office.<domaine>).
 const UserDashboard = lazyWithReload(() => import('./components/UserDashboard'));
 const AuthDialog = lazyWithReload(() => import('./components/AuthDialog'));
 const OrderTracker = lazyWithReload(() => import('./components/OrderTracker'));
@@ -44,12 +41,6 @@ const ClientNameDialog = lazyWithReload(() => import('./components/ClientNameDia
 
 const NAME_LATER_KEY = 'lumoo:name-later';
 
-// Sous-domaine de l'administration (office.lumoo.ml) et adresse de la boutique correspondante.
-const IS_OFFICE_HOST = window.location.hostname.startsWith('office.');
-const SHOP_URL = IS_OFFICE_HOST
-  ? `${window.location.protocol}//${window.location.host.replace(/^office\./, '')}/`
-  : '/';
-
 export default function App() {
   return (
     <ToastProvider>
@@ -61,9 +52,7 @@ export default function App() {
                 <AdProvider>
                   <CartProvider>
                     <OrderProvider>
-                      <ContactMessagesProvider>
-                        <MainApp />
-                      </ContactMessagesProvider>
+                      <MainApp />
                     </OrderProvider>
                   </CartProvider>
                 </AdProvider>
@@ -78,11 +67,9 @@ export default function App() {
 }
 
 function MainApp() {
-  const { user, authLoading, showAuth, setShowAuth, passwordRecovery, startPasswordRecovery } = useAuth();
+  const { user, showAuth, setShowAuth, passwordRecovery, startPasswordRecovery } = useAuth();
   const { products } = useProducts();
   const { categories } = useCategories();
-  const [showAdmin, setShowAdmin] = useState<string | boolean>(false);
-  const [showUsers, setShowUsers] = useState(false);
   const [showDashboard, setShowDashboard] = useState<string | boolean>(false);
   const [showTracker, setShowTracker] = useState(false);
   const [showContactForm, setShowContactForm] = useState(false);
@@ -135,94 +122,61 @@ function MainApp() {
     cleanParam('delete-account');
   };
 
-  // office.lumoo.ml : même site, mais l'espace admin s'ouvre directement (connexion d'abord si besoin).
-  // Le contrôle d'accès reste fait par l'API (rôle admin) : le sous-domaine n'est qu'un raccourci.
+  // Lien direct /#produits : le catalogue arrive après le premier affichage. Une fois les
+  // produits chargés, on recale la page sur le catalogue (sous l'en-tête collant).
+  const productsReady = products.length > 0;
   useEffect(() => {
-    if (!IS_OFFICE_HOST || authLoading) return;
-    if (!user) setShowAuth(true);
-    else if (user.role === 'admin') setShowAdmin((current) => current || true);
-  }, [authLoading, user, setShowAuth]);
-
-  const closeAdmin = () => {
-    if (IS_OFFICE_HOST) window.location.href = SHOP_URL;
-    else setShowAdmin(false);
-  };
-
-  // Accès rapide administration : restreint strictement au rôle admin
-  (window as any).openAdmin = () => {
-    if (user?.role === 'admin') setShowAdmin(true);
-  };
+    if (productsReady && window.location.hash === '#produits') {
+      requestAnimationFrame(() => document.getElementById('produits')?.scrollIntoView({ block: 'start' }));
+    }
+  }, [productsReady]);
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <Header 
-        onOpenAdmin={(orderId) => user?.role === 'admin' && setShowAdmin(orderId || true)} 
+    <div className="min-h-screen bg-background">
+      <a
+        href="#produits"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-[12px] focus:bg-primary focus:px-4 focus:py-3 focus:font-bold focus:text-white"
+      >
+        Aller aux produits
+      </a>
+      <Header
         onOpenTracker={() => setShowTracker(true)}
         onOpenDashboard={() => setShowDashboard(true)}
         onOpenOrder={(id) => setShowDashboard(id)}
         onOpenContact={() => setShowContactForm(true)}
+        onOpenLegal={(slug) => setLegalSlug(slug)}
       />
-      <HeroSection />
-      
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <AdBanner position="top" />
-      </div>
 
-      <PopularProducts />
-      
-      <ProductGrid />
+      <main>
+        <HeroBanner onOpenTracker={() => setShowTracker(true)} />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <AdBanner position="middle" />
-      </div>
+        <ProductGrid />
 
-      {/* CTA Banner */}
-      <section className="bg-gradient-to-r from-green-50 via-emerald-50 to-teal-50 border-y border-green-100">
-        <div className="max-w-4xl mx-auto px-4 py-12 text-center">
-          <span className="text-4xl block mb-3">🛒</span>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-800 mb-2">Composez votre panier</h2>
-          <p className="text-gray-500 text-sm mb-6 max-w-md mx-auto">Sélectionnez les produits alimentaires et légumes frais de votre choix, puis validez votre commande en un clic.</p>
-          <CreateCartButton />
-        </div>
-      </section>
+        {/* Offres réelles gérées dans l'admin, séparées l'une de l'autre et jamais collées à la bannière. */}
+        <AdBanner position="top" className="mb-12" />
 
-      {/* Features */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[
-            { icon: '🚚', title: 'Livraison Rapide', description: 'Recevez vos produits en moins de 24h à domicile.' },
-            { icon: '✅', title: 'Produits Frais', description: 'Légumes sélectionnés et contrôlés chaque jour.' },
-            { icon: '💳', title: 'Paiement Mobile', description: 'Orange Money, Moov Money, Wave ou à la livraison.' },
-            { icon: '💰', title: 'Meilleurs Prix', description: 'Des prix compétitifs et des promotions régulières.' },
-          ].map((f, i) => (
-            <div key={i} className="bg-white rounded-2xl p-5 border border-gray-100 hover:shadow-lg transition-all hover:-translate-y-1">
-              <span className="text-3xl block mb-3">{f.icon}</span>
-              <h3 className="font-bold text-gray-800 text-sm mb-1">{f.title}</h3>
-              <p className="text-xs text-gray-500 leading-relaxed">{f.description}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+        <CartBuilderInvite />
 
-      <Testimonials />
+        <TrustSection onOpenTracker={() => setShowTracker(true)} />
+
+        <AdBanner position="middle" className="my-12" />
+      </main>
 
       <Footer
         onOpenTracker={() => setShowTracker(true)}
         onOpenLegal={(slug) => setLegalSlug(slug)}
+        onOpenContact={() => setShowContactForm(true)}
         products={products}
         categories={categories}
       />
 
+      <MobileCartBar />
       <CartSidebar />
       <CartBuilder />
-      <FloatingCartButton />
-      <WhatsAppButton />
 
       <Suspense fallback={<LazyFallback />}>
       {showTracker && <OrderTracker onClose={() => setShowTracker(false)} />}
 
-      {showAdmin && <AdminPanel initialOrderId={typeof showAdmin === 'string' ? showAdmin : undefined} onClose={closeAdmin} />}
-      {showUsers && <UserManagement onClose={() => setShowUsers(false)} />}
       {showDashboard && <UserDashboard initialOrderId={typeof showDashboard === 'string' ? showDashboard : undefined} onClose={() => setShowDashboard(false)} />}
 
       {/* Contact Form Modal */}
@@ -250,19 +204,37 @@ function MainApp() {
   );
 }
 
-function CreateCartButton() {
+/**
+ * Accès au composeur de panier (liste de courses), fonctionnalité existante conservée.
+ * Bandeau sobre, sans photo ni chiffre inventé.
+ */
+function CartBuilderInvite() {
   const { setIsCartBuilderOpen, totalItems, totalPrice } = useCart();
-  const formatPrice = (p: number) => p.toLocaleString('fr-FR');
+  const { user, isLoggedIn } = useAuth();
+  if (isLoggedIn && user?.role !== 'client') return null;
   return (
-    <button onClick={() => setIsCartBuilderOpen(true)} className="group relative inline-flex items-center gap-3 px-8 py-4 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-extrabold rounded-full hover:shadow-2xl hover:shadow-green-200 transition-all hover:scale-105 active:scale-95 text-base">
-      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 100 4 2 2 0 000-4z" /></svg>
-      Créer mon panier
-      {totalItems > 0 && (
-        <span className="flex items-center gap-2 ml-2 pl-3 border-l border-white/30">
-          <span className="w-6 h-6 bg-white text-green-700 text-xs rounded-full flex items-center justify-center font-bold">{totalItems}</span>
-          <span className="text-sm font-bold">{formatPrice(totalPrice)} FCFA</span>
+    <section aria-labelledby="builder-title" className="lumoo-container mb-12">
+      <div className="flex flex-col gap-5 rounded-[24px] border border-line bg-primary-soft p-6 sm:flex-row sm:items-center sm:p-8">
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white text-primary">
+          <ListChecks aria-hidden="true" className="h-7 w-7" />
         </span>
-      )}
-    </button>
+        <div className="flex-1">
+          <h2 id="builder-title" className="text-h3 font-extrabold text-ink">
+            Vous avez une liste de courses ?
+          </h2>
+          <p className="mt-1 max-w-xl text-[0.9375rem] leading-relaxed text-ink-soft">
+            Composez votre panier produit par produit dans une seule fenêtre, puis validez la livraison et le paiement.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsCartBuilderOpen(true)}
+          className="inline-flex min-h-[52px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[14px] bg-primary px-6 text-base font-bold text-white transition-colors duration-200 hover:bg-primary-hover active:scale-[0.98]"
+        >
+          Composer mon panier
+          {totalItems > 0 && <span className="font-semibold text-white/85">· {formatPrice(totalPrice)}</span>}
+        </button>
+      </div>
+    </section>
   );
 }

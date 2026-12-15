@@ -42,12 +42,13 @@ if [ "$CADDY_BEFORE" != "$(cd "$APP_DIR" && sha1sum deploy/Caddyfile)" ]; then
 fi
 
 if [ -n "$WEB_ARCHIVE" ] && [ -s "$WEB_ARCHIVE" ]; then
-  say "Boutique : nouvelle version"
+  say "Boutique et console d'administration : nouvelle version"
   WEB_ROOT="${WEB_ROOT:-/opt/lumoo-web}"
   RELEASE="$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$WEB_ROOT/releases/$RELEASE"
   tar xzf "$WEB_ARCHIVE" -C "$WEB_ROOT/releases/$RELEASE"
   [ -f "$WEB_ROOT/releases/$RELEASE/index.html" ] || { echo "Archive du site sans index.html : abandon." >&2; exit 1; }
+  [ -f "$WEB_ROOT/releases/$RELEASE/_console/index.html" ] || { echo "Archive sans la console d'administration (_console) : abandon." >&2; exit 1; }
   # Bascule d'un coup (aucun visiteur ne voit un site à moitié copié).
   ln -sfn "releases/$RELEASE" "$WEB_ROOT/current.tmp"
   mv -Tf "$WEB_ROOT/current.tmp" "$WEB_ROOT/current"

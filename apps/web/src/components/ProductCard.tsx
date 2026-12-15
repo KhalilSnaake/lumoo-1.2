@@ -1,142 +1,185 @@
-import { useCart } from '@lumoo/core';
-import type { Product } from '@lumoo/core';
+import { useCart, type Product } from '@lumoo/core';
+import { Flame, Plus, Tag } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { useToast } from '../context/ToastContext';
-import { useState } from 'react';
 import ProductModal from './ProductModal';
 import ProductImage from './ProductImage';
-import { getEffectiveProductPrice, hasPromoPrice } from '@lumoo/core';
+import ProductPrice from './ProductPrice';
+import QuantitySelector from './QuantitySelector';
 import { Skeleton } from './Skeleton';
+import { formatUnit, isAvailable, productLabels, productPricing } from '../utils/product';
+import { cn } from '../utils/cn';
 
 interface ProductCardProps {
   product: Product;
+  /** Image prioritaire (premières cartes visibles) : pas de chargement différé. */
+  priority?: boolean;
+  className?: string;
 }
 
-export default function ProductCard({ product }: ProductCardProps) {
-  const { addToCart, items } = useCart();
+/**
+ * Teinte du fond de la photo, choisie par catégorie : la grille alterne des couleurs douces de la
+ * charte (vert, citron vert, sable, framboise) au lieu d'une suite de cases blanches.
+ */
+const TINTS = [
+  { tile: 'bg-tint-green', dot: 'bg-primary' },
+  { tile: 'bg-tint-sand', dot: 'bg-[#B7791F]' },
+  { tile: 'bg-tint-lime', dot: 'bg-brand-lime' },
+  { tile: 'bg-tint-raspberry', dot: 'bg-brand-raspberry' },
+];
+
+function tintFor(product: Product) {
+  const key = product.category_id ?? product.id;
+  return TINTS[Math.abs(key) % TINTS.length];
+}
+
+/**
+ * Carte produit : photo posée sur une teinte douce, catégorie, nom sur deux lignes, conditionnement
+ * réel, prix. Le bouton « + » devient un sélecteur [−][n][+] dès que le produit est dans le panier.
+ * Toute la carte ouvre la fiche produit ; les boutons de quantité n'ouvrent rien.
+ */
+export default function ProductCard({ product, priority = false, className }: ProductCardProps) {
+  const { addToCart, updateQuantity, items } = useCart();
   const { showToast } = useToast();
-  const [added, setAdded] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
+  const lastAdd = useRef(0);
 
-  const cartItem = items.find(item => item.product.id === product.id);
-  const promoActive = hasPromoPrice(product);
-  const effectivePrice = getEffectiveProductPrice(product);
+  const quantity = items.find((item) => item.product.id === product.id)?.quantity ?? 0;
+  const available = isAvailable(product);
+  const { discountPercent } = productPricing(product);
+  const unit = formatUnit(product.unit);
+  const label = productLabels(product).find((l) => l.toLowerCase() !== 'promo');
+  const tint = tintFor(product);
 
   const handleAdd = (e: React.MouseEvent) => {
     e.stopPropagation();
+    // Double clic : un seul ajout.
+    const now = Date.now();
+    if (now - lastAdd.current < 400) return;
+    lastAdd.current = now;
     addToCart(product);
-    setAdded(true);
-    showToast(`${product.name} ajouté au panier ✅`);
-    setTimeout(() => setAdded(false), 1500);
+    showToast(`${product.name} ajouté au panier`);
   };
-
-  const formatPrice = (price: number) => price.toLocaleString('fr-FR');
 
   return (
     <>
-      <div
-        onClick={() => setShowModal(true)}
-        className="group bg-white rounded-2xl shadow-sm hover:shadow-xl border border-gray-100 overflow-hidden transition-all duration-300 hover:-translate-y-1 flex flex-col cursor-pointer"
+      <article
+        className={cn(
+          'group relative flex h-full flex-col overflow-hidden rounded-[20px] border bg-surface p-2 sm:p-2.5',
+          // Survol (souris seulement) : la carte grandit et passe au-dessus de ses voisines, comme une fenêtre.
+          'transition-[transform,box-shadow,border-color] duration-250 ease-out will-change-transform',
+          'hover:z-20 hover:scale-[1.08] hover:border-primary/30 hover:shadow-[0_22px_48px_rgba(16,42,24,0.18)]',
+          quantity > 0 ? 'border-primary/40 ring-1 ring-primary/15' : 'border-line',
+          className,
+        )}
       >
-        {/* Product Image Area */}
-        <div className="relative h-44 bg-gray-50 flex items-center justify-center overflow-hidden">
-          {/* Skeleton loader */}
-          {!imgLoaded && (
-            <Skeleton className="absolute inset-0" />
-          )}
+        {/* Photo sur une tuile teintée */}
+        <div className={cn('relative aspect-[6/5] overflow-hidden rounded-[14px]', tint.tile)}>
+          {!imgLoaded && <Skeleton className="absolute inset-0" />}
           <ProductImage
             src={product.image_url}
             thumbSrc={product.image_thumb_url}
-            alt={product.name}
+            alt=""
+            width={400}
+            height={400}
+            loading={priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : undefined}
+            sizes="(max-width: 599px) 50vw, (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, 20vw"
             fallbackSize="text-5xl"
             onLoad={() => setImgLoaded(true)}
             onFallback={() => setImgLoaded(true)}
-            className={`w-full h-full object-cover transition-all duration-500 group-hover:scale-110 ${imgLoaded ? 'opacity-100' : 'opacity-0'}`} 
+            className={cn(
+              // multiply : les fonds blancs des photos se fondent dans la teinte.
+              'h-full w-full object-contain p-2.5 mix-blend-multiply sm:p-3.5',
+              'transition-[transform,opacity] duration-300 ease-out group-hover:scale-[1.08]',
+              imgLoaded ? 'opacity-100' : 'opacity-0',
+            )}
           />
-          
-          {/* Étiquettes dynamiques avec icônes et couleurs */}
-          <div className="absolute top-3 left-3 flex flex-col gap-1.5 items-start">
-            {promoActive && (
-              <span className="rounded-lg bg-red-600 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-white shadow-sm">
-                Promo
+
+          <div className="pointer-events-none absolute left-2 top-2 flex flex-col items-start gap-1.5 sm:left-2.5 sm:top-2.5">
+            {discountPercent !== null && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-brand-raspberry px-2.5 py-1 text-xs font-bold text-white">
+                <Tag aria-hidden="true" className="h-3.5 w-3.5" /> −{discountPercent} %
               </span>
             )}
-            {(typeof product.category === 'string'
-              ? product.category === 'legumes'
-              : product.category?.slug === 'legumes') && (
-              <span className="bg-emerald-700 text-white text-[9px] font-black px-2 py-1 rounded-lg uppercase tracking-wider shadow-sm flex items-center gap-1">
-                <span>🥬</span> FRAIS
+            {product.is_popular && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-brand-lime px-2.5 py-1 text-xs font-bold text-ink">
+                <Flame aria-hidden="true" className="h-3.5 w-3.5" /> Populaire
               </span>
             )}
-            {product.labels?.split(',').map((label, idx) => {
-              const text = label.trim().toLowerCase();
-              if (!text) return null;
-              if (promoActive && text === 'promo') return null;
-
-              // Styles par défaut
-              let config = { bg: 'bg-green-700', icon: '✨' };
-
-              if (text === 'top') config = { bg: 'bg-orange-700', icon: '🔥' };
-              if (text === 'promo') config = { bg: 'bg-red-600', icon: '🏷️' };
-              if (text === 'bio') config = { bg: 'bg-lime-700', icon: '🌿' };
-              if (text === 'nouveau') config = { bg: 'bg-blue-600', icon: '💎' };
-              if (text === 'saison') config = { bg: 'bg-amber-700', icon: '☀️' };
-              if (text === 'local') config = { bg: 'bg-teal-700', icon: '🇲🇱' };
-
-              return (
-                <span key={idx} className={`${config.bg} text-white text-[9px] font-black px-2 py-1 rounded-lg uppercase tracking-wider shadow-sm flex items-center gap-1`}>
-                  <span>{config.icon}</span> {label.trim().toUpperCase()}
-                </span>
-              );
-            })}
+            {!product.is_popular && label && (
+              <span className="rounded-full bg-white/90 px-2.5 py-1 text-xs font-bold text-primary">{label}</span>
+            )}
           </div>
-          
-          {cartItem && (
-            <span className="absolute top-3 right-3 bg-green-600 text-white text-xs font-bold px-2 py-1 rounded-full shadow-md animate-bounce-in">
-              ×{cartItem.quantity}
+
+          {quantity > 0 && (
+            <span
+              key={quantity}
+              aria-hidden="true"
+              className="absolute right-2 top-2 flex h-7 min-w-7 animate-count-pop items-center justify-center rounded-full bg-primary px-2 text-sm font-bold tabular-nums text-white sm:right-2.5 sm:top-2.5"
+            >
+              {quantity}
             </span>
+          )}
+
+          {!available && (
+            <div className="absolute inset-x-0 bottom-0 bg-white/90 py-1.5 text-center text-sm font-semibold text-ink-soft">
+              Indisponible
+            </div>
           )}
         </div>
 
-        {/* Product Info */}
-        <div className="p-4 flex-1 flex flex-col">
-          <h3 className="font-bold text-gray-800 text-sm leading-tight mb-1 truncate">
-            {product.name}
-          </h3>
-          <p className="text-xs text-gray-500 mb-3 line-clamp-2 flex-1 leading-relaxed">{product.description}</p>
-          <div className="flex items-center justify-between">
-            <div>
-              {promoActive && (
-                <span className="mr-1 text-xs font-semibold text-gray-500 line-through">
-                  {formatPrice(product.price)}
-                </span>
-              )}
-              <span className="text-lg font-extrabold text-green-700">{formatPrice(effectivePrice)}</span>
-              <span className="text-[10px] text-gray-500 ml-1 font-bold">F / {product.unit}</span>
-            </div>
+        <div className="flex flex-1 flex-col gap-1 px-1.5 pb-1 pt-2.5 sm:px-2 sm:pt-3">
+          {unit && (
+            <p className="flex items-center gap-1.5 truncate text-[0.6875rem] font-bold uppercase tracking-wider text-ink-soft sm:text-xs">
+              <span aria-hidden="true" className={cn('h-1.5 w-1.5 shrink-0 rounded-full', tint.dot)} />
+              {unit}
+            </p>
+          )}
+          <h3 className="line-clamp-2 min-h-[2.5em] text-[0.9375rem] font-bold leading-[1.25] text-ink sm:text-[1.0625rem]">
+            {/* Le titre porte le bouton d'ouverture : toute la carte est cliquable, une seule fois au clavier. */}
             <button
-              onClick={handleAdd}
-              aria-label={added ? `${product.name} ajouté au panier` : `Ajouter ${product.name} au panier`}
-              // after:-inset-0.5 : zone de tap de 44 px sans changer le dessin du bouton (40 px).
-              className={`relative after:absolute after:-inset-0.5 w-10 h-10 rounded-xl flex items-center justify-center transition-all active:scale-90 ${
-                added
-                  ? 'bg-green-100 text-green-700 scale-110'
-                  : 'bg-green-600 text-white hover:bg-green-700 hover:shadow-lg hover:shadow-green-200 shadow-sm'
-              }`}
+              type="button"
+              onClick={() => setShowModal(true)}
+              className="cursor-pointer text-left transition-colors duration-200 after:absolute after:inset-0 after:content-[''] group-hover:text-primary focus-visible:outline-none focus-visible:after:rounded-[20px] focus-visible:after:outline-2 focus-visible:after:outline-primary"
             >
-              {added ? (
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                </svg>
-              ) : (
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                </svg>
-              )}
+              {product.name}
             </button>
+          </h3>
+
+          <div className={cn('mt-auto flex gap-2 pt-1.5', quantity > 0 ? 'flex-col' : 'items-end justify-between')}>
+            <ProductPrice product={product} />
+            {/* z-10 : au-dessus du lien « carte entière ». */}
+            {quantity > 0 ? (
+              <QuantitySelector
+                size="sm"
+                value={quantity}
+                min={0}
+                trashAtOne
+                productName={product.name}
+                onChange={(next) => updateQuantity(product.id, next)}
+                className="relative z-10 w-full justify-between"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={handleAdd}
+                disabled={!available}
+                aria-label={available ? `Ajouter ${product.name} au panier` : `${product.name} indisponible`}
+                className={cn(
+                  'relative z-10 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full sm:h-12 sm:w-12',
+                  'bg-primary text-white shadow-[0_6px_14px_rgba(23,77,39,0.25)] transition-[background-color,color,transform] duration-200',
+                  'hover:rotate-90 hover:bg-brand-lime hover:text-ink active:scale-95',
+                  'disabled:cursor-not-allowed disabled:bg-disabled disabled:text-ink-soft disabled:shadow-none disabled:hover:rotate-0',
+                )}
+              >
+                <Plus aria-hidden="true" className="h-6 w-6" strokeWidth={2.5} />
+              </button>
+            )}
           </div>
         </div>
-      </div>
+      </article>
 
       {showModal && <ProductModal product={product} onClose={() => setShowModal(false)} />}
     </>

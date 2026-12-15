@@ -11,6 +11,7 @@ use App\Support\OrderCart;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -23,12 +24,20 @@ class OrderController extends Controller
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
             'status' => ['nullable', Rule::in(Order::STATUSES)],
             'livreur_id' => ['nullable', 'integer'],
+            'without_livreur' => ['nullable', 'boolean'],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
             'search' => ['nullable', 'string', 'max:100'],
         ]);
 
         $query = Order::with(['items', 'livreur'])
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')))
             ->when($request->filled('livreur_id'), fn ($q) => $q->where('livreur_id', $request->integer('livreur_id')))
+            // Commandes à préparer ou à livrer qui n'ont pas encore de livreur.
+            ->when($request->boolean('without_livreur'), fn ($q) => $q->whereNull('livreur_id')
+                ->whereIn('status', [Order::STATUS_CONFIRMED, Order::STATUS_PREPARING]))
+            ->when($request->filled('from'), fn ($q) => $q->where('created_at', '>=', Carbon::parse($request->string('from'))->startOfDay()))
+            ->when($request->filled('to'), fn ($q) => $q->where('created_at', '<', Carbon::parse($request->string('to'))->startOfDay()->addDay()))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $term = '%'.addcslashes(mb_strtolower(trim($request->string('search'))), '%_\\').'%';
                 $q->where(fn ($w) => $w

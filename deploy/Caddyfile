@@ -1,6 +1,6 @@
 # Caddy (production) : HTTPS automatique pour la boutique et l'API.
 # {$LUMOO_DOMAIN} et {$ACME_EMAIL} viennent de apps/api/.env (voir docker-compose.prod.yml).
-# Les enregistrements DNS A de <domaine>, www, api et office.<domaine> doivent pointer vers le VPS
+# Les enregistrements DNS A de <domaine>, www, api, office et webmail.<domaine> doivent pointer vers le VPS
 # AVANT le premier démarrage, sinon Let's Encrypt refuse le certificat (Caddy réessaie ensuite tout seul).
 
 {
@@ -62,6 +62,13 @@ office.{$LUMOO_DOMAIN} {
 
 	try_files {path} /index.html
 	file_server
+}
+
+# Webmail : la boîte contact@<domaine> est hébergée chez ResellerClub (cPanel). AutoSSL ne peut pas
+# valider webmail.<domaine> là-bas : on redirige donc d'ici, avec notre propre certificat.
+webmail.{$LUMOO_DOMAIN} {
+	import securite
+	redir https://bh-33.webhostbox.net:2096/ temporary
 }
 
 # API Laravel (site et appli mobile).

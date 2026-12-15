@@ -20,7 +20,8 @@ qu'à cette API (via `packages/core`).
   « cash » (aucun paiement en ligne tant que NG Pay n'est pas branché). E-mails envoyés pour de vrai
   par **Brevo** depuis `noreply@lumoo.ml` (depuis le 2026-12-09, testé avec « mot de passe oublié »).
   Espace admin aussi sur **https://office.lumoo.ml** (depuis le 2026-12-15, voir Sprint 5).
-  ⚠️ Aucune adresse `@lumoo.ml` ne **reçoit** d'e-mails (constaté le 2026-12-09, voir « Points ouverts »).
+  Réception des e-mails : `contact@lumoo.ml` reçoit de nouveau (depuis le 2026-12-15, hébergement
+  cPanel ResellerClub), webmail sur **https://webmail.lumoo.ml** (voir Sprint 5).
 - **En cours** : branche `feat/api-laravel`, **poussée sur GitHub le 2026-12-03** (commits `622de0d`
   API, `ae6d071` front, `940359f` docs). **Fusionnée dans `main` le 2026-12-09** (commit `9d2c9e8`, voir ci-dessus) ; l’historique ci-dessous est gardé pour mémoire.
   Les commits `42d7fd8` et `dbbd53b` ont été poussés le 2026-12-04. Les commits `f6b9341`
@@ -117,13 +118,22 @@ Contrat de toutes les routes : [`docs/api/CONTRAT_API.md`](api/CONTRAT_API.md).
 - ~~🟡 La Pull Request `feat/api-laravel` → `main` n'est toujours pas ouverte.~~ Sans objet : la
   branche a été fusionnée directement dans `main` le 2026-12-09 (commit `9d2c9e8`), puis à chaque
   envoi (dernière fusion `82eaaa2`, 2026-12-15).
-- 🔴 **Les adresses `@lumoo.ml` ne reçoivent aucun e-mail** (constaté le 2026-12-09, toujours ouvert au
+- ~~🔴 **Les adresses `@lumoo.ml` ne reçoivent aucun e-mail** (constaté le 2026-12-09, toujours ouvert au
   2026-12-15) : les MX pointent vers Mailhostbox (`us2.mx1/2/3.mailhostbox.com`), mais leur serveur
   répond « 554 Relay access denied » pour `contact@lumoo.ml` comme pour une adresse inventée : l'offre
   Mailhostbox semble expirée ou supprimée. Or `contact@lumoo.ml` est affichée sur le site (pied de page,
   en-tête, formulaire de contact, suppression de compte). Options, **pas encore choisies** : renvoi
   gratuit vers Gmail (ex. ImprovMX), Zoho Mail gratuit, ou renouveler Mailhostbox. L'envoi (Brevo,
-  `noreply@`) n'est pas concerné. Tâche au Sprint 5.
+  `noreply@`) n'est pas concerné. Tâche au Sprint 5.~~ **Réglé le 2026-12-15** : hébergement cPanel
+  ResellerClub (`bh-33.webhostbox.net`), boîte `contact@lumoo.ml`, MX changé, test de réception réussi
+  (détails au Sprint 5).
+- 🟡 **E-mails `@lumoo.ml` : SPF et DKIM pour les réponses** envoyées depuis `contact@lumoo.ml` (ouvert le
+  2026-12-15). À récupérer dans cPanel › Email Deliverability › Manage lumoo.ml, puis à mettre dans les
+  DNS Vercel. L'SPF doit remplacer l'ancien `v=spf1 redirect=_spf.mailhostbox.com` et garder Brevo si
+  besoin. Sans cela, les réponses risquent d'arriver en spam. Tâche au Sprint 5.
+- ⚪ **Restes de l'ancien Mailhostbox dans les DNS Vercel** (sans effet) : CNAME `smtp`, `imap`, `pop`,
+  ancien SPF et DKIM `20260613._domainkey`. À supprimer, ou à repointer vers `bh-33.webhostbox.net` si
+  Khalil veut configurer un client mail (Outlook, téléphone).
 - 🟡 Excel : réimporter un fichier exporté crée des **doublons** (l'import ne met pas à jour les
   produits existants).
 - ⚪ **Paiement NG Pay** (NG System, xtransfert.net) : étudié, **rien intégré** (décision du
@@ -492,11 +502,33 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
       `SANCTUM_STATEFUL_DOMAINS=lumoo.ml,office.lumoo.ml` (`SESSION_DOMAIN=.lumoo.ml` ; depuis la séparation de la console, sessions distinctes).
     - `deploy/deploy.sh` redémarre désormais Caddy quand le `Caddyfile` change (sinon le conteneur garde
       l'ancien fichier). Pour cette première fois, redémarrage fait à la main.
-  - [ ] **Réception des e-mails `@lumoo.ml`** (constaté le 2026-12-09) : `contact@lumoo.ml`, affichée
-    sur le site, ne reçoit rien (Mailhostbox répond « 554 Relay access denied », offre sans doute
-    expirée). Choisir une solution (renvoi gratuit vers Gmail type ImprovMX, Zoho Mail gratuit, ou
-    renouveler Mailhostbox), changer les MX dans les DNS Vercel, puis tester un envoi vers
-    `contact@lumoo.ml`. Voir « Points ouverts ».
+  - [x] **Réception des e-mails `@lumoo.ml`** (constaté le 2026-12-09, réglé le 2026-12-15) :
+    `contact@lumoo.ml`, affichée sur le site, ne recevait rien (Mailhostbox répondait « 554 Relay access
+    denied », offre sans doute expirée).
+    - Solution choisie par Khalil : hébergement **cPanel chez ResellerClub** (serveur
+      `bh-33.webhostbox.net`, IP du serveur mail 208.91.198.94 ; IP partagée de l'hébergement donnée par
+      Khalil : 208.91.199.157). Boîte `contact@lumoo.ml` créée dans cPanel › Email Accounts (mot de passe
+      gardé par Khalil).
+    - DNS Vercel (via la CLI Vercel, avec l'accord de Khalil) : les 3 MX `us2.mx1/2/3.mailhostbox.com`
+      supprimés, remplacés par un MX `@` → `bh-33.webhostbox.net`, priorité 10 (TTL 60). Vérifié chez
+      8.8.8.8, 1.1.1.1 et 9.9.9.9.
+    - Test : e-mail envoyé par le serveur Lumoo (Brevo) à `contact@lumoo.ml` → reçu dans la boîte.
+    - Webmail : **https://webmail.lumoo.ml** — A `webmail` → 78.24.249.88 (VPS) ; Caddy redirige (302)
+      vers https://bh-33.webhostbox.net:2096/ (bloc dans `deploy/Caddyfile`, commit `495dca0`, fusion
+      `37a928c`, mise en ligne réussie). Raison : AutoSSL de cPanel ne peut pas valider
+      `webmail.lumoo.ml` (fichier de contrôle en 404), donc pas de cadenas si on pointe directement vers
+      cPanel. Testé par Khalil sur téléphone.
+    - `mail.lumoo.ml` laissé à Brevo (enregistrement de marque), à la demande de Khalil.
+    - Piège : quand un enregistrement est remplacé, la zone Vercel répond un court instant avec son joker
+      `*` (ALIAS Vercel), et la box Internet (Sobox) garde cette réponse ~25 min. Tester en données
+      mobiles.
+    - Dans cPanel › SSL/TLS Status, `lumoo.ml`, `www`, `mail`, `cpanel`, `webdisk`, `webmail` sont en
+      erreur AutoSSL : normal, ils ne pointent pas vers cPanel (on peut les exclure d'AutoSSL).
+  - [ ] **SPF et DKIM pour les réponses depuis `contact@lumoo.ml`** : cPanel › Email Deliverability ›
+    Manage lumoo.ml, puis lignes à mettre dans les DNS Vercel. L'SPF doit garder Brevo si besoin et
+    remplacer `v=spf1 redirect=_spf.mailhostbox.com`. Voir « Points ouverts ».
+  - [ ] Nettoyer les restes Mailhostbox dans les DNS Vercel (CNAME `smtp`, `imap`, `pop`, DKIM
+    `20260613._domainkey`), ou les repointer vers `bh-33.webhostbox.net` pour un client mail.
 - ~~[ ] Site (Vercel) : `VITE_API_URL` vers l'API de production, test complet sur le vrai domaine.~~
   Sans objet depuis la bascule du 2026-12-09 : le site est servi par le VPS (plus Vercel), construit
   par GitHub Actions avec l'API de production. Le test complet reste dans « Recette finale » ci-dessous.
@@ -941,5 +973,20 @@ Revue de l'état réel du dépôt par rapport à ce fichier. Constats :
   - Corrections de l'état : point ouvert « Pull Request non ouverte » et tâche « Site (Vercel) :
     `VITE_API_URL` » marqués sans objet (fusion et bascule du 2026-12-09).
   Reste : réception des e-mails `@lumoo.ml`, NG Pay (IP 78.24.249.88 à autoriser par NG SYSTEM), copie des
+  sauvegardes hors du VPS, build EAS avec `https://api.lumoo.ml`, mot de passe de la base Supabase, test
+  d'une commande par l'équipe, plus tard arrêt de l'ancien Vercel et de Supabase.
+- **2026-12-15** — **Réception des e-mails `@lumoo.ml` réglée.** Hébergement cPanel chez ResellerClub
+  (serveur `bh-33.webhostbox.net`), boîte `contact@lumoo.ml` créée (mot de passe gardé par Khalil). DNS
+  Vercel (CLI, accord de Khalil) : 3 MX Mailhostbox supprimés, MX `@` → `bh-33.webhostbox.net` priorité 10
+  (TTL 60), vérifié chez 8.8.8.8, 1.1.1.1, 9.9.9.9. Test : e-mail envoyé par le serveur (Brevo) à
+  `contact@lumoo.ml` → reçu. Webmail : A `webmail` → VPS, Caddy redirige (302) vers
+  https://bh-33.webhostbox.net:2096/ (commit `495dca0`, fusion `37a928c`, mise en ligne réussie), car
+  AutoSSL de cPanel ne peut pas valider `webmail.lumoo.ml` ; testé par Khalil sur téléphone. `mail.lumoo.ml`
+  laissé à Brevo. Piège noté : joker `*` de Vercel pendant un remplacement d'enregistrement, gardé ~25 min
+  par la box Sobox (tester en données mobiles). Point ouvert et tâche Sprint 5 « réception des e-mails »
+  passés en fait ; nouveaux points : SPF/DKIM pour les réponses depuis `contact@`, nettoyage des restes
+  Mailhostbox (CNAME `smtp`/`imap`/`pop`, ancien SPF, DKIM `20260613._domainkey`). Erreurs AutoSSL de
+  cPanel sur les noms qui ne pointent pas vers cPanel : normales.
+  Reste : SPF/DKIM de `contact@`, NG Pay (IP 78.24.249.88 à autoriser par NG SYSTEM), copie des
   sauvegardes hors du VPS, build EAS avec `https://api.lumoo.ml`, mot de passe de la base Supabase, test
   d'une commande par l'équipe, plus tard arrêt de l'ancien Vercel et de Supabase.

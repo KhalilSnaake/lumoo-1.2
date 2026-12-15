@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Support\AdminConsole;
 use App\Support\MailText;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Bus\Queueable;
@@ -32,10 +33,12 @@ class ResetPasswordLink extends ResetPassword implements ShouldQueue, ShouldBeEn
     protected function resetUrl($notifiable): string
     {
         $email = $notifiable->getEmailForPasswordReset();
+        // Un administrateur choisit son nouveau mot de passe dans la console, pas sur la boutique.
+        $site = $notifiable->isAdmin() ? (AdminConsole::origins()[0] ?? config('lumoo.frontend_url')) : config('lumoo.frontend_url');
 
         return $this->platform === 'mobile'
             ? config('lumoo.mobile_reset_url').'?'.http_build_query(['token' => $this->token, 'email' => $email])
-            : rtrim(config('lumoo.frontend_url'), '/').'/?'.http_build_query(['reset_token' => $this->token, 'email' => $email]);
+            : rtrim($site, '/').'/?'.http_build_query(['reset_token' => $this->token, 'email' => $email]);
     }
 
     /** Lien envoyé, exposé pour les tests. */

@@ -2,6 +2,7 @@ import { useCart, useOrders, useAuth, apiGetPaymentMethods, usePhoneVerification
 import type { Order, PaymentMethod, PaymentMethodConfig } from '@lumoo/core';
 import { getEffectiveProductPrice } from '@lumoo/core';
 import { useState, useEffect, useRef, type JSX } from 'react';
+import { ArrowLeft, Check, Info, ListChecks, Loader2, ShieldCheck, ShoppingBasket, ShoppingCart, Trash2, X } from 'lucide-react';
 import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo, OnlinePayLogo } from './PaymentLogos';
 import OnlinePaymentBox, { goToPayment, openPaymentTab } from './OnlinePaymentBox';
 import PhoneInput from './PhoneInput';
@@ -9,15 +10,23 @@ import PhoneVerificationBox from './PhoneVerificationBox';
 import LocationPicker from './LocationPicker';
 import DeliveryAddressPicker, { applyPickedAddress } from './DeliveryAddressPicker';
 import ProductImage from './ProductImage';
+import QuantitySelector from './QuantitySelector';
+import CheckoutSteps from './CheckoutSteps';
+import { scrollToProducts } from './SearchBar';
 import { useModalDialog } from '../hooks/useModalDialog';
 import CopyButton from './CopyButton';
+import { formatPrice, formatUnit } from '../utils/product';
+
+const closeBtn =
+  'flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-white text-ink transition-colors duration-200 hover:bg-cream';
+const primaryBtn =
+  'flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-[14px] bg-primary px-5 text-base font-bold text-white transition-colors duration-200 hover:bg-primary-hover active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-disabled disabled:text-ink-soft';
 
 export default function CartSidebar() {
   const { items, isCartOpen, setIsCartOpen, setIsCartBuilderOpen, updateQuantity, removeFromCart, totalPrice, totalItems } = useCart();
   const [showCheckout, setShowCheckout] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  const formatPrice = (price: number) => price.toLocaleString('fr-FR');
   const close = () => { setIsCartOpen(false); setShowCheckout(false); };
 
   // Fenêtre modale : Échap ferme le panier à toutes les étapes, le focus reste dans le panier et
@@ -29,136 +38,122 @@ export default function CartSidebar() {
   return (
     <>
       {/* Overlay */}
-      <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 transition-opacity"
-        onClick={close}
-        aria-hidden="true"
-      />
+      <div className="fixed inset-0 z-50 animate-fade-in bg-ink/55" onClick={close} aria-hidden="true" />
 
-      {/* Sidebar */}
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="cart-sidebar-title" className="fixed right-0 top-0 h-full w-full sm:w-[420px] bg-white z-50 shadow-2xl flex flex-col animate-slide-in motion-reduce:animate-none">
-        {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-gray-100 bg-gradient-to-r from-green-50 to-emerald-50">
-          <div>
-            <h2 id="cart-sidebar-title" className="text-lg font-bold text-gray-800">
-              🛒 Mon Panier
-            </h2>
-            <p className="text-xs text-gray-500">{totalItems} article{totalItems > 1 ? 's' : ''}</p>
+      {/* Tiroir */}
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cart-sidebar-title"
+        className="fixed right-0 top-0 z-50 flex h-full w-full flex-col bg-white shadow-drawer animate-slide-in motion-reduce:animate-none sm:w-[460px]"
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-soft text-primary">
+              <ShoppingCart aria-hidden="true" className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 id="cart-sidebar-title" className="text-lg font-extrabold text-ink">Mon panier</h2>
+              <p className="text-sm text-ink-soft">{totalItems} article{totalItems > 1 ? 's' : ''}</p>
+            </div>
           </div>
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={close}
-            aria-label="Fermer le panier"
-            title="Fermer"
-            className="w-11 h-11 shrink-0 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600"
-          >
-            <svg aria-hidden="true" className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
+          <button ref={closeRef} type="button" onClick={close} aria-label="Fermer le panier" className={closeBtn}>
+            <X aria-hidden="true" className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Cart Items */}
         {items.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center">
-            <div className="px-6 text-center">
-              <span aria-hidden="true" className="mb-4 block text-6xl">🛒</span>
-              <p className="font-bold text-gray-700">Votre panier est vide</p>
-              <p className="mt-1 text-sm text-gray-600">Composez votre panier avec les produits qui vous plaisent.</p>
-              <button
-                onClick={() => {
-                  setIsCartOpen(false);
-                  setIsCartBuilderOpen(true);
-                }}
-                className="mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-green-500 to-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-md shadow-green-200 transition-all duration-200 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-700 focus-visible:ring-offset-2 active:scale-95"
-              >
-                <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v14m-7-7h14" />
-                </svg>
-                Créer mon panier
-              </button>
+          <div className="flex flex-1 items-center justify-center px-6">
+            <div className="text-center">
+              <span className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-cream text-primary">
+                <ShoppingBasket aria-hidden="true" className="h-10 w-10" strokeWidth={1.5} />
+              </span>
+              <p className="text-lg font-bold text-ink">Votre panier est vide</p>
+              <p className="mx-auto mt-1 max-w-xs text-[0.9375rem] text-ink-soft">
+                Ajoutez des produits depuis le catalogue, ou composez votre panier à partir d'une liste.
+              </p>
+              <div className="mt-6 flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => { close(); setTimeout(scrollToProducts, 50); }}
+                  className={primaryBtn}
+                >
+                  Voir les produits
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setIsCartOpen(false); setIsCartBuilderOpen(true); }}
+                  className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-primary px-5 text-base font-bold text-primary transition-colors duration-200 hover:bg-primary-soft"
+                >
+                  <ListChecks aria-hidden="true" className="h-5 w-5" />
+                  Composer mon panier
+                </button>
+              </div>
             </div>
           </div>
         ) : (
           <>
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              {items.map(item => (
-                <div key={item.product.id} className="flex gap-3 bg-gray-50 rounded-xl p-3 group hover:bg-green-50 transition-colors">
-                  {/* Product image */}
-                  <div className="w-14 h-14 rounded-lg bg-white border border-gray-100 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm">
-                    <ProductImage src={item.product.image_url} thumbSrc={item.product.image_thumb_url} sizes="80px" className="w-full h-full object-cover" />
-                  </div>
-
-                  {/* Info */}
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-sm font-semibold text-gray-800 truncate">
-                      {item.product.name}
-                    </h4>
-                    <p className="text-xs text-gray-400">{item.product.unit}</p>
-                    <div className="flex items-center justify-between mt-1.5">
-                      <span className="text-sm font-bold text-green-600">
-                        {formatPrice(getEffectiveProductPrice(item.product) * item.quantity)} FCFA
-                      </span>
-
-                      {/* Quantity controls */}
-                      <div className="flex items-center gap-1">
+            <ul className="flex-1 divide-y divide-line overflow-y-auto px-5">
+              {items.map(item => {
+                const unitPrice = getEffectiveProductPrice(item.product);
+                const unit = formatUnit(item.product.unit);
+                return (
+                  <li key={item.product.id} className="flex gap-3 py-4">
+                    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-[12px] border border-line bg-white">
+                      <ProductImage src={item.product.image_url} thumbSrc={item.product.image_thumb_url} alt="" sizes="80px" width={64} height={64} fallbackSize="text-xl" className="h-full w-full object-contain p-1" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start gap-2">
+                        <h3 className="line-clamp-2 flex-1 text-[0.9375rem] font-bold leading-snug text-ink">{item.product.name}</h3>
                         <button
-                          aria-label={`Diminuer la quantité de ${item.product.name}`}
-                          onClick={() => updateQuantity(item.product.id, item.quantity - 1)}
-                          className="w-6 h-6 rounded-md bg-white border border-gray-200 flex items-center justify-center text-gray-500 hover:border-red-300 hover:text-red-500 transition-colors text-xs"
-                        >
-                          −
-                        </button>
-                        <span className="w-7 text-center text-sm font-bold text-gray-700">
-                          {item.quantity}
-                        </span>
-                        <button
-                          aria-label={`Augmenter la quantité de ${item.product.name}`}
-                          onClick={() => updateQuantity(item.product.id, item.quantity + 1)}
-                          className="w-6 h-6 rounded-md bg-white border border-gray-200 flex items-center justify-center text-gray-500 hover:border-green-300 hover:text-green-500 transition-colors text-xs"
-                        >
-                          +
-                        </button>
-                        <button
+                          type="button"
                           aria-label={`Retirer ${item.product.name} du panier`}
                           onClick={() => removeFromCart(item.product.id)}
-                          className="ml-1 w-6 h-6 rounded-md flex items-center justify-center text-gray-300 hover:text-red-500 transition-colors"
+                          className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-soft transition-colors duration-200 hover:bg-red-50 hover:text-error"
                         >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                          </svg>
+                          <Trash2 aria-hidden="true" className="h-[18px] w-[18px]" />
                         </button>
                       </div>
+                      <p className="text-sm text-ink-soft">
+                        {unit ? `${unit} · ` : ''}{formatPrice(unitPrice)} l'unité
+                      </p>
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <QuantitySelector
+                          size="sm"
+                          value={item.quantity}
+                          min={1}
+                          productName={item.product.name}
+                          onChange={(q) => updateQuantity(item.product.id, q)}
+                        />
+                        <span className="text-base font-extrabold tabular-nums text-ink">{formatPrice(unitPrice * item.quantity)}</span>
+                      </div>
                     </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+                  </li>
+                );
+              })}
+            </ul>
 
-            {/* Footer */}
-            <div className="border-t border-gray-100 p-4 bg-gray-50/50 space-y-3">
-              <div className="flex justify-between text-sm text-gray-500">
+            <div className="space-y-3 border-t border-line bg-cream/60 px-5 pt-4" style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
+              <div className="flex justify-between text-[0.9375rem] text-ink-soft">
+                <span>Sous-total ({totalItems} article{totalItems > 1 ? 's' : ''})</span>
+                <span className="tabular-nums">{formatPrice(totalPrice)}</span>
+              </div>
+              <div className="flex items-start justify-between gap-4 text-[0.9375rem] text-ink-soft">
                 <span>Livraison</span>
-                <span className="text-green-600 font-medium">Gratuite</span>
+                <span className="text-right">Frais éventuels confirmés par Lumoo</span>
               </div>
-              <div className="flex justify-between items-center">
-                <span className="font-semibold text-gray-700">Total</span>
-                <span className="text-xl font-extrabold text-green-600">
-                  {formatPrice(totalPrice)} <span className="text-xs font-medium">FCFA</span>
-                </span>
+              <div className="flex items-center justify-between border-t border-line pt-3">
+                <span className="text-base font-bold text-ink">Total des articles</span>
+                <span className="text-xl font-extrabold tabular-nums text-primary">{formatPrice(totalPrice)}</span>
               </div>
-              <button
-                onClick={() => setShowCheckout(true)}
-                className="w-full py-3.5 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-bold rounded-xl hover:shadow-lg hover:shadow-green-200 transition-all hover:scale-[1.02] active:scale-[0.98] text-sm"
-              >
-                Valider la commande →
+              <button type="button" onClick={() => setShowCheckout(true)} className={primaryBtn}>
+                Commander · {formatPrice(totalPrice)}
               </button>
             </div>
           </>
         )}
 
-        {/* Checkout Overlay */}
         {showCheckout && (
           <CheckoutOverlay onBack={() => setShowCheckout(false)} onCloseAll={close} />
         )}
@@ -202,7 +197,6 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
   // Méthodes de paiement configurables (admin) ; n'affiche que les activées, repli si vide.
   useEffect(() => { apiGetPaymentMethods().then(setPmConfig); }, []);
 
-  const formatPrice = (price: number) => price.toLocaleString('fr-FR');
 
   const PM_LOGOS: Record<PaymentMethod, JSX.Element> = {
     orange_money: <OrangeMoneyLogo />,
@@ -266,64 +260,62 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
     }
   };
 
+  const field = 'w-full rounded-[12px] border border-line bg-white px-4 py-3 text-base text-ink placeholder:text-ink-soft focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10';
+  const fieldLabel = 'mb-1.5 block text-sm font-semibold text-ink';
+
   return (
-    <div className="absolute inset-0 bg-white z-10 flex flex-col">
-      <div className="flex items-center gap-3 p-4 border-b border-gray-100">
-        {step !== 'success' ? (
-          <button
-            type="button"
-            onClick={step === 'payment' ? () => setStep('form') : onBack}
-            aria-label={step === 'payment' ? 'Retour aux informations de livraison' : 'Retour au panier'}
-            title="Retour"
-            className="w-11 h-11 shrink-0 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600"
-          >
-            <svg aria-hidden="true" className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
+    <div className="absolute inset-0 z-10 flex flex-col bg-white">
+      <div className="border-b border-line px-5 pb-4 pt-4">
+        <div className="flex items-center gap-3">
+          {step !== 'success' ? (
+            <button
+              type="button"
+              onClick={step === 'payment' ? () => setStep('form') : onBack}
+              aria-label={step === 'payment' ? 'Retour aux informations de livraison' : 'Retour au panier'}
+              className={closeBtn}
+            >
+              <ArrowLeft aria-hidden="true" className="h-5 w-5" />
+            </button>
+          ) : null}
+          <h3 className="flex-1 text-lg font-extrabold text-ink">
+            {step === 'form' ? 'Informations de livraison' : step === 'payment' ? 'Paiement' : 'Commande confirmée'}
+          </h3>
+          {/* Croix « Fermer » à chaque étape : un seul appui ferme le panier. */}
+          <button type="button" onClick={onCloseAll} aria-label="Fermer le panier" className={closeBtn}>
+            <X aria-hidden="true" className="h-5 w-5" />
           </button>
-        ) : null}
-        <h3 className="flex-1 font-bold text-gray-800">
-          {step === 'form' ? '📋 Informations de livraison' : step === 'payment' ? '💳 Paiement' : '✅ Commande confirmée'}
-        </h3>
-        {/* Croix « Fermer » à chaque étape : un seul appui ferme le panier. */}
-        <button
-          type="button"
-          onClick={onCloseAll}
-          aria-label="Fermer le panier"
-          title="Fermer"
-          className="w-11 h-11 shrink-0 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600"
-        >
-          <svg aria-hidden="true" className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-        </button>
+        </div>
+        <CheckoutSteps
+          className="mt-4"
+          current={step === 'form' ? 'Livraison' : step === 'payment' ? 'Paiement' : 'Confirmation'}
+        />
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="flex-1 overflow-y-auto px-5 py-5">
         {step === 'form' && (
           <div className="space-y-4">
-            <div className="bg-green-50 rounded-xl p-3 mb-4">
-              <p className="text-xs text-green-700 font-medium mb-2">Récapitulatif ({items.length} article{items.length > 1 ? 's' : ''})</p>
-              <div className="space-y-1">
+            <div className="rounded-[16px] bg-cream p-4">
+              <p className="mb-2 text-sm font-bold text-ink">Récapitulatif ({items.length} article{items.length > 1 ? 's' : ''})</p>
+              <ul className="space-y-1">
                 {items.map(item => (
-                  <div key={item.product.id} className="flex justify-between text-xs text-gray-600 py-0.5">
-                    <span>{item.product.name} ×{item.quantity}</span>
-                    <span className="font-medium">{formatPrice(getEffectiveProductPrice(item.product) * item.quantity)} FCFA</span>
-                  </div>
+                  <li key={item.product.id} className="flex justify-between gap-3 text-sm text-ink-soft">
+                    <span className="min-w-0 truncate">{item.product.name} × {item.quantity}</span>
+                    <span className="shrink-0 font-semibold tabular-nums text-ink">{formatPrice(getEffectiveProductPrice(item.product) * item.quantity)}</span>
+                  </li>
                 ))}
-              </div>
-              <div className="border-t border-green-200 mt-2 pt-2 flex justify-between text-sm font-bold text-green-700">
-                <span>Total</span>
-                <span>{formatPrice(totalPrice)} FCFA</span>
+              </ul>
+              <div className="mt-3 flex justify-between border-t border-line pt-3 text-base font-extrabold text-primary">
+                <span>Total des articles</span>
+                <span className="tabular-nums">{formatPrice(totalPrice)}</span>
               </div>
             </div>
 
             <div>
-              <label htmlFor="sidebar-checkout-name" className="block text-xs font-medium text-gray-600 mb-1">Nom complet *</label>
-              <input id="sidebar-checkout-name" autoComplete="name" required type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Ex: Jean Dupont" className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+              <label htmlFor="sidebar-checkout-name" className={fieldLabel}>Nom complet *</label>
+              <input id="sidebar-checkout-name" autoComplete="name" required type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Ex. : Aminata Traoré" className={field} />
             </div>
             <div>
-              <label htmlFor="sidebar-checkout-phone" className="block text-xs font-medium text-gray-600 mb-1">Téléphone (WhatsApp) *</label>
+              <label htmlFor="sidebar-checkout-phone" className={fieldLabel}>Téléphone (WhatsApp) *</label>
               <PhoneInput id="sidebar-checkout-phone" value={phone} onChange={setPhone} required />
               <div className="mt-2"><PhoneVerificationBox verification={phoneVerification} phoneReady={phoneReady} inputId="sidebar-phone-code" /></div>
             </div>
@@ -340,76 +332,102 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
               />
 
             <div className="pt-1">
-              <p className="block text-xs font-medium text-gray-600 mb-2">Localisation exacte (GPS)</p>
-              <LocationPicker 
-                currentLat={gps.lat} 
-                currentLng={gps.lng} 
-                onLocationSelect={(lat, lng) => setGps({ lat, lng })} 
+              <p className={fieldLabel}>Localisation exacte (GPS)</p>
+              <LocationPicker
+                currentLat={gps.lat}
+                currentLng={gps.lng}
+                onLocationSelect={(lat, lng) => setGps({ lat, lng })}
               />
             </div>
 
-            <button onClick={() => setStep('payment')} disabled={!canProceedToPayment} className="w-full py-3.5 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-bold rounded-xl shadow-lg hover:shadow-green-200 transition-all text-sm disabled:opacity-50">Continuer vers le paiement →</button>
+            <button type="button" onClick={() => setStep('payment')} disabled={!canProceedToPayment} className={primaryBtn}>
+              Continuer vers le paiement
+            </button>
+            {!canProceedToPayment && (
+              <p className="text-center text-sm text-ink-soft">Renseignez les champs marqués * pour continuer.</p>
+            )}
           </div>
         )}
 
         {step === 'payment' && (
           <div className="space-y-4">
-            <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-3"><p className="text-xs text-yellow-700">💡 Montant à payer : <strong>{formatPrice(totalPrice)} FCFA</strong></p></div>
-            <p className="text-sm font-medium text-gray-700">Choisissez votre mode de paiement :</p>
-            <div className="space-y-2.5">
-              {paymentMethods.map(method => (
-                <button key={method.id} onClick={() => setPaymentMethod(method.id as PaymentMethod)} className={`w-full flex items-center gap-3 p-3.5 rounded-xl border-2 transition-all text-left ${paymentMethod === method.id ? 'border-green-500 bg-green-50 shadow-md' : 'border-gray-100 bg-white'}`}>
-                  {method.icon}
-                  <div className="flex-1">
-                    <p className="text-sm font-semibold text-gray-800">{method.name}</p>
-                    {method.id === 'livraison' && <p className="text-[10px] text-gray-400">Payez en espèces à la réception</p>}
-                  </div>
-                </button>
-              ))}
+            <div className="flex items-center gap-3 rounded-[16px] bg-cream p-4">
+              <Info aria-hidden="true" className="h-5 w-5 shrink-0 text-primary" />
+              <p className="text-[0.9375rem] text-ink">Montant des articles : <strong className="tabular-nums">{formatPrice(totalPrice)}</strong></p>
             </div>
+            <fieldset>
+              <legend className="mb-2 text-base font-bold text-ink">Choisissez votre mode de paiement</legend>
+              <div className="space-y-2.5">
+                {paymentMethods.map(method => {
+                  const selected = paymentMethod === method.id;
+                  return (
+                    <button
+                      key={method.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setPaymentMethod(method.id as PaymentMethod)}
+                      className={`flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-[14px] border-2 p-3.5 text-left transition-colors duration-200 ${selected ? 'border-primary bg-primary-soft' : 'border-line bg-white hover:border-primary/40'}`}
+                    >
+                      {method.icon}
+                      <div className="flex-1">
+                        <p className="text-[0.9375rem] font-bold text-ink">{method.name}</p>
+                        {method.id === 'livraison' && <p className="text-sm text-ink-soft">Payez en espèces à la réception</p>}
+                      </div>
+                      {selected && <Check aria-hidden="true" className="h-5 w-5 text-primary" strokeWidth={3} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
 
             {needsPaymentPhone && (
               <div>
-                <label htmlFor="sidebar-payment-phone" className="block text-xs font-medium text-gray-600 mb-1">Numéro de paiement *</label>
+                <label htmlFor="sidebar-payment-phone" className={fieldLabel}>Numéro de paiement *</label>
                 <PhoneInput international={false} id="sidebar-payment-phone" value={paymentPhone} onChange={setPaymentPhone} required />
               </div>
             )}
 
-            {payError ? <p role="alert" className="text-sm font-medium text-red-700">{payError}</p> : null}
-            <button onClick={handlePayment} disabled={!canPay || isSubmitting} className="w-full py-3.5 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-bold rounded-xl shadow-lg disabled:opacity-50 flex items-center justify-center gap-2">
-              {isSubmitting ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Traitement...</> : selectedType === 'cash' ? '✅ Confirmer la commande' : `💳 Payer ${formatPrice(totalPrice)} FCFA`}
+            {payError ? <p role="alert" className="rounded-[12px] bg-red-50 p-3 text-sm font-semibold text-error">{payError}</p> : null}
+            <button type="button" onClick={handlePayment} disabled={!canPay || isSubmitting} className={primaryBtn}>
+              {isSubmitting
+                ? <><Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" /> Traitement…</>
+                : selectedType === 'cash' ? 'Confirmer la commande' : `Payer ${formatPrice(totalPrice)}`}
             </button>
           </div>
         )}
 
         {step === 'success' && (
-          <div className="flex flex-col items-center justify-center text-center py-10 space-y-4">
-            <div className="w-20 h-20 rounded-full bg-green-100 flex items-center justify-center animate-bounce-in"><span className="text-4xl">✅</span></div>
-            <h3 className="text-xl font-bold text-gray-800">Commande confirmée !</h3>
-            <p className="text-sm text-gray-500 max-w-xs">Votre commande a été enregistrée avec succès.</p>
-            <div className="bg-green-50 rounded-xl p-3 border border-green-200 w-full max-w-xs">
-              <p className="text-[10px] text-green-700 font-medium">Numéro de commande et code de suivi</p>
+          <div className="flex flex-col items-center justify-center space-y-4 py-6 text-center">
+            <div className="flex h-20 w-20 animate-bounce-in items-center justify-center rounded-full bg-primary-soft text-primary">
+              <Check aria-hidden="true" className="h-10 w-10" strokeWidth={3} />
+            </div>
+            <h3 className="text-xl font-extrabold text-ink">Commande confirmée !</h3>
+            <p className="max-w-xs text-[0.9375rem] text-ink-soft">Votre commande a été enregistrée.</p>
+            <div className="w-full max-w-xs rounded-[16px] border border-line bg-cream p-3">
+              <p className="text-sm font-semibold text-ink-soft">Numéro de commande et code de suivi</p>
               <div className="flex items-center justify-center gap-1">
-                <p className="text-sm font-extrabold font-mono text-green-800 tracking-wider break-all">{createdOrderId}</p>
-                <CopyButton value={createdOrderId} label="numéro de commande" size={16} className="text-green-800 hover:bg-green-100" />
+                <p className="break-all font-mono text-sm font-extrabold tracking-wider text-ink">{createdOrderId}</p>
+                <CopyButton value={createdOrderId} label="numéro de commande" size={16} className="text-primary hover:bg-white" />
               </div>
             </div>
-            <div className="bg-emerald-600 text-white rounded-xl p-3 w-full max-w-xs">
-              <p className="text-[10px] font-medium opacity-80">🔒 Code de livraison</p>
+            <div className="w-full max-w-xs rounded-[16px] bg-primary p-4 text-white">
+              <p className="flex items-center justify-center gap-1.5 text-sm font-semibold text-white/85">
+                <ShieldCheck aria-hidden="true" className="h-4 w-4" /> Code de livraison
+              </p>
               <div className="flex items-center justify-center gap-1">
-                <p className="text-2xl font-black font-mono tracking-[0.3em]">{createdDeliveryCode}</p>
+                <p className="font-mono text-2xl font-black tracking-[0.3em]">{createdDeliveryCode}</p>
                 <CopyButton value={createdDeliveryCode} label="code de livraison" className="text-white hover:bg-white/20" />
               </div>
-              <p className="text-xs opacity-90 mt-1">À donner au livreur à la réception.</p>
+              <p className="mt-1 text-sm text-white/90">À donner au livreur à la réception.</p>
             </div>
             {createdOrder?.payOnline ? (
               <div className="w-full max-w-xs"><OnlinePaymentBox order={createdOrder} started /></div>
             ) : null}
-            <p role="note" className="w-full max-w-xs rounded-xl border border-green-100 bg-white p-3 text-left text-sm text-gray-700">
-              <strong className="text-gray-900">Retrouvez vos commandes à tout moment avec votre numéro.</strong>{' '}
+            <p role="note" className="w-full max-w-xs rounded-[16px] border border-line bg-white p-3 text-left text-sm text-ink-soft">
+              <strong className="text-ink">Retrouvez vos commandes à tout moment avec votre numéro.</strong>{' '}
               Connectez-vous avec « Code WhatsApp », sans mot de passe.
             </p>
-            <button onClick={() => { setIsCartOpen(false); }} className="px-8 py-3 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-bold rounded-xl shadow-lg transition-all text-sm">Continuer mes achats</button>
+            <button type="button" onClick={() => { setIsCartOpen(false); }} className={`${primaryBtn} max-w-xs`}>Continuer mes achats</button>
           </div>
         )}
       </div>

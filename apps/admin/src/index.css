@@ -1,0 +1,320 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------------------------------
+   Console Lumoo : couleurs, police et arrondis. Toute la console lit ces variables.
+   Textes : #64748B et #94A3B8 de la charte passent sous 4,5:1 sur le fond vert gris, d'où
+   --color-ink-soft un peu plus foncé. Idem pour le vert et le rouge quand ils sont du texte.
+   ------------------------------------------------------------------------------------------ */
+@theme {
+  --color-primary: #074d2a;
+  --color-primary-dark: #053d21;
+  --color-primary-hover: #096637;
+  --color-primary-light: #dcfce7;
+  --color-primary-soft: #f0fdf4;
+  --color-warning: #f59e0b;
+  --color-warning-light: #fef3c7;
+  --color-danger: #ef4444;
+  --color-danger-light: #fee2e2;
+  --color-info: #3b82f6;
+  --color-info-light: #dbeafe;
+  --color-brand-lime: #a6bd19;
+  --color-brand-raspberry: #c80046;
+  --color-cream: #fbf7ed;
+  /* Fond du texte de la bannière : vert Lumoo (#00A850) à ~18 % posé sur le crème. */
+  --color-hero-tint: #d6eedb;
+  /* Teintes douces des cartes produit (une par catégorie, dérivées de la charte). */
+  --color-tint-green: #eaf3e6;
+  --color-tint-lime: #f2f5d8;
+  --color-tint-sand: #f7eedb;
+  --color-tint-raspberry: #fbe9ef;
+  --color-background: #f5f8f6;
+  --color-surface: #ffffff;
+  --color-ink: #102a1c; /* texte principal */
+  --color-ink-soft: #5b6a7e; /* texte secondaire (5,2:1 sur le fond) */
+  --color-line: #e2e8e4; /* bordures */
+  --color-divider: #edf1ee;
+  --color-disabled: #d9e0da;
+  --color-error: #b42318;
+  --color-success: #15803d;
+
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Playfair Display", Georgia, "Times New Roman", serif;
+
+  --shadow-soft: 0 2px 6px rgba(16, 42, 28, 0.04);
+  --shadow-lift: 0 10px 28px rgba(16, 42, 24, 0.09);
+  --shadow-drawer: -12px 0 40px rgba(16, 42, 24, 0.12);
+
+  /* Boutons et champs : 10 px. Cartes : 16 px (rounded-2xl). Fenêtres : 20 px. */
+  --radius-xl: 10px;
+  --radius-3xl: 20px;
+  --radius-field: 10px;
+  --radius-card: 16px;
+  --radius-banner: 24px;
+}
+
+/* Variables demandées par la charte, aussi disponibles en CSS brut. */
+:root {
+  --color-text-primary: #102a1c;
+  --color-text-secondary: #667168;
+  --color-border: #e5eae4;
+  --header-h: 128px; /* mobile : 2 rangées (logo + recherche) */
+  --mobile-cart-bar-h: 0px;
+}
+@media (min-width: 1024px) {
+  :root {
+    --header-h: 84px;
+  }
+}
+
+/* Échelle typographique fluide (mobile → bureau). */
+.text-hero {
+  font-size: clamp(2.125rem, 1.2rem + 3.6vw, 4.5rem); /* 34 → 72 px */
+  line-height: 1.04;
+  letter-spacing: -0.01em;
+}
+.text-h1 {
+  font-size: clamp(1.875rem, 1.4rem + 1.8vw, 3rem); /* 30 → 48 */
+  line-height: 1.1;
+}
+.text-h2 {
+  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.25rem); /* 24 → 36 */
+  line-height: 1.15;
+}
+.text-h3 {
+  font-size: clamp(1.25rem, 1.1rem + 0.5vw, 1.5rem); /* 20 → 24 */
+  line-height: 1.25;
+}
+
+/* Conteneur : 1440 px max, marges 16 / 24 / 48 px. */
+.lumoo-container {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+@media (min-width: 640px) {
+  .lumoo-container {
+    padding-inline: 24px;
+  }
+}
+@media (min-width: 1280px) {
+  .lumoo-container {
+    padding-inline: 48px;
+  }
+}
+
+/* Variante pleine largeur (catalogue) : seules les marges latérales restent. */
+.lumoo-container--wide {
+  max-width: none;
+}
+
+@keyframes slide-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes bounce-in {
+  0% { transform: scale(0); opacity: 0; }
+  50% { transform: scale(1.2); }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.animate-slide-in {
+  animation: slide-in 0.28s ease-out;
+}
+
+.animate-bounce-in {
+  animation: bounce-in 0.5s ease-out;
+}
+
+@keyframes slide-up {
+  from {
+    transform: translateY(100px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-slide-up {
+  animation: slide-up 0.3s ease-out;
+}
+
+@keyframes slide-in-left {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+.animate-slide-in-left {
+  animation: slide-in-left 0.28s ease-out;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.animate-fade-in {
+  animation: fade-in 0.2s ease-out;
+}
+
+/* Graphiques du tableau de bord : apparition courte. */
+@keyframes chart-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.animate-chart-in {
+  animation: chart-in 0.25s ease-out;
+}
+
+/* Bannière : zoom lent de la photo active et texte qui monte (transform/opacity seulement). */
+@keyframes hero-zoom {
+  from { transform: scale(var(--hero-zoom, 1)); }
+  to { transform: scale(calc(var(--hero-zoom, 1) * 1.08)); }
+}
+.animate-hero-zoom {
+  animation: hero-zoom 7s ease-out forwards;
+}
+@keyframes hero-text {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-hero-text {
+  animation: hero-text 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Compteur du panier : petite impulsion quand un article est ajouté. */
+@keyframes count-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+.animate-count-pop {
+  animation: count-pop 0.32s ease-out;
+}
+
+/* Hide scrollbar utility (for carousels) */
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #9ca3af;
+}
+
+html {
+  scroll-behavior: smooth;
+  /* Les ancres (#produits…) s'arrêtent sous l'en-tête collant. */
+  scroll-padding-top: calc(var(--header-h) + 12px);
+}
+
+body {
+  font-family: var(--font-sans);
+  color: var(--color-text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Squelettes de chargement (façon LinkedIn) : blocs gris à la forme du contenu, traversés
+   par un reflet clair. Seul `transform` est animé (fluide sur Android d'entrée de gamme). */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: #edf1ec;
+}
+
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.65) 50%, transparent 100%);
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* Mouvements réduits : pas d'animation décorative, pas de défilement animé. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .skeleton::after {
+    animation: none;
+    display: none;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Focus clavier visible partout (vert forêt, contraste net sur blanc et crème). */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Champs de saisie : la bordure verte et son halo suffisent, pas de second cadre. */
+input:not([type="checkbox"]):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
+/* Edge / IE : leur propre bouton « œil » (et la croix d'effacement) s'ajoutait à celui de Lumoo
+   dans les champs mot de passe. On garde uniquement le bouton Lumoo (accessible, 44 px). */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
+
+/* Remplissage automatique du navigateur : garde le fond blanc du champ au lieu du bleu. */
+input:-webkit-autofill,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--color-ink);
+  box-shadow: inset 0 0 0 100px #fff;
+}
+
+/* Champ de recherche : on garde notre propre bouton « effacer » (accessible). */
+input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* Contenu riche des descriptions produit (HTML nettoyé). */
+.product-rich-text p { margin: 0 0 0.5em; }
+.product-rich-text ul,
+.product-rich-text ol { margin: 0 0 0.5em; padding-left: 1.25em; }
+.product-rich-text ul { list-style: disc; }
+.product-rich-text ol { list-style: decimal; }
+.product-rich-text li { margin: 0.15em 0; }
+.product-rich-text strong,
+.product-rich-text b { font-weight: 700; color: var(--color-text-primary); }

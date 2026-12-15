@@ -318,7 +318,7 @@ const [isUploading, setIsUploading] = useState(false);
                         {formatPhone(user.phone)}{user.phoneVerified ? <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-900">vérifié</span> : null}
                       </p>
                       <div className="mt-2 flex gap-2">
-                        <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-900">{user.role === 'admin' ? 'Administrateur' : user.role === 'livreur' ? 'Livreur' : 'Client'}</span>
+                        <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-900">{user.role === 'livreur' ? 'Livreur' : 'Client'}</span>
                         <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-gray-700">Inscrit le {new Date(user.createdAt).toLocaleDateString('fr-FR')}</span>
                       </div>
                     </div>
@@ -587,21 +587,6 @@ const [isUploading, setIsUploading] = useState(false);
                       {isSaving ? 'Enregistrement…' : 'Enregistrer les modifications'}
                     </button>
                   </form>
-                </div>
-              )}
-
-              {user.role === 'admin' && (
-                <div className="bg-blue-50 border border-blue-100 rounded-3xl p-6 space-y-4">
-                  <h3 className="font-bold text-blue-800 flex items-center gap-2">
-                    <span>🛠</span> Accès rapide administration
-                  </h3>
-                  <p className="text-sm text-blue-600">En tant qu'administrateur, vous avez accès à tous les outils de gestion de la boutique.</p>
-                  <button 
-                    onClick={() => { onClose(); (window as any).openAdmin(); }}
-                    className="w-full py-3 bg-blue-600 text-white font-bold rounded-xl shadow-lg shadow-blue-200"
-                  >
-                    Ouvrir le panneau admin
-                  </button>
                 </div>
               )}
 

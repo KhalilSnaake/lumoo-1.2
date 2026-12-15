@@ -70,6 +70,14 @@ par l'utilisateur lui-même ; seul un admin les change (`PATCH /admin/users/{id}
 
 ---
 
+### Console d'administration
+
+Les routes `/admin/*` n'acceptent que la console (`ADMIN_ORIGINS`, à défaut les adresses `office.` de
+`CORS_ALLOWED_ORIGINS`), avec une session à elle : cookies `<session>-console` et `XSRF-TOKEN-CONSOLE`.
+- Admin qui se connecte par cookie hors de la console : 403. Client ou livreur dans la console : 403.
+- Session admin utilisée hors de la console : 401, la session est fermée.
+- Jeton mobile sur `/admin/*` : 403, même pour un admin.
+
 ## 2. Objets
 
 ### User
@@ -274,7 +282,7 @@ Le code n'est jamais renvoyé dans une réponse ; seule son empreinte (HMAC) est
 | ✅ | POST | `/admin/couriers` | multipart : `name, email, phone, password, address?, guarantor_name, guarantor_phone, guarantor_address, guarantor_consent (=1), identity_document, guarantor_identity_document, profile_photo?` → 201 `{data: User}`. Pièces : JPEG/PNG/WebP/PDF, 5 Mo, type vérifié sur le contenu, disque **privé**. La photo devient l'avatar (public). |
 | ✅ | POST | `/admin/couriers/{id}` | Même corps + `_method=PATCH` (PHP ne lit pas les fichiers d'un vrai PATCH multipart). `password?` (si fourni : jetons du livreur révoqués). Pièces facultatives si déjà présentes ; une pièce remplacée est effacée. 404 si le compte n'est pas un livreur. |
 | ✅ | GET | `/admin/couriers/{id}/verification` | `{data: {guarantor_name, guarantor_phone, guarantor_address, guarantor_consent, identity_document: {url, is_pdf}\|null, guarantor_identity_document: …}}` — liens signés valables 5 minutes (`GET /files/{…}?expires=…&signature=…`, sans connexion), toujours sur `APP_URL`. 404 si pas de dossier. |
-| ✅ | GET | `/admin/orders` | Toutes les commandes. `per_page` (≤ 200), `status?`, `livreur_id?`, `search?` (numéro, nom, téléphone) |
+| ✅ | GET | `/admin/orders` | Toutes les commandes. `per_page` (≤ 200), `status?`, `livreur_id?`, `without_livreur?`, `from?` et `to?` (AAAA-MM-JJ, inclus), `search?` (numéro, nom, téléphone) |
 | ✅ | GET | `/admin/orders/{id}` | |
 | ✅ | PATCH | `/admin/orders/{id}` | `customer_*, address, city, gps_*, payment_*, status, livreur_id (livreur actif ou null), items?` — si `items` est envoyé, prix et total sont recalculés au tarif actuel ; refusé (422) une fois la commande en livraison |
 | ✅ | PATCH | `/admin/orders/{id}/status` | `status`. Règles : `en_livraison` exige un livreur ; une commande `livree` ne change plus (422) ; passer à `livree` remplit `delivered_at`. |
@@ -283,6 +291,7 @@ Le code n'est jamais renvoyé dans une réponse ; seule son empreinte (HMAC) est
 | ✅ | GET | `/admin/orders/{id}/payment-proof` | `{url, is_pdf}` — lien signé valable 5 minutes. 404 si pas de preuve. |
 | ✅ | DELETE | `/admin/orders/{id}/payment-proof` | `{data: Order}`, fichier effacé |
 | ✅ | GET | `/admin/stats` | `{data: {total_orders, total_revenue, pending_orders, delivered_orders, today_orders, today_revenue, by_status: {en_attente: n, …}}}` — sur **toutes** les commandes ; chiffre d'affaires hors commandes annulées. |
+| ✅ | GET | `/admin/reports` | `from`, `to` (AAAA-MM-JJ, un an maximum) → `{data: {totals, previous, by_status, by_day: [{date, orders, revenue}], top_products, couriers, by_payment_method, waiting: {to_confirm, without_courier}}}` — bilan d'une période (lecture seule), hors commandes annulées pour l'argent ; `previous` = période précédente de même durée. |
 | ✅ | GET | `/admin/messages` | `per_page` (≤ 200, défaut 50) → `{data: [{id, name, email, phone, subject, message, is_read, response, responded_at, created_at}]}` |
 | ✅ | PATCH | `/admin/messages/{id}` | `is_read` → `{data: message}` |
 | ✅ | POST | `/admin/messages/{id}/reply` | `response` → envoie l'e-mail à l'expéditeur, marque le message lu, `{data: message}`. Limite : 10/min. |

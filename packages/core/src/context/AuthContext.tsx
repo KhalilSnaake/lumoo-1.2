@@ -2,11 +2,11 @@ import { createContext, useContext, useState, useCallback, useEffect, type React
 import type { User, RegisterInput, AuthContextType, PasswordRecovery, LivreurDetails, LivreurUpdateInput, SavedAddressInput } from '../types/auth';
 import { onUnauthorized } from '../lib/http';
 import {
-  apiLogin, apiRegister, apiLogout, apiGetCurrentUser, apiGetAllUsers, apiUpdateUser,
-  apiUpdateProfile, apiDeleteUser, apiUpdateOwnPassword, apiResetPassword,
+  apiLogin, apiRegister, apiLogout, apiGetCurrentUser,
+  apiUpdateProfile, apiUpdateOwnPassword, apiResetPassword,
   apiLoginWithPhoneCode, apiVerifyOwnPhone, apiSaveAddress, apiDeleteAddress, apiSetDefaultAddress,
 } from '../services/auth';
-import { apiCreateCourier, apiCreateUserAsAdmin, apiUpdateCourier } from '../services/couriers';
+import { getAdminApi, requireAdminApi } from '../lib/adminRegistry';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -32,8 +32,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshUsers = useCallback(async () => {
+    const admin = getAdminApi();
+    if (!admin) return; // boutique et mobile : pas d'administration
     try {
-      setUsers(await apiGetAllUsers());
+      setUsers(await admin.getUsers());
     } catch {
       // l'écran admin affichera la liste vide ; pas de plantage
     }
@@ -76,8 +78,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error("Un livreur se crée depuis l'onglet Livreurs, avec sa pièce d'identité et son garant.");
     }
     const created = input.role === 'livreur' && livreur
-      ? await apiCreateCourier(input, livreur)
-      : await apiCreateUserAsAdmin(input);
+      ? await requireAdminApi().createCourier(input, livreur)
+      : await requireAdminApi().createUser(input);
     void refreshUsers();
     return created;
   }, [refreshUsers]);
@@ -89,7 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const updateUser = useCallback(async (id: string, updates: Partial<User>) => {
     // Son propre profil → /auth/me ; le compte de quelqu'un d'autre → route admin.
-    const updated = id === user?.id ? await apiUpdateProfile(updates) : await apiUpdateUser(id, updates);
+    const updated = id === user?.id ? await apiUpdateProfile(updates) : await requireAdminApi().updateUser(id, updates);
     if (updated && user?.id === id) setUser(updated);
     if (user?.role === 'admin') void refreshUsers();
     return updated;
@@ -97,13 +99,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Les erreurs remontent à l'écran (toast) : une suppression ratée n'est plus affichée comme réussie.
   const deleteUser = useCallback(async (id: string): Promise<string | undefined> => {
-    await apiDeleteUser(id);
+    await requireAdminApi().deleteUser(id);
     void refreshUsers();
     return undefined;
   }, [refreshUsers]);
 
   const updateLivreur = useCallback(async (livreurId: string, input: LivreurUpdateInput) => {
-    await apiUpdateCourier(livreurId, input);
+    await requireAdminApi().updateCourier(livreurId, input);
     void refreshUsers();
   }, [refreshUsers]);
 

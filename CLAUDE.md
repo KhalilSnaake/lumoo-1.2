@@ -1,6 +1,6 @@
 # Lumoo — Standards de design & UI/UX
 
-Monorepo npm workspaces : `packages/core` (logique partagée), `apps/web` (Vite + Tailwind), `apps/mobile` (Expo Router + NativeWind). UI séparée par plateforme, logique partagée. E-commerce Mali ; la commande passe par **WhatsApp**.
+Monorepo npm workspaces : `packages/core` (logique partagée), `apps/web` (boutique, Vite + Tailwind), `apps/admin` (console d'administration, application séparée, http://localhost:5174, `npm run dev:admin`), `apps/mobile` (Expo Router + NativeWind). UI séparée par plateforme, logique partagée. E-commerce Mali ; la commande passe par **WhatsApp**.
 
 ## État du projet
 

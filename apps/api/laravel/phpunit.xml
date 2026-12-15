@@ -33,6 +33,7 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <!-- Jamais d'envoi réel de code WhatsApp pendant les tests, quel que soit le .env. -->
+        <env name="ADMIN_ORIGINS" value=""/>
         <env name="PHONE_VERIFICATION_DRIVER" value="log"/>
         <env name="GREEN_API_TOKEN" value=""/>
         <env name="NGPAY_LOGIN" value=""/>

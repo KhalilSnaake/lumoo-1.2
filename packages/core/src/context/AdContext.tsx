@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
 import type { Ad, AdContextType } from '../types';
-import { apiCreateAd, apiDeleteAd, apiGetAds, apiUpdateAd } from '../services/catalog';
+import { apiGetAds } from '../services/catalog';
+import { getAdminApi, requireAdminApi } from '../lib/adminRegistry';
 import { errorMessage } from '../lib/http';
 import { useAuth } from './AuthContext';
 
@@ -17,7 +18,7 @@ export function AdProvider({ children }: { children: ReactNode }) {
   const fetchAds = useCallback(async () => {
     setLoading(true);
     try {
-      setAds(await apiGetAds(isAdmin));
+      setAds(await (isAdmin && getAdminApi()?.getAds || apiGetAds)());
     } catch {
       // hors ligne : on garde les bannières affichées
     } finally {
@@ -30,7 +31,7 @@ export function AdProvider({ children }: { children: ReactNode }) {
   const addAd = useCallback(async (adData: Omit<Ad, 'id' | 'created_at'>) => {
     try {
       setError(null);
-      const created = await apiCreateAd(adData);
+      const created = await requireAdminApi().createAd(adData);
       setAds((prev) => [created, ...prev]);
       return created;
     } catch (err) {
@@ -42,7 +43,7 @@ export function AdProvider({ children }: { children: ReactNode }) {
   const updateAd = useCallback(async (id: string, updates: Partial<Ad>) => {
     try {
       setError(null);
-      const updated = await apiUpdateAd(id, updates);
+      const updated = await requireAdminApi().updateAd(id, updates);
       setAds((prev) => prev.map((a) => (a.id === id ? updated : a)));
       return updated;
     } catch (err) {
@@ -54,7 +55,7 @@ export function AdProvider({ children }: { children: ReactNode }) {
   const deleteAd = useCallback(async (id: string) => {
     try {
       setError(null);
-      await apiDeleteAd(id);
+      await requireAdminApi().deleteAd(id);
       setAds((prev) => prev.filter((a) => a.id !== id));
       return true;
     } catch (err) {

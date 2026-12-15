@@ -1,44 +1,46 @@
+import { useMemo } from 'react';
 import { useAds } from '@lumoo/core';
 import type { AdPosition } from '@lumoo/core';
 
-export default function AdBanner({ position }: { position: AdPosition }) {
+/**
+ * Publicité gérée dans l'admin (offre réelle). Une seule annonce, tirée au hasard une fois
+ * par chargement (pas de changement à chaque rendu), sans texte posé sur l'image.
+ * Rien n'est affiché s'il n'y a pas d'annonce active : aucun espace vide.
+ */
+export default function AdBanner({ position, className = '' }: { position: AdPosition; className?: string }) {
   const { ads, loading } = useAds();
-  
-  if (loading) return null;
 
-  const activeAds = ads.filter(ad => ad.position === position && ad.active);
-  if (activeAds.length === 0) return null;
-  
-  // Pick one random ad
-  const ad = activeAds[Math.floor(Math.random() * activeAds.length)];
+  const ad = useMemo(() => {
+    const active = ads.filter((a) => a.position === position && a.active);
+    return active.length ? active[Math.floor(Math.random() * active.length)] : null;
+  }, [ads, position]);
+
+  if (loading || !ad) return null;
+
+  const image = (
+    <img
+      src={ad.image_url}
+      alt={ad.title}
+      loading="lazy"
+      decoding="async"
+      className="h-full w-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.02]"
+    />
+  );
 
   return (
-    <div className={`w-full overflow-hidden rounded-3xl shadow-sm border border-gray-100 bg-white group transition-all hover:shadow-md ${
-      position === 'top' ? 'mb-8' : 'my-10'
-    }`}>
-      <div className="relative aspect-[16/6] sm:aspect-[21/6] w-full bg-gray-50 overflow-hidden">
-        <img 
-          src={ad.image_url} 
-          alt={ad.title} 
-          className="w-full h-full object-cover transition-transform duration-1000 group-hover:scale-105"
-        />
-        {/* Overlay info */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-6">
-          <p className="text-white text-sm font-black uppercase tracking-widest">{ad.title}</p>
-        </div>
-        {/* Link Button if exists */}
-        {ad.link_url && (
-          <a 
-            href={ad.link_url} 
-            target="_blank" 
-            rel="noopener noreferrer"
-            className="absolute inset-0 z-10"
-          />
+    <aside aria-label="Publicité" className={`lumoo-container ${className}`}>
+      <div className="group relative aspect-[16/6] w-full overflow-hidden rounded-[24px] border border-line bg-cream sm:aspect-[21/6]">
+        {ad.link_url ? (
+          <a href={ad.link_url} target="_blank" rel="noopener noreferrer" className="block h-full w-full">
+            {image}
+          </a>
+        ) : (
+          image
         )}
-        <div className="absolute top-3 right-3 bg-white/30 backdrop-blur-md text-white text-[8px] font-black px-2 py-1 rounded-full uppercase tracking-tighter border border-white/20">
+        <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-ink-soft">
           Publicité
-        </div>
+        </span>
       </div>
-    </div>
+    </aside>
   );
 }

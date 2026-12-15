@@ -35,12 +35,19 @@ clé privée de déploiement, `APP_KEY`, mot de passe de la base. Donc :
 | VPS | LWS, `vps127779.serveur-vps.net`, IP **78.24.249.88**, connexion `root` par clé SSH seulement |
 | Code | `/opt/lumoo` (clone de github.com/KhalilSnaake/lumoo-1.2, branche **main**), propriétaire `deploy` |
 | Conteneurs | `apps/api/docker-compose.yml` + `docker-compose.prod.yml` : php, queue, nginx, database (PostgreSQL), redis, **caddy** |
-| HTTPS | Caddy (`deploy/Caddyfile`) : certificats Let's Encrypt automatiques. Boutique sur `<domaine>`, API sur `api.<domaine>`, `www` redirigé |
+| HTTPS | Caddy (`deploy/Caddyfile`) : certificats Let's Encrypt automatiques. Boutique sur `<domaine>`, API sur `api.<domaine>`, espace admin direct sur `office.<domaine>` (même boutique, noindex), `www` redirigé. Caddy est redémarré par `deploy.sh` quand le Caddyfile change |
 | Boutique | `/opt/lumoo-web/current` → `releases/<date>` (3 dernières versions gardées) |
 | Réglages | `apps/api/.env` (Docker : mot de passe base, domaine) et `apps/api/laravel/.env` (Laravel) — **jamais dans git** |
 | Mise en ligne | GitHub Actions `.github/workflows/deploy.yml` : push sur `main` → tests → `ssh deploy@VPS "deploy <sha>"` |
 | Sauvegardes | chaque nuit à 3 h, `/var/backups/lumoo` (base + fichiers envoyés), 14 jours |
 | Pare-feu | ufw : 22, 80, 443 seulement ; fail2ban ; mises à jour de sécurité automatiques |
+
+Le dépôt `/opt/lumoo` appartient à `deploy` : en root, `git` refuse (« propriétaire douteux »), utiliser
+`sudo -u deploy git -C /opt/lumoo log -1`.
+
+**Nouveau sous-domaine** : enregistrement A dans les DNS Vercel → 78.24.249.88, bloc dans `deploy/Caddyfile`,
+et s'il appelle l'API depuis le navigateur, l'ajouter à `CORS_ALLOWED_ORIGINS` (avec https://) et à
+`SANCTUM_STATEFUL_DOMAINS` (sans) dans `laravel/.env`, puis `optimize`.
 
 Raccourci utilisé partout ci-dessous (sur le serveur) :
 ```bash

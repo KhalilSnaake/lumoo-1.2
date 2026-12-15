@@ -4,7 +4,7 @@
 > Demandez-lui « où en est-on ? », « comment je démarre le projet ? » ou « mets à jour l'état ».
 > Jamais de secret ici (mots de passe, clés, contenu des `.env`).
 
-**Dernière mise à jour : 2026-12-09**
+**Dernière mise à jour : 2026-12-15**
 
 ---
 
@@ -19,6 +19,8 @@ qu'à cette API (via `packages/core`).
   `feat/api-laravel` fusionnée dans `main` (commit `9d2c9e8`). Moyens de paiement tous en « manual » /
   « cash » (aucun paiement en ligne tant que NG Pay n'est pas branché). E-mails envoyés pour de vrai
   par **Brevo** depuis `noreply@lumoo.ml` (depuis le 2026-12-09, testé avec « mot de passe oublié »).
+  Espace admin aussi sur **https://office.lumoo.ml** (depuis le 2026-12-15, voir Sprint 5).
+  ⚠️ Aucune adresse `@lumoo.ml` ne **reçoit** d'e-mails (constaté le 2026-12-09, voir « Points ouverts »).
 - **En cours** : branche `feat/api-laravel`, **poussée sur GitHub le 2026-12-03** (commits `622de0d`
   API, `ae6d071` front, `940359f` docs). **Fusionnée dans `main` le 2026-12-09** (commit `9d2c9e8`, voir ci-dessus) ; l’historique ci-dessous est gardé pour mémoire.
   Les commits `42d7fd8` et `dbbd53b` ont été poussés le 2026-12-04. Les commits `f6b9341`
@@ -109,7 +111,16 @@ Contrat de toutes les routes : [`docs/api/CONTRAT_API.md`](api/CONTRAT_API.md).
   écran encore à faire, carnet d'adresses compris.
 - 🟡 `apps/web/src/components/UserManagement.tsx` est du **code mort** (jamais affiché), avec encore
   des boutons emoji. À supprimer.
-- 🟡 La Pull Request `feat/api-laravel` → `main` n'est **toujours pas ouverte**.
+- ~~🟡 La Pull Request `feat/api-laravel` → `main` n'est toujours pas ouverte.~~ Sans objet : la
+  branche a été fusionnée directement dans `main` le 2026-12-09 (commit `9d2c9e8`), puis à chaque
+  envoi (dernière fusion `82eaaa2`, 2026-12-15).
+- 🔴 **Les adresses `@lumoo.ml` ne reçoivent aucun e-mail** (constaté le 2026-12-09, toujours ouvert au
+  2026-12-15) : les MX pointent vers Mailhostbox (`us2.mx1/2/3.mailhostbox.com`), mais leur serveur
+  répond « 554 Relay access denied » pour `contact@lumoo.ml` comme pour une adresse inventée : l'offre
+  Mailhostbox semble expirée ou supprimée. Or `contact@lumoo.ml` est affichée sur le site (pied de page,
+  en-tête, formulaire de contact, suppression de compte). Options, **pas encore choisies** : renvoi
+  gratuit vers Gmail (ex. ImprovMX), Zoho Mail gratuit, ou renouveler Mailhostbox. L'envoi (Brevo,
+  `noreply@`) n'est pas concerné. Tâche au Sprint 5.
 - 🟡 Excel : réimporter un fichier exporté crée des **doublons** (l'import ne met pas à jour les
   produits existants).
 - ⚪ **Paiement NG Pay** (NG System, xtransfert.net) : étudié, **rien intégré** (décision du
@@ -452,7 +463,37 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
     n'en dépend.
   - Note : le `ssh` de Windows refusait la clé `lumoo_vps` (droits trop ouverts) ; corrigé avec `icacls`
     (lecture pour l'utilisateur seul).
-- [ ] Site (Vercel) : `VITE_API_URL` vers l'API de production, test complet sur le vrai domaine.
+  - Note (2026-12-15) : sur le VPS, `git` lancé en root dans `/opt/lumoo` refuse (« propriétaire
+    douteux » : le dépôt appartient à `deploy`). Utiliser `sudo -u deploy git …`.
+  - [x] **Bas de page du site** (2026-12-09, commit `b8f7f6e`, en production) : « Fait avec 💚 au Mali »
+    retiré ; les liens légaux (À propos, CGU, CGV, Confidentialité, Mentions légales) passent sur la
+    dernière ligne, à côté du copyright ; espace ajouté sous le pied de page pour que les boutons
+    flottants ne les cachent plus.
+  - [x] **Admin : supprimer un autre admin** (2026-12-09, commit `4185df2`, en production). Avant : 403
+    alors que le site affichait le bouton. Désormais un admin peut supprimer un autre admin, mais jamais
+    son propre compte (422) : il reste toujours au moins un admin. Avertissement dans la confirmation.
+    Contrat API et tests mis à jour, 245 tests verts. Contexte : un compte admin en double (sans e-mail)
+    à supprimer.
+  - [x] **Sous-domaine https://office.lumoo.ml pour l'espace admin** (2026-12-15, commit `5d1d391`,
+    fusion `82eaaa2`, en production, testé par Khalil) :
+    - DNS Vercel : A `office` → 78.24.249.88 (TTL 60), ajouté par Khalil.
+    - Caddy (`deploy/Caddyfile`) : site `office.<domaine>`, même build que la boutique,
+      `X-Robots-Tag: noindex, nofollow`, `X-Frame-Options: DENY`. Certificat obtenu.
+    - Site (`apps/web/src/App.tsx`) : sur `office.*`, connexion demandée si besoin, puis espace admin
+      ouvert directement ; le fermer ramène à lumoo.ml. L'accès reste contrôlé par l'API (rôle admin) ;
+      l'admin reste aussi accessible depuis lumoo.ml.
+    - Serveur (`laravel/.env`) : `CORS_ALLOWED_ORIGINS=https://lumoo.ml,https://office.lumoo.ml` et
+      `SANCTUM_STATEFUL_DOMAINS=lumoo.ml,office.lumoo.ml` (`SESSION_DOMAIN=.lumoo.ml` : session partagée).
+    - `deploy/deploy.sh` redémarre désormais Caddy quand le `Caddyfile` change (sinon le conteneur garde
+      l'ancien fichier). Pour cette première fois, redémarrage fait à la main.
+  - [ ] **Réception des e-mails `@lumoo.ml`** (constaté le 2026-12-09) : `contact@lumoo.ml`, affichée
+    sur le site, ne reçoit rien (Mailhostbox répond « 554 Relay access denied », offre sans doute
+    expirée). Choisir une solution (renvoi gratuit vers Gmail type ImprovMX, Zoho Mail gratuit, ou
+    renouveler Mailhostbox), changer les MX dans les DNS Vercel, puis tester un envoi vers
+    `contact@lumoo.ml`. Voir « Points ouverts ».
+- ~~[ ] Site (Vercel) : `VITE_API_URL` vers l'API de production, test complet sur le vrai domaine.~~
+  Sans objet depuis la bascule du 2026-12-09 : le site est servi par le VPS (plus Vercel), construit
+  par GitHub Actions avec l'API de production. Le test complet reste dans « Recette finale » ci-dessous.
 - [ ] Mobile : build EAS `production` avec l'adresse de l'API de production, fiche Play Store
   (captures, description, politique de confidentialité déjà dans `legal/`), publication en test
   interne, puis en production.
@@ -874,3 +915,25 @@ Revue de l'état réel du dépôt par rapport à ce fichier. Constats :
   Reste : copie des sauvegardes hors du VPS, NG Pay (IP 78.24.249.88 à autoriser par NG SYSTEM), build EAS
   avec `https://api.lumoo.ml`, mot de passe de la base Supabase, plus tard arrêt de l'ancien Vercel et de
   Supabase. Optionnel : supprimer dans Brevo la clé SMTP inutilisée « serveur lumoo » (…zFnl4B).
+- **2026-12-15** — **Trois envois en production** (fusionnés dans `main`, mises en ligne GitHub Actions
+  réussies) et un problème d'e-mails noté.
+  - 2026-12-09, bas de page (commit `b8f7f6e`) : « Fait avec 💚 au Mali » retiré, liens légaux sur la
+    dernière ligne à côté du copyright, espace sous le pied de page pour les boutons flottants.
+  - 2026-12-09, admin (commit `4185df2`) : un admin peut supprimer un autre admin (avant : 403), jamais
+    son propre compte (422) ; avertissement dans la confirmation ; contrat API et tests à jour, 245 tests
+    verts.
+  - 2026-12-15, espace admin sur **https://office.lumoo.ml** (commit `5d1d391`, fusion `82eaaa2`) : A
+    `office` → 78.24.249.88 dans les DNS Vercel ; site `office` dans le `Caddyfile` (noindex, `DENY`),
+    certificat obtenu ; le site ouvre directement l'admin sur ce domaine ; CORS et Sanctum du serveur
+    étendus à `office.lumoo.ml` ; `deploy.sh` redémarre Caddy quand le `Caddyfile` change (première fois
+    faite à la main). Testé par Khalil.
+  - Constat du 2026-12-09, toujours ouvert : aucune adresse `@lumoo.ml` ne reçoit d'e-mails (Mailhostbox
+    répond « 554 Relay access denied ») alors que `contact@lumoo.ml` est affichée sur le site. Solution à
+    choisir (ImprovMX, Zoho Mail, ou renouveler Mailhostbox).
+  - Note : sur le VPS, `git` en root dans `/opt/lumoo` refuse (« propriétaire douteux ») ; utiliser
+    `sudo -u deploy git …`.
+  - Corrections de l'état : point ouvert « Pull Request non ouverte » et tâche « Site (Vercel) :
+    `VITE_API_URL` » marqués sans objet (fusion et bascule du 2026-12-09).
+  Reste : réception des e-mails `@lumoo.ml`, NG Pay (IP 78.24.249.88 à autoriser par NG SYSTEM), copie des
+  sauvegardes hors du VPS, build EAS avec `https://api.lumoo.ml`, mot de passe de la base Supabase, test
+  d'une commande par l'équipe, plus tard arrêt de l'ancien Vercel et de Supabase.

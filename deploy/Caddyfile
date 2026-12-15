@@ -1,6 +1,6 @@
 # Caddy (production) : HTTPS automatique pour la boutique et l'API.
 # {$LUMOO_DOMAIN} et {$ACME_EMAIL} viennent de apps/api/.env (voir docker-compose.prod.yml).
-# Les enregistrements DNS A de <domaine>, www.<domaine> et api.<domaine> doivent pointer vers le VPS
+# Les enregistrements DNS A de <domaine>, www, api et office.<domaine> doivent pointer vers le VPS
 # AVANT le premier démarrage, sinon Let's Encrypt refuse le certificat (Caddy réessaie ensuite tout seul).
 
 {
@@ -33,6 +33,24 @@ www.{$LUMOO_DOMAIN} {
 	@assets path /assets/*
 	header @assets Cache-Control "public, max-age=31536000, immutable"
 	# Page d'accueil : toujours revérifiée, pour recevoir la nouvelle version dès la mise en ligne.
+	@page path / /index.html
+	header @page Cache-Control "no-cache"
+
+	try_files {path} /index.html
+	file_server
+}
+
+# Administration : la même boutique, qui ouvre directement l'espace admin (voir apps/web/src/App.tsx).
+# Pas de référencement. L'accès reste contrôlé par l'API (rôle admin).
+office.{$LUMOO_DOMAIN} {
+	import securite
+	header X-Frame-Options "DENY"
+	header X-Robots-Tag "noindex, nofollow"
+	root * /srv/web/current
+	encode zstd gzip
+
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
 	@page path / /index.html
 	header @page Cache-Control "no-cache"
 

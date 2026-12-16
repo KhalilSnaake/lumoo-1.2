@@ -18,6 +18,7 @@ flock -n 9 || { echo "Une mise à jour est déjà en cours." >&2; exit 1; }
 
 say "Code : ${SHA:-dernier commit de main}"
 CADDY_BEFORE="$(sha1sum deploy/Caddyfile 2>/dev/null || true)"
+NGINX_BEFORE="$(sha1sum apps/api/docker/nginx/default.conf 2>/dev/null || true)"
 git fetch --quiet origin main
 git reset --quiet --hard "${SHA:-origin/main}"
 git log -1 --format='    %h %s (%an)'
@@ -36,6 +37,11 @@ $COMPOSE exec -T php php artisan optimize
 $COMPOSE restart queue
 # Caddyfile modifié (nouveau sous-domaine…) : git le remplace par un nouveau fichier, que le conteneur
 # ne voit qu'après un redémarrage. Quelques secondes de coupure, seulement dans ce cas.
+# Même chose pour la configuration de nginx (devant l'API).
+if [ "$NGINX_BEFORE" != "$(cd "$APP_DIR" && sha1sum apps/api/docker/nginx/default.conf)" ]; then
+  say "API : nouveaux réglages de nginx"
+  $COMPOSE restart nginx
+fi
 if [ "$CADDY_BEFORE" != "$(cd "$APP_DIR" && sha1sum deploy/Caddyfile)" ]; then
   say "HTTPS : nouveaux réglages de Caddy"
   $COMPOSE restart caddy

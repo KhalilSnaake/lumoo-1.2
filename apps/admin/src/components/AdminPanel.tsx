@@ -25,6 +25,7 @@ const UtilisateursTab = lazyWithReload(() => import('./admin/UtilisateursTab'));
 const LivreursTab = lazyWithReload(() => import('./admin/LivreursTab'));
 const MessagesTab = lazyWithReload(() => import('./admin/MessagesTab'));
 const AdsTab = lazyWithReload(() => import('./admin/AdsTab'));
+const ProfilTab = lazyWithReload(() => import('./admin/ProfilTab'));
 
 const COLLAPSED_KEY = 'lumoo:admin-menu-collapsed';
 const STATS_INTERVAL_MS = 60_000;
@@ -197,7 +198,7 @@ export default function AdminPanel() {
                         <p className="truncate text-sm font-bold">{user.name}</p>
                         <p className="truncate text-xs text-ink-soft">{user.email || user.phone}</p>
                       </div>
-                      <button type="button" onClick={() => { setProfileOpen(false); navigate('utilisateurs', { search: user.email || user.name }); }} className={cn(menuItem, 'hover:bg-background')}>
+                      <button type="button" onClick={() => { setProfileOpen(false); navigate('profil'); }} className={cn(menuItem, 'hover:bg-background')}>
                         <UserRound aria-hidden="true" className="h-[18px] w-[18px] text-ink-soft" /> Mon profil
                       </button>
                       <a href={SHOP_URL} target="_blank" rel="noopener noreferrer" className={cn(menuItem, 'hover:bg-background')}>
@@ -222,6 +223,7 @@ export default function AdminPanel() {
                 {tab === 'utilisateurs' && <UtilisateursTab key={request.key} params={request.params} />}
                 {tab === 'livreurs' && <LivreursTab key={request.key} params={request.params} />}
                 {tab === 'paiements' && <PaiementsTab />}
+                {tab === 'profil' && <ProfilTab />}
               </Suspense>
             </main>
           </div>

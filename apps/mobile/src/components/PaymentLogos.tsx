@@ -1,20 +1,13 @@
-import Svg, { Path, Rect, G, Text as SvgText } from "react-native-svg";
+import { View } from "react-native";
+import { Image } from "expo-image";
+import Svg, { Path, Rect, G } from "react-native-svg";
 
 export function MoovMoneyLogo() {
+  // Logo officiel Moov Money (144 px), sur fond blanc arrondi comme les autres logos.
   return (
-    <Svg width={36} height={36} viewBox="0 0 36 36">
-      <Rect width={36} height={36} rx={8} fill="#F58220" />
-      <SvgText
-        x={18}
-        y={23}
-        fontSize={11}
-        fontWeight="bold"
-        fill="#ffffff"
-        textAnchor="middle"
-      >
-        moov
-      </SvgText>
-    </Svg>
+    <View style={{ width: 36, height: 36, borderRadius: 8, backgroundColor: "#ffffff", borderWidth: 1, borderColor: "#e5e7eb", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+      <Image source={require("../../assets/images/moov-money.png")} style={{ width: 31, height: 28 }} contentFit="contain" accessible={false} />
+    </View>
   );
 }
 

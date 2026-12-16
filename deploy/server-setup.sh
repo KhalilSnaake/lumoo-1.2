@@ -38,7 +38,9 @@ say "1/9 Mises à jour du système"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get -y -q -o Dpkg::Options::=--force-confold upgrade
-apt-get -y -q install ca-certificates curl git ufw fail2ban unattended-upgrades openssl
+# cron : absent par défaut sur Debian 13, indispensable pour la sauvegarde de nuit (/etc/cron.d/lumoo-backup).
+apt-get -y -q install ca-certificates curl git ufw fail2ban unattended-upgrades openssl cron
+systemctl enable --now cron
 timedatectl set-timezone Africa/Bamako || true
 
 if ! swapon --show | grep -q .; then

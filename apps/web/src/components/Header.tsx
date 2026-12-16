@@ -185,10 +185,17 @@ export default function Header({
                   onClick={() => setUserMenuOpen((v) => !v)}
                   aria-expanded={userMenuOpen}
                   aria-haspopup="menu"
-                  className="flex min-h-11 cursor-pointer items-center gap-2 rounded-[12px] px-2 text-[0.9375rem] font-semibold text-ink transition-colors duration-200 hover:bg-cream"
+                  aria-label={`Mon compte : ${user.name?.trim() || user.phone || user.email || 'client'}`}
+                  className="flex min-h-11 cursor-pointer items-center gap-2 rounded-[12px] px-2 text-left text-ink transition-colors duration-200 hover:bg-cream"
                 >
                   <Avatar avatar={user.avatar} size="sm" />
-                  <span className="max-w-[120px] truncate">Mon compte</span>
+                  {/* Les infos du client à la place de « Mon compte » : nom, puis téléphone (ou e-mail). */}
+                  <span className="flex min-w-0 max-w-[160px] flex-col leading-tight">
+                    <span className="truncate text-[0.9375rem] font-bold">{user.name?.trim() || 'Mon compte'}</span>
+                    {(user.phone || user.email) && (
+                      <span className="truncate text-xs font-medium text-ink-soft">{user.phone || user.email}</span>
+                    )}
+                  </span>
                   <ChevronDown aria-hidden="true" className={cn('h-4 w-4 text-ink-soft transition-transform duration-200', userMenuOpen && 'rotate-180')} />
                 </button>
                 {userMenuOpen && (

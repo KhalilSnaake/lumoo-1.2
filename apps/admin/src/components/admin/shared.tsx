@@ -54,7 +54,7 @@ export function DeliveryProofBadge({ code, receivedBy }: { code: string, receive
 
 export const statusFlow: OrderStatus[] = ['en_attente', 'confirmee', 'en_preparation', 'en_livraison', 'livree'];
 
-export type Tab = 'dashboard' | 'commandes' | 'produits' | 'utilisateurs' | 'livreurs' | 'publicites' | 'messages' | 'paiements';
+export type Tab = 'dashboard' | 'commandes' | 'produits' | 'utilisateurs' | 'livreurs' | 'publicites' | 'messages' | 'paiements' | 'profil';
 
 /** Commande prête à partir mais confiée à personne. */
 export const needsCourier = (o: Order) => !o.livreurId && (o.status === 'confirmee' || o.status === 'en_preparation');
@@ -86,9 +86,11 @@ export const navSections: { title: string; items: { key: Tab; label: string; ico
   },
 ];
 
-export const tabLabels = Object.fromEntries(
-  navSections.flatMap((s) => s.items.map((i) => [i.key, i.label])),
-) as Record<Tab, string>;
+export const tabLabels = {
+  ...Object.fromEntries(navSections.flatMap((s) => s.items.map((i) => [i.key, i.label]))),
+  // Hors du menu latéral : ouvert depuis le menu du compte, en haut à droite (…/#/profil).
+  profil: 'Mon profil',
+} as Record<Tab, string>;
 
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';

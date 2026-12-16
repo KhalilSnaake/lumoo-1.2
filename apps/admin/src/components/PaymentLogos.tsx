@@ -9,12 +9,9 @@ export const OrangeMoneyLogo = ({ className = "w-8 h-8" }: { className?: string 
 );
 
 export const MoovMoneyLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-  <span className={`${className} bg-[#005CA9] rounded-lg flex items-center justify-center shadow-sm border border-blue-400`}>
-    {/* Texte en SVG : il suit la taille du logo. */}
-    <svg viewBox="0 0 32 32" className="h-full w-full" fontWeight="900" textAnchor="middle">
-      <text x="16" y="13.5" fontSize="8" fontStyle="italic" fill="white">MOOV</text>
-      <text x="16" y="23" fontSize="9" textLength="28" lengthAdjust="spacingAndGlyphs" fill="#FF7900">MONEY</text>
-    </svg>
+  <span className={`${className} bg-white rounded-lg flex items-center justify-center overflow-hidden shadow-sm border border-gray-200`}>
+    {/* Logo officiel Moov Money (128 px, 5 Ko). */}
+    <img src="/images/moov-money.webp" alt="" width={128} height={115} loading="lazy" decoding="async" className="h-[88%] w-[88%] object-contain" />
   </span>
 );
 

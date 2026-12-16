@@ -29,7 +29,7 @@ export default function AdBanner({ position, className = '' }: { position: AdPos
 
   return (
     <aside aria-label="Publicité" className={`lumoo-container ${className}`}>
-      <div className="group relative aspect-[16/6] w-full overflow-hidden rounded-[24px] border border-line bg-cream sm:aspect-[21/6]">
+      <div className="group relative aspect-[16/4.5] w-full overflow-hidden rounded-[24px] border border-line bg-cream sm:aspect-[21/5]">
         {ad.link_url ? (
           <a href={ad.link_url} target="_blank" rel="noopener noreferrer" className="block h-full w-full">
             {image}

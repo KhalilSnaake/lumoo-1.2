@@ -20,7 +20,7 @@ export default function AuthDialog({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-label="Connexion à Lumoo"
         tabIndex={-1}
-        className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl animate-slide-up motion-reduce:animate-none focus:outline-none"
+        className="hide-scrollbar relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl animate-slide-up motion-reduce:animate-none focus:outline-none"
       >
         <button
           ref={closeRef}

@@ -102,15 +102,15 @@ export default function LoginPage() {
   return (
     <main className="grid min-h-dvh bg-white text-ink lg:grid-cols-[7fr_minmax(440px,5fr)]">
       <div className="flex min-h-dvh flex-col px-6 py-6 sm:px-12 sm:py-8">
-      <Logo size={144} height={50} priority />
+      <Logo size={200} height={70} priority className="self-center mt-12 sm:mt-20" />
       <div className="m-auto w-full max-w-[400px] py-10">
-        <h1 ref={titleRef} tabIndex={-1} className="text-[1.75rem] font-extrabold leading-tight tracking-tight outline-none sm:text-[2rem]">{titles[view]}</h1>
+        <h1 ref={titleRef} tabIndex={-1} className="text-center text-[1.75rem] font-extrabold leading-tight tracking-tight outline-none sm:text-[2rem]">{titles[view]}</h1>
 
         {authLoading ? (
           <p role="status" className="mt-3 text-ink-soft">Vérification de votre session…</p>
         ) : view === 'login' ? (
           <form onSubmit={onLogin} className="mt-2 space-y-5">
-            <p className="pb-2 text-ink-soft">Gérez les commandes, les livraisons et le catalogue de Lumoo.</p>
+            <p className="pb-2 text-center text-ink-soft">Gérez les commandes, les livraisons et le catalogue de Lumoo.</p>
             <Field label="E-mail ou numéro de téléphone" id="login-id" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} />
             <PasswordField label="Mot de passe" id="login-password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
             {alert}

@@ -4,13 +4,70 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/jpeg" href="/favicon.jpg" />
-    <title>Lumoo - Produits Alimentaires & Légumes Frais</title>
-    <meta name="description" content="Lumoo, votre marché de proximité au Mali : légumes frais, produits alimentaires et épicerie livrés chez vous. Commandez simplement par WhatsApp." />
+    <title>Lumoo – Vos courses à Bamako, livrées chez vous</title>
+    <meta name="description" content="Lumoo, votre marché en ligne à Bamako : légumes frais, produits alimentaires et épicerie livrés chez vous. Paiement à la livraison, Orange Money, Moov Money ou Wave." />
+    <link rel="canonical" href="https://lumoo.ml/" />
     <meta name="theme-color" content="#174D27" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+
+    <!-- Aperçu du lien partagé sur WhatsApp, Facebook, X… (image 1200 × 630). -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Lumoo" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:url" content="https://lumoo.ml/" />
+    <meta property="og:title" content="Lumoo – Vos courses à Bamako, livrées chez vous" />
+    <meta property="og:description" content="Légumes frais, produits alimentaires et épicerie livrés chez vous à Bamako. Commandez en quelques clics." />
+    <meta property="og:image" content="https://lumoo.ml/og-lumoo.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Lumoo : vos courses livrées chez vous à Bamako" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Carte d'identité pour Google (données structurées). -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "OnlineStore",
+            "@id": "https://lumoo.ml/#organisation",
+            "name": "Lumoo",
+            "url": "https://lumoo.ml/",
+            "logo": "https://lumoo.ml/logo-lumoo-400.webp",
+            "image": "https://lumoo.ml/og-lumoo.jpg",
+            "description": "Marché en ligne à Bamako : produits alimentaires, légumes frais et épicerie livrés à domicile.",
+            "telephone": "+22384007200",
+            "email": "contact@lumoo.ml",
+            "address": { "@type": "PostalAddress", "addressLocality": "Bamako", "addressCountry": "ML" },
+            "areaServed": { "@type": "City", "name": "Bamako" },
+            "currenciesAccepted": "XOF",
+            "contactPoint": {
+              "@type": "ContactPoint",
+              "telephone": "+22384007200",
+              "contactType": "customer service",
+              "availableLanguage": ["French"]
+            }
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://lumoo.ml/#site",
+            "url": "https://lumoo.ml/",
+            "name": "Lumoo",
+            "inLanguage": "fr",
+            "publisher": { "@id": "https://lumoo.ml/#organisation" }
+          }
+        ]
+      }
+    </script>
+
     <link rel="preload" as="image" href="/images/hero-marche.webp" fetchpriority="high" />
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <h1>Lumoo – Vos courses à Bamako, livrées chez vous</h1>
+      <p>Légumes frais, produits alimentaires et épicerie livrés à domicile à Bamako. Activez JavaScript pour commander, ou écrivez-nous sur WhatsApp au +223 84 00 72 00.</p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

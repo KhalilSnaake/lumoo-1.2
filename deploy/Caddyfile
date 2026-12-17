@@ -38,12 +38,14 @@ www.{$LUMOO_DOMAIN} {
 
 	# Pages produits et plan du site : fabriqués par l'API (titre, photo, prix lisibles par Google et
 	# WhatsApp, qui n'exécutent pas ou peu le JavaScript). Voir App\Http\Controllers\SeoController.
-	# Host = l'API : Laravel n'accepte que son propre nom (trustHosts).
+	# Host = l'API : Laravel n'accepte que son propre nom (trustHosts), et lit aussi X-Forwarded-Host
+	# (proxys de confiance) : les deux doivent porter api.<domaine>, sinon « 400 Bad Request ».
 	@seo path /produit/* /sitemap.xml
 	handle @seo {
 		rewrite * /seo{path}
 		reverse_proxy nginx:80 {
 			header_up Host api.{$LUMOO_DOMAIN}
+			header_up X-Forwarded-Host api.{$LUMOO_DOMAIN}
 		}
 	}
 

@@ -92,6 +92,7 @@ export function toAd(r: Row): Ad {
     id: String(r.id),
     title: r.title ?? '',
     image_url: r.image_url ?? '',
+    image_thumb_url: r.image_thumb_url ?? null,
     link_url: r.link_url ?? undefined,
     position: r.position,
     active: !!r.active,

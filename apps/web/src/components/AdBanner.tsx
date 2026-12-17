@@ -20,6 +20,9 @@ export default function AdBanner({ position, className = '' }: { position: AdPos
   const image = (
     <img
       src={ad.image_url}
+      // Copie de 800 px pour les téléphones (data chère), photo complète (1 600 px max) sur grand écran.
+      srcSet={ad.image_thumb_url ? `${ad.image_thumb_url} 800w, ${ad.image_url} 1600w` : undefined}
+      sizes="(min-width: 1440px) 1344px, calc(100vw - 32px)"
       alt={ad.title}
       loading="lazy"
       decoding="async"

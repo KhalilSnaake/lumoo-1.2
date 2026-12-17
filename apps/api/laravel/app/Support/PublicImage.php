@@ -21,9 +21,20 @@ class PublicImage
     /**
      * Miniatures : les cartes produits s'affichent sur ~180 px, la photo de 1 200 px y est 3 à 4 fois
      * trop lourde. Une copie de 400 px (« nom-400.webp ») est enregistrée à côté ; le site la propose
-     * au navigateur via srcset (champ image_thumb_url).
+     * au navigateur via srcset (champ image_thumb_url). Les publicités ont une copie de 800 px
+     * (« nom-800.webp ») : sur téléphone la bannière fait ~400 px de large, la photo de 1 600 px
+     * y pèse 4 fois trop.
      */
-    public const THUMB_SIZE = ['product' => 400];
+    public const THUMB_SIZE = ['product' => 400, 'ad' => 800];
+
+    /** Chemin d'une image qui peut avoir une miniature (produit ou publicité). */
+    private const THUMBABLE = '#^/storage/images/(product|ad)/[A-Za-z0-9-]+\.webp$#';
+
+    /** Les noms aléatoires finissent par 12 caractères (UUID) : « -400 » ou « -800 » signale une miniature. */
+    private static function isThumb(string $path): bool
+    {
+        return (bool) preg_match('#-\d{3,4}\.webp$#', $path);
+    }
 
     public static function store(UploadedFile $file, string $kind): string
     {
@@ -70,7 +81,7 @@ class PublicImage
         return $webp;
     }
 
-    /** « images/product/abc.webp » → « images/product/abc-400.webp » */
+    /** « images/product/abc.webp » → « images/product/abc-400.webp » (publicité : « -800 ») */
     private static function thumbPath(string $path): string
     {
         $kind = Str::between($path, 'images/', '/');
@@ -82,7 +93,7 @@ class PublicImage
     public static function thumbForRequest(?string $url): ?string
     {
         $path = self::ourPath($url);
-        if ($path === null || ! preg_match('#^/storage/images/(product)/[A-Za-z0-9-]+\.webp$#', $path) || str_ends_with($path, '-400.webp')) {
+        if ($path === null || ! preg_match(self::THUMBABLE, $path) || self::isThumb($path)) {
             return null;
         }
 
@@ -101,7 +112,7 @@ class PublicImage
     public static function ensureThumbnail(?string $url): bool
     {
         $path = self::ourPath($url);
-        if ($path === null || ! str_starts_with($path, '/storage/images/product/') || str_ends_with($path, '-400.webp')) {
+        if ($path === null || ! preg_match(self::THUMBABLE, $path, $m) || self::isThumb($path)) {
             return false;
         }
 
@@ -116,7 +127,7 @@ class PublicImage
         if ($source === false) {
             return false;
         }
-        $disk->put($thumb, self::encode($source, self::THUMB_SIZE['product']));
+        $disk->put($thumb, self::encode($source, self::THUMB_SIZE[$m[1]]));
         imagedestroy($source);
 
         return true;

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Ad;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\User;
@@ -13,7 +14,7 @@ use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
-/** Miniatures 400 px des photos produits (data chère : les cartes n'ont pas besoin du 1 200 px). */
+/** Miniatures des photos produits (400 px) et des publicités (800 px) : data chère au Mali. */
 class ImageThumbnailTest extends TestCase
 {
     use RefreshDatabase;
@@ -75,11 +76,25 @@ class ImageThumbnailTest extends TestCase
         $this->assertSame(1200, $w);
     }
 
-    public function test_les_publicites_n_ont_pas_de_miniature(): void
+    public function test_une_publicite_recoit_une_copie_de_800_px_renvoyee_par_l_api(): void
     {
-        $url = PublicImage::storeContents(self::jpeg(900, 300), 'ad');
+        $url = PublicImage::storeContents(self::jpeg(2000, 500), 'ad');
+        $thumb = Str::beforeLast(self::relative($url), '.webp').'-800.webp';
 
-        $this->assertCount(1, Storage::disk('public')->files('images/ad'));
+        Storage::disk('public')->assertExists($thumb);
+        [$w, $h] = getimagesizefromstring(Storage::disk('public')->get($thumb));
+        $this->assertSame([800, 200], [$w, $h]);
+
+        Ad::create(['title' => 'Promo', 'image_url' => $url, 'position' => 'top', 'active' => true]);
+        $item = $this->getJson('/api/v1/ads')->assertOk()->json('data.0');
+        $this->assertSame(Str::beforeLast($url, '.webp').'-800.webp', $item['image_thumb_url']);
+    }
+
+    public function test_les_avatars_n_ont_pas_de_miniature(): void
+    {
+        $url = PublicImage::storeContents(self::jpeg(300, 300), 'avatar');
+
+        $this->assertCount(1, Storage::disk('public')->files('images/avatar'));
         $this->assertNull(PublicImage::thumbForRequest($url));
     }
 
@@ -113,9 +128,13 @@ class ImageThumbnailTest extends TestCase
         Storage::disk('public')->put($main, self::webp(1000, 500));
         $this->product(self::BASE.'/storage/'.$main);
         $this->product('https://cdn.exemple.com/externe.jpg');
+        $ad = 'images/ad/1b1c2d3e-aaaa-bbbb-cccc-123456789abc.webp';
+        Storage::disk('public')->put($ad, self::webp(1600, 400));
+        Ad::create(['title' => 'Promo', 'image_url' => self::BASE.'/storage/'.$ad, 'position' => 'top', 'active' => true]);
 
-        $this->artisan('images:thumbnails')->expectsOutputToContain('1 miniature(s) créée(s).')->assertSuccessful();
+        $this->artisan('images:thumbnails')->expectsOutputToContain('2 miniature(s) créée(s).')->assertSuccessful();
         Storage::disk('public')->assertExists('images/product/0b1c2d3e-aaaa-bbbb-cccc-123456789abc-400.webp');
+        Storage::disk('public')->assertExists('images/ad/1b1c2d3e-aaaa-bbbb-cccc-123456789abc-800.webp');
 
         $this->artisan('images:thumbnails')->expectsOutputToContain('0 miniature(s) créée(s).')->assertSuccessful();
     }

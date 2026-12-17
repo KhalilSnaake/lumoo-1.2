@@ -166,7 +166,7 @@ Les routes `/admin/*` n'acceptent que la console (`ADMIN_ORIGINS`, à défaut le
 | ✅ | GET | `/products` | Paginé. `page`, `per_page` (≤ 100), `category_id`, `search`, `popular_first=1`. Produits publiés seulement. |
 | ✅ | GET | `/products/{id}` | 404 si non publié |
 | ✅ | GET | `/categories` | |
-| ✅ | GET | `/ads` | Publicités actives |
+| ✅ | GET | `/ads` | Publicités actives. `image_thumb_url` (lecture seule) : copie WebP de 800 px pour les petits écrans, `null` si absente |
 | ✅ | GET | `/payment-methods` | |
 | ✅ | POST | `/payments/ngpay/callback` | Appelé par NG Pay (sans compte) après un paiement réussi : `{orderId, modePayment}`. **Non signé** : il ne fait que déclencher une vérification auprès de NG Pay (`check/status`) ; seule cette réponse marque la commande payée (`paid_at`, `paid_via`) et prévient les admins (« Paiement reçu »). Réponse toujours `200 {"status":"OK"}`, référence connue ou non. Limite : 60/min par adresse IP. |
 

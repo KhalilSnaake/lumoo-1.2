@@ -54,9 +54,9 @@ export default function Footer({
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               aria-label="Lumoo, retour en haut de la page"
-              className="inline-flex rounded-[16px] bg-white px-4 py-2 transition-opacity duration-200 hover:opacity-90"
+              className="inline-flex rounded-[16px] transition-opacity duration-200 hover:opacity-90"
             >
-              <Logo size={150} height={52} />
+              <Logo size={220} height={76} />
             </a>
             <p className="mt-5 max-w-sm text-[0.9375rem] leading-relaxed text-white/80">
               Votre marché en ligne au Mali : produits alimentaires et du quotidien, commandés en quelques clics et

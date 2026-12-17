@@ -153,8 +153,12 @@
   from { transform: scale(var(--hero-zoom, 1)); }
   to { transform: scale(calc(var(--hero-zoom, 1) * 1.08)); }
 }
-.animate-hero-zoom {
-  animation: hero-zoom 7s ease-out forwards;
+/* Zoom réservé aux grands écrans : sur les téléphones d'entrée de gamme, il occupait le processeur
+   pendant le chargement (page lente à répondre au toucher). */
+@media (min-width: 1024px) {
+  .animate-hero-zoom {
+    animation: hero-zoom 7s ease-out forwards;
+  }
 }
 @keyframes hero-text {
   from { opacity: 0; transform: translateY(24px); }

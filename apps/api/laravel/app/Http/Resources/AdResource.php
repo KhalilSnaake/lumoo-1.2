@@ -15,6 +15,8 @@ class AdResource extends JsonResource
             'id' => $this->id,
             'title' => $this->title,
             'image_url' => PublicImage::forRequest($this->image_url),
+            // Copie de 800 px pour les petits écrans (null si absente) : le site la propose via srcset.
+            'image_thumb_url' => PublicImage::thumbForRequest($this->image_url),
             'link_url' => $this->link_url,
             'position' => $this->position,
             'active' => $this->active,

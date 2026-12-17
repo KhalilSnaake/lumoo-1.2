@@ -14,6 +14,8 @@ interface Slide {
   line2: string;
   cta: 'produits' | 'suivi';
   image: string;
+  /** Version de 1 200 px (téléphones, tablettes) : 2 à 3 fois plus légère. */
+  imageSmall?: string;
   alt: string;
   /** Cadrage de la photo : mobile puis ordinateur. */
   position: string;
@@ -40,6 +42,7 @@ const SLIDES: Slide[] = [
     line2: 'avec le sourire.',
     cta: 'produits',
     image: '/images/hero-2.webp',
+    imageSmall: '/images/hero-2-1200.webp',
     alt: 'Livreur Lumoo remettant un carton de légumes frais à une cliente souriante, devant chez elle',
     position: 'object-[85%_40%] lg:object-[100%_40%]',
     zoom: 1,
@@ -51,6 +54,7 @@ const SLIDES: Slide[] = [
     line2: 'choisis avec soin.',
     cta: 'produits',
     image: '/images/hero-3.webp',
+    imageSmall: '/images/hero-3-1200.webp',
     alt: 'Commerçante souriante choisissant une tomate sur son étal, à côté d\'un carton Lumoo rempli de légumes frais',
     position: 'object-[72%_30%] lg:object-[82%_30%]',
     zoom: 1,
@@ -71,6 +75,22 @@ export default function HeroBanner({ onOpenTracker }: { onOpenTracker?: () => vo
   const [index, setIndex] = useState(0);
   const [hovered, setHovered] = useState(false);
   const rootRef = useRef<HTMLElement>(null);
+
+  // Photos chargées à la demande : seule la première au départ, puis la suivante une fois la page
+  // chargée, 2 s avant qu'elle n'apparaisse. Évite ~280 Ko au premier affichage.
+  const [loadedUpTo, setLoadedUpTo] = useState(0);
+  useEffect(() => {
+    let timer = 0;
+    const warm = () => {
+      timer = window.setTimeout(() => setLoadedUpTo((n) => Math.max(n, index + 1)), DELAY - 2000);
+    };
+    if (document.readyState === 'complete') warm();
+    else window.addEventListener('load', warm, { once: true });
+    return () => {
+      window.removeEventListener('load', warm);
+      window.clearTimeout(timer);
+    };
+  }, [index]);
 
   const go = useCallback((i: number) => setIndex((i + SLIDES.length) % SLIDES.length), []);
 
@@ -158,8 +178,13 @@ export default function HeroBanner({ onOpenTracker }: { onOpenTracker?: () => vo
 
             {/* Photo */}
             <div className="relative min-h-0 flex-1 overflow-hidden lg:h-full">
+              {(i <= loadedUpTo || active) && (
               <img
                 src={s.image}
+                srcSet={s.imageSmall ? `${s.imageSmall} 1200w, ${s.image} ${s.width}w` : undefined}
+                // Sur téléphone la photo, rognée en hauteur, s'affiche sur ~600 px de large : la version
+                // 1 200 px suffit jusqu'aux écrans de densité 2 (la plupart des Android du marché).
+                sizes={s.imageSmall ? '(min-width: 1024px) 55vw, 600px' : undefined}
                 alt={s.alt}
                 width={s.width}
                 height={s.height}
@@ -173,6 +198,7 @@ export default function HeroBanner({ onOpenTracker }: { onOpenTracker?: () => vo
                   active && 'animate-hero-zoom',
                 )}
               />
+              )}
               {/* Fondu depuis le fond du texte : par le haut sur mobile, par la gauche sur ordinateur. */}
               <div aria-hidden="true" className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-hero-tint to-transparent lg:hidden" />
               <div aria-hidden="true" className="absolute inset-y-0 left-0 hidden w-48 bg-gradient-to-r from-hero-tint via-hero-tint/70 to-transparent lg:block" />

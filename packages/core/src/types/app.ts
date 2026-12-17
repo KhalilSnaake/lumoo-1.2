@@ -119,6 +119,8 @@ export interface Ad {
   id: string;
   title: string;
   image_url: string;
+  /** Copie de 800 px pour les petits écrans (lecture seule, null si absente). */
+  image_thumb_url?: string | null;
   link_url?: string;
   position: AdPosition;
   active: boolean;

@@ -4,7 +4,7 @@
 > Demandez-lui « où en est-on ? », « comment je démarre le projet ? » ou « mets à jour l'état ».
 > Jamais de secret ici (mots de passe, clés, contenu des `.env`).
 
-**Dernière mise à jour : 2026-12-15**
+**Dernière mise à jour : 2026-12-17**
 
 ---
 
@@ -22,6 +22,8 @@ qu'à cette API (via `packages/core`).
   Espace admin aussi sur **https://office.lumoo.ml** (depuis le 2026-12-15, voir Sprint 5).
   Réception des e-mails : `contact@lumoo.ml` reçoit de nouveau (depuis le 2026-12-15, hébergement
   cPanel ResellerClub), webmail sur **https://webmail.lumoo.ml** (voir Sprint 5).
+  Dernière mise en ligne : fusion `61e497f` dans `main` (2026-12-16), réussie. Panne du VPS le 2026-12-16
+  (redémarrage sur l'ISO SystemRescue), réglée le jour même, disque intact (voir Sprint 5).
 - **En cours** : branche `feat/api-laravel`, **poussée sur GitHub le 2026-12-03** (commits `622de0d`
   API, `ae6d071` front, `940359f` docs). **Fusionnée dans `main` le 2026-12-09** (commit `9d2c9e8`, voir ci-dessus) ; l’historique ci-dessous est gardé pour mémoire.
   Les commits `42d7fd8` et `dbbd53b` ont été poussés le 2026-12-04. Les commits `f6b9341`
@@ -53,7 +55,10 @@ qu'à cette API (via `packages/core`).
 | Sécurité | Un livreur ne peut être créé que par un admin, depuis l'onglet **Livreurs** du tableau de bord (`POST /admin/couriers`, avec pièce d'identité et garant). `/admin/users` refuse le rôle livreur (création et changement de rôle). L'inscription publique crée toujours un client. (commit `1cb5cee`) |
 | Site web | Toutes les pages branchées sur l'API. Chargement « façon LinkedIn » (squelettes animés). Image de remplacement quand une photo manque. |
 | Site web (poussé sur `main` le 2026-12-15) | 2026-12-15 : refonte visuelle de la boutique (docs/design/REFONTE_2026.md) et **nouvelle console d'administration** (modèle : back-office SO-MOTO) : menu latéral, recherche globale (Ctrl + K), tableau de bord par période, tableaux paginés, fiche de commande, adresse par onglet (#/commandes). L'API gagne une route en lecture seule, `GET /admin/reports`, et trois filtres sur `GET /admin/orders` (aucune migration) : site et API doivent partir ensemble. |
-| Sécurité (poussé sur `main` le 2026-12-15) | 2026-12-15 : **console d'administration séparée de la boutique**. Application à part `apps/admin` (port 5174 en local, office.lumoo.ml en ligne) ; plus aucun code d'administration dans la boutique (vérifié par GitHub Actions avant mise en ligne). Session et jeton CSRF propres à la console ; un admin ne se connecte plus sur la boutique ; l'API refuse `/admin/*` venant de la boutique ou d'un jeton mobile (`App\Support\AdminConsole`, `EnsureConsoleSeparation`). Rien à régler sur le serveur : l'adresse `office.` de `CORS_ALLOWED_ORIGINS` est reprise. 254 tests API verts. |
+| Sécurité (poussé sur `main` le 2026-12-15) | 2026-12-15 : **console d'administration séparée de la boutique**. Application à part `apps/admin` (port 5174 en local, office.lumoo.ml en ligne) ; plus aucun code d'administration dans la boutique (vérifié par GitHub Actions avant mise en ligne). Session et jeton CSRF propres à la console ; un admin ne se connecte plus sur la boutique ; l'API refuse `/admin/*` venant de la boutique ou d'un jeton mobile (`App\Support\AdminConsole`, `EnsureConsoleSeparation`). Rien à régler sur le serveur : l'adresse `office.` de `CORS_ALLOWED_ORIGINS` est reprise. 254 tests API verts. Commit `5f36250` (yaksonyak), récupéré ; en ligne, la console est construite dans le dossier `_console` de la livraison, servi seulement sur office.lumoo.ml (caché sur lumoo.ml, `deploy/Caddyfile`). |
+| Boutique + console + mobile (en ligne, 2026-12-16) | Logo officiel **Moov Money** (image fournie par Khalil) dans les moyens de paiement : `moov-money.webp` 128 px sur la boutique et la console, `moov-money.png` 144 px sur l'appli (commit `5ee5b47`). |
+| Boutique (en ligne, 2026-12-16) | Client connecté : l'en-tête affiche son nom et son numéro (ou son e-mail) à la place de « Mon compte » (commit `78f0223`). Retouches (commit `f22500d`) : bannière pub moins haute, barre de défilement masquée dans la fenêtre de connexion. |
+| Console (en ligne, 2026-12-16) | Page **« Mon profil »** (`#/profil`, `ProfilTab.tsx`) sur le modèle de la page compte de la boutique : photo, nom, e-mail, mot de passe, carnet d'adresses, vérification du numéro (commit `eb248cd`). Page de connexion centrée, logo plus grand (commit `f22500d`). |
 | Console (poussé sur `main` le 2026-12-15) | 2026-12-15 : formulaires refaits en **étapes sans défilement** (`apps/admin/src/components/admin/form.tsx` : `FormModal`, `Field`, `FileField`…), étoile rouge sur les champs obligatoires, erreurs en français sous chaque champ. Page de connexion redessinée. **Tableau de bord, menu et barre du haut refaits** (vert #074D2A, police Plus Jakarta Sans, couleurs dans `apps/admin/src/index.css`) : sections dans `apps/admin/src/components/admin/dashboard/`, courbe avec période précédente, alertes à traiter, recherche étendue aux livreurs, menu blanc repliable. Aucun changement de l'API. Non affichés faute de donnée : livraisons en retard, stock faible, note des livreurs, carte des quartiers, page Paramètres. |
 | Mobile | Écrans branchés sur l'API (catalogue, panier, commande, suivi, compte, livraisons, notifications). `device_id` généré par expo-crypto. |
 | Mobile | Carnet d'adresses (commit `c773a26`, 2026-12-08) : carte « Mes adresses de livraison » dans le Compte (ajout, modification, par défaut, suppression confirmée, GPS, voir sur la carte — `address-book.tsx`) ; à la commande, choix d'une adresse enregistrée (GPS repris) ou nouvelle adresse avec « Enregistrer cette adresse » (`delivery-address-picker.tsx`, `checkout.tsx`) ; confirmation avec icônes de copie à droite du n° et du code (bouton « Copier mon n° et mon code » retiré), cadenas en SVG ; suivi : champ du n° de commande avec titre, exemple court et aide. Vérifié par `tsc`, testé en partie sur Android 16 (Expo Go). |
@@ -127,12 +132,20 @@ Contrat de toutes les routes : [`docs/api/CONTRAT_API.md`](api/CONTRAT_API.md).
   `noreply@`) n'est pas concerné. Tâche au Sprint 5.~~ **Réglé le 2026-12-15** : hébergement cPanel
   ResellerClub (`bh-33.webhostbox.net`), boîte `contact@lumoo.ml`, MX changé, test de réception réussi
   (détails au Sprint 5).
-- 🟡 **E-mails `@lumoo.ml` : SPF et DKIM pour les réponses** envoyées depuis `contact@lumoo.ml` (ouvert le
-  2026-12-15). À récupérer dans cPanel › Email Deliverability › Manage lumoo.ml, puis à mettre dans les
-  DNS Vercel. L'SPF doit remplacer l'ancien `v=spf1 redirect=_spf.mailhostbox.com` et garder Brevo si
-  besoin. Sans cela, les réponses risquent d'arriver en spam. Tâche au Sprint 5.
-- ⚪ **Restes de l'ancien Mailhostbox dans les DNS Vercel** (sans effet) : CNAME `smtp`, `imap`, `pop`,
-  ancien SPF et DKIM `20260613._domainkey`. À supprimer, ou à repointer vers `bh-33.webhostbox.net` si
+- 🔴 **Copie des sauvegardes hors du VPS** (prioritaire depuis le 2026-12-16) : les sauvegardes de la
+  base restent sur le VPS (`/var/backups/lumoo`). La panne du 2026-12-16 a montré le risque : si le
+  disque est perdu, tout est perdu. Tâche au Sprint 5.
+- 🟠 **Panne du VPS du 2026-12-16** (réglée) : extinction vers 11 h 46, puis redémarrage sur l'ISO
+  SystemRescue restée montée. Khalil a démonté l'ISO dans l'espace LWS et fait « Réinitialiser » (l'agent
+  QEMU est absent : pas d'arrêt propre possible depuis LWS). Disque intact. **Reste** : demander au
+  support LWS la cause de l'extinction.
+- 🟡 **E-mails `@lumoo.ml` : DKIM pour les réponses** envoyées depuis `contact@lumoo.ml` (ouvert le
+  2026-12-15). **SPF fait (2026-12-16)** : `v=spf1 +ip4:208.91.198.94 include:spf.brevo.com ~all`
+  (l'ancienne redirection Mailhostbox est supprimée). **DKIM en attente** : Khalil copie la valeur
+  « Suggested DKIM (TXT) Record » de cPanel › Email Deliverability pour `default._domainkey`, puis on
+  l'ajoute dans les DNS Vercel. Sans DKIM, les réponses risquent encore d'arriver en spam. Tâche au Sprint 5.
+- ⚪ **Restes de l'ancien Mailhostbox dans les DNS Vercel** (sans effet) : CNAME `smtp`, `imap`, `pop`
+  et DKIM `20260613._domainkey` (l'ancien SPF a été remplacé le 2026-12-16). À supprimer, ou à repointer vers `bh-33.webhostbox.net` si
   Khalil veut configurer un client mail (Outlook, téléphone).
 - 🟡 Excel : réimporter un fichier exporté crée des **doublons** (l'import ne met pas à jour les
   produits existants).
@@ -424,7 +437,7 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
   - Vérifié le 2026-12-09 : conteneurs caddy, database (healthy), nginx, php, queue, redis « Up » ;
     `https://api.lumoo.ml/up` → 200 ; `/api/v1/payment-methods` répond en JSON ; http → redirection 308
     vers https ; ports 5432 et 6379 fermés depuis l'extérieur ; sauvegarde quotidienne installée
-    (`/etc/cron.d/lumoo-backup`) ; clé de déploiement générée sur le serveur dans `/root/lumoo-ci-key`
+    (`/etc/cron.d/lumoo-backup`, **mais cron manquait : voir correction du 2026-12-16 plus bas**) ; clé de déploiement générée sur le serveur dans `/root/lumoo-ci-key`
     (à copier dans le secret GitHub `VPS_SSH_KEY`, puis à effacer du serveur).
   - [x] Étape 5 (2026-12-09) : secrets GitHub `VPS_HOST`, `VPS_KNOWN_HOSTS`, `VPS_SSH_KEY` et variable
     `LUMOO_DOMAIN=lumoo.ml` enregistrés. Clé de déploiement effacée du serveur (`shred`) après une
@@ -457,7 +470,22 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
       IP autorisées.
     - Testé par Khalil : « mot de passe oublié » sur https://lumoo.ml → e-mail reçu, lien fonctionnel.
     - [ ] Optionnel : supprimer dans Brevo la clé SMTP inutilisée « serveur lumoo » (…zFnl4B).
-  - [ ] Copie des sauvegardes hors du VPS.
+  - [ ] **Copie des sauvegardes hors du VPS — prioritaire** (depuis la panne et la découverte du
+    2026-12-16 ci-dessous).
+  - [x] **Sauvegarde de nuit réparée** (2026-12-16) : `cron` n'était pas installé sur le VPS (absent par
+    défaut sur Debian 13), donc la sauvegarde de 3 h (`/etc/cron.d/lumoo-backup`) n'avait **jamais
+    tourné**. cron installé et activé ; première sauvegarde lancée à la main : OK, 1,6 Mo dans
+    `/var/backups/lumoo`. `deploy/server-setup.sh` installe désormais cron (commit `cfbdb95`).
+  - [x] **Erreur 502 après une mise en ligne** (2026-12-16, commit `93f5cb9`) : nginx gardait l'ancienne
+    adresse du conteneur php recréé. Correctif dans `apps/api/docker/nginx/default.conf` : resolver
+    Docker `127.0.0.11` + variable `$php_upstream`. `deploy/deploy.sh` redémarre aussi nginx (comme
+    Caddy) quand sa configuration change.
+  - [x] **Panne du VPS** (2026-12-16) : extinction vers 11 h 46, redémarrage sur l'ISO SystemRescue
+    restée montée. Khalil a démonté l'ISO dans l'espace LWS puis « Réinitialiser » (agent QEMU absent :
+    pas d'arrêt propre depuis LWS). Disque intact.
+    - [ ] Demander au support LWS la cause de l'extinction.
+  - [x] **Fusion `61e497f` dans `main`** (2026-12-16) : logo Moov Money, en-tête client, page « Mon
+    profil » de la console, retouches de style (`f22500d`), correctifs cron et 502 ; mise en ligne réussie.
   - [x] **Fusion dans `main`** (2026-12-09, commit `9d2c9e8`) : mise en production automatique réussie
     (tests API, tests + construction de la boutique, mise en production) ; migration NG Pay passée en
     production ; moyens de paiement tous en « manual » / « cash ».
@@ -497,7 +525,9 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
       `X-Robots-Tag: noindex, nofollow`, `X-Frame-Options: DENY`. Certificat obtenu.
     - Site (`apps/web/src/App.tsx`) : sur `office.*`, connexion demandée si besoin, puis espace admin
       ouvert directement ; le fermer ramène à lumoo.ml. L'accès reste contrôlé par l'API (rôle admin) ;
-      l'admin reste aussi accessible depuis lumoo.ml.
+      l'admin reste aussi accessible depuis lumoo.ml. **Dépassé depuis le 2026-12-15** : console séparée
+      (`apps/admin`, commit `5f36250`), servie depuis `_console` sur office.lumoo.ml seulement ; la
+      boutique ne contient plus de code admin (voir § 1).
     - Serveur (`laravel/.env`) : `CORS_ALLOWED_ORIGINS=https://lumoo.ml,https://office.lumoo.ml` et
       `SANCTUM_STATEFUL_DOMAINS=lumoo.ml,office.lumoo.ml` (`SESSION_DOMAIN=.lumoo.ml` ; depuis la séparation de la console, sessions distinctes).
     - `deploy/deploy.sh` redémarre désormais Caddy quand le `Caddyfile` change (sinon le conteneur garde
@@ -524,11 +554,15 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
       mobiles.
     - Dans cPanel › SSL/TLS Status, `lumoo.ml`, `www`, `mail`, `cpanel`, `webdisk`, `webmail` sont en
       erreur AutoSSL : normal, ils ne pointent pas vers cPanel (on peut les exclure d'AutoSSL).
-  - [ ] **SPF et DKIM pour les réponses depuis `contact@lumoo.ml`** : cPanel › Email Deliverability ›
-    Manage lumoo.ml, puis lignes à mettre dans les DNS Vercel. L'SPF doit garder Brevo si besoin et
-    remplacer `v=spf1 redirect=_spf.mailhostbox.com`. Voir « Points ouverts ».
+    - [ ] Optionnel : exclure de l'AutoSSL de cPanel les domaines en échec.
+  - [ ] **SPF et DKIM pour les réponses depuis `contact@lumoo.ml`** (voir « Points ouverts ») :
+    - [x] SPF (2026-12-16) : `v=spf1 +ip4:208.91.198.94 include:spf.brevo.com ~all` ; l'ancienne
+      redirection Mailhostbox est supprimée.
+    - [ ] DKIM : Khalil copie la valeur « Suggested DKIM (TXT) Record » de cPanel › Email Deliverability
+      pour `default._domainkey`, puis on l'ajoute dans les DNS Vercel.
   - [ ] Nettoyer les restes Mailhostbox dans les DNS Vercel (CNAME `smtp`, `imap`, `pop`, DKIM
     `20260613._domainkey`), ou les repointer vers `bh-33.webhostbox.net` pour un client mail.
+  - [ ] Optionnel : se déconnecter de la CLI Vercel sur le PC une fois les réglages DNS terminés.
 - ~~[ ] Site (Vercel) : `VITE_API_URL` vers l'API de production, test complet sur le vrai domaine.~~
   Sans objet depuis la bascule du 2026-12-09 : le site est servi par le VPS (plus Vercel), construit
   par GitHub Actions avec l'API de production. Le test complet reste dans « Recette finale » ci-dessous.
@@ -990,3 +1024,33 @@ Revue de l'état réel du dépôt par rapport à ce fichier. Constats :
   Reste : SPF/DKIM de `contact@`, NG Pay (IP 78.24.249.88 à autoriser par NG SYSTEM), copie des
   sauvegardes hors du VPS, build EAS avec `https://api.lumoo.ml`, mot de passe de la base Supabase, test
   d'une commande par l'équipe, plus tard arrêt de l'ancien Vercel et de Supabase.
+- **2026-12-15** — **Console d'administration séparée** (commit `5f36250`, yaksonyak, récupéré) :
+  application `apps/admin`, construite dans `_console` et servie seulement sur office.lumoo.ml ; la
+  boutique ne contient plus de code admin. Déjà décrite au § 1 (table « Livré »).
+- **2026-12-16** — **Panne du VPS** : extinction vers 11 h 46, puis redémarrage sur l'ISO SystemRescue
+  restée montée. Khalil a démonté l'ISO dans l'espace LWS et fait « Réinitialiser » (agent QEMU absent,
+  pas d'arrêt propre depuis LWS). Disque intact. Cause de l'extinction à demander au support LWS.
+- **2026-12-16** — **Sauvegardes** : cron n'était pas installé sur le VPS, la sauvegarde de nuit
+  (`/etc/cron.d/lumoo-backup`, 3 h) n'avait jamais tourné. cron installé et activé, première sauvegarde
+  faite à la main (OK, 1,6 Mo dans `/var/backups/lumoo`). `deploy/server-setup.sh` installe cron (commit
+  `cfbdb95`). La copie des sauvegardes hors du VPS devient **prioritaire**.
+- **2026-12-16** — **Erreur 502 après une mise en ligne** corrigée (commit `93f5cb9`) : nginx gardait
+  l'ancienne adresse du conteneur php recréé ; resolver Docker `127.0.0.11` + variable `$php_upstream`
+  dans `apps/api/docker/nginx/default.conf` ; `deploy.sh` redémarre nginx ou Caddy quand leur
+  configuration change.
+- **2026-12-16** — **Nouveautés en ligne** (fusion `61e497f` dans `main`, mise en ligne réussie) : logo
+  officiel Moov Money sur la boutique, la console et l'appli (commit `5ee5b47`) ; en-tête de la boutique
+  avec le nom et le numéro (ou l'e-mail) du client connecté (commit `78f0223`) ; page « Mon profil » de la
+  console à `#/profil` (commit `eb248cd`) ; retouches de Khalil (commit `f22500d`) : connexion de la
+  console centrée avec logo plus grand, bannière pub moins haute, défilement masqué dans la connexion de
+  la boutique.
+- **2026-12-16** — **E-mails de `contact@lumoo.ml`** : SPF corrigé, `v=spf1 +ip4:208.91.198.94
+  include:spf.brevo.com ~all` (ancienne redirection Mailhostbox supprimée). DKIM en attente de la valeur
+  cPanel (`default._domainkey`) à copier par Khalil.
+- **2026-12-17** — Mise à jour de l'état (`darlie`). Branche `feat/api-laravel` à jour avec GitHub,
+  `main` = `61e497f`. Reste : **copie des sauvegardes hors du VPS (prioritaire)**, DKIM de `contact@`,
+  NG Pay (IP 78.24.249.88 à autoriser par NG SYSTEM), build EAS de l'appli, mot de passe de la base
+  Supabase, nettoyage des restes Mailhostbox dans le DNS (CNAME `smtp`/`imap`/`pop`, DKIM
+  `20260613._domainkey`), question au support LWS sur l'extinction. Optionnel : supprimer la clé SMTP
+  Brevo inutilisée « serveur lumoo », exclure de l'AutoSSL cPanel les domaines en échec, se déconnecter
+  de la CLI Vercel.

@@ -4,6 +4,11 @@ return [
     // Adresse du site (lien des emails « mot de passe oublié » côté web).
     'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
 
+    // Page de la boutique (index.html de la dernière mise en ligne), reprise pour les pages produits
+    // servies à Google et WhatsApp (App\Http\Controllers\SeoController). En production, le dossier
+    // du site est monté en lecture seule dans le conteneur php (docker-compose.prod.yml).
+    'web_index' => env('WEB_INDEX_PATH', '/srv/web/current/index.html'),
+
     // Adresses de la console d'administration, séparées par des virgules. Sans réglage : les adresses
     // « office.… » déjà autorisées dans CORS_ALLOWED_ORIGINS (cas de la production).
     'admin_origins' => array_values(array_filter(

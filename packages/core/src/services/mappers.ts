@@ -48,6 +48,7 @@ export function toProduct(r: Row): Product {
   return {
     id: r.id,
     name: r.name,
+    slug: r.slug ?? undefined,
     description: r.description ?? '',
     price: r.price,
     promo_price: r.promo_price ?? null,

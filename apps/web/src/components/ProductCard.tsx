@@ -7,7 +7,7 @@ import ProductImage from './ProductImage';
 import ProductPrice from './ProductPrice';
 import QuantitySelector from './QuantitySelector';
 import { Skeleton } from './Skeleton';
-import { formatUnit, isAvailable, productLabels, productPricing } from '../utils/product';
+import { formatUnit, isAvailable, productLabels, productPath, productPricing } from '../utils/product';
 import { cn } from '../utils/cn';
 
 interface ProductCardProps {
@@ -138,14 +138,19 @@ export default function ProductCard({ product, priority = false, className }: Pr
             </p>
           )}
           <h3 className="line-clamp-2 min-h-[2.5em] text-[0.9375rem] font-bold leading-[1.25] text-ink sm:text-[1.0625rem]">
-            {/* Le titre porte le bouton d'ouverture : toute la carte est cliquable, une seule fois au clavier. */}
-            <button
-              type="button"
-              onClick={() => setShowModal(true)}
-              className="cursor-pointer text-left transition-colors duration-200 after:absolute after:inset-0 after:content-[''] group-hover:text-primary focus-visible:outline-none focus-visible:after:rounded-[20px] focus-visible:after:outline-2 focus-visible:after:outline-primary"
+            {/* Le titre porte le lien d'ouverture : toute la carte est cliquable, une seule fois au clavier.
+                Vrai lien /produit/… : Google le suit, et Ctrl+clic ouvre la page dans un nouvel onglet. */}
+            <a
+              href={productPath(product)}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                setShowModal(true);
+              }}
+              className="block cursor-pointer text-left transition-colors duration-200 after:absolute after:inset-0 after:content-[''] group-hover:text-primary focus-visible:outline-none focus-visible:after:rounded-[20px] focus-visible:after:outline-2 focus-visible:after:outline-primary"
             >
               {product.name}
-            </button>
+            </a>
           </h3>
 
           <div className={cn('mt-auto flex gap-2 pt-1.5', quantity > 0 ? 'flex-col' : 'items-end justify-between')}>

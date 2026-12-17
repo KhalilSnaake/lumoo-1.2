@@ -16,6 +16,7 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -25,6 +26,10 @@ return Application::configure(basePath: dirname(__DIR__))
         apiPrefix: 'api/v1',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        // Référencement (pages produits, plan du site) : sans session ni cookie, comme des fichiers.
+        then: function () {
+            Route::prefix('seo')->group(base_path('routes/seo.php'));
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         // Le site web (même site que l'API) s'authentifie par cookie de session Sanctum ;

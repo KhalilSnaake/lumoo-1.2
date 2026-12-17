@@ -109,7 +109,7 @@ Les routes `/admin/*` n'acceptent que la console (`ADMIN_ORIGINS`, à défaut le
 
 ### Product
 ```json
-{ "id": 3, "name": "Riz 25kg", "price": 15000, "promo_price": 14000, "unit": "sac",
+{ "id": 3, "name": "Riz 25kg", "slug": "riz-25kg-3", "price": 15000, "promo_price": 14000, "unit": "sac",
   "category_id": 1, "category": { "id": 1, "name": "Alimentaire", "slug": "alimentaire" },
   "image_url": "…", "image_thumb_url": "…-400.webp", "labels": ["Top"], "stock_quantity": 40,
   "bg_color": "#F0FDF4", "in_stock": true, "published": true, "is_popular": true, "description": "…",
@@ -120,6 +120,14 @@ Les routes `/admin/*` n'acceptent que la console (`ADMIN_ORIGINS`, à défaut le
 > (cartes, panier). `null` si la photo est externe (Unsplash…) ou si la copie n'existe pas encore.
 > Créée à chaque envoi de photo ; pour les photos déjà en place :
 > `php artisan images:thumbnails`. Le client garde `image_url` pour la grande image.
+>
+> **`slug`** (lecture seule) : adresse de la page produit sur la boutique, `/produit/{slug}`
+> (nom + identifiant). Seul l'identifiant final compte : une adresse au nom périmé est redirigée (301).
+>
+> **Référencement** (hors `/api/v1`, sans session) : `GET /seo/produit/{slug}` renvoie la page de la
+> boutique avec titre, description, aperçu WhatsApp/Facebook et données structurées du produit
+> (404 `noindex` si absent ou non publié) ; `GET /seo/sitemap.xml` le plan du site (accueil +
+> produits publiés). Caddy y envoie `lumoo.ml/produit/…` et `lumoo.ml/sitemap.xml`.
 
 ### Category · Ad · PaymentMethod
 ```json

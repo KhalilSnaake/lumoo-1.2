@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 #[Fillable([
     'category_id', 'name', 'description', 'price', 'promo_price', 'unit', 'image_url', 'labels',
@@ -36,6 +37,15 @@ class Product extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    /**
+     * Adresse lisible de la page produit : « riz-parfume-25-kg-12 » (nom + identifiant).
+     * Seul l'identifiant final sert à retrouver le produit ; le nom aide Google et le client.
+     */
+    public function slug(): string
+    {
+        return (Str::slug($this->name) ?: 'produit').'-'.$this->id;
     }
 
     /** Produits visibles dans le catalogue public. */

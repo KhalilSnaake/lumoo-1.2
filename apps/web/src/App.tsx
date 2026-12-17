@@ -22,7 +22,8 @@ import CartBuilder from './components/CartBuilder';
 import MobileCartBar from './components/MobileCartBar';
 import TrustSection from './components/TrustSection';
 import { ListChecks } from 'lucide-react';
-import { formatPrice } from './utils/product';
+import { formatPrice, productIdFromPath } from './utils/product';
+import ProductModal from './components/ProductModal';
 import Footer from './components/Footer';
 import AdBanner from './components/AdBanner';
 import LazyFallback from './components/LazyFallback';
@@ -159,6 +160,8 @@ function MainApp() {
 
         <TrustSection onOpenTracker={() => setShowTracker(true)} />
 
+        <ProductFromUrl />
+
         <AdBanner position="middle" className="my-12" />
       </main>
 
@@ -239,4 +242,32 @@ function CartBuilderInvite() {
       </div>
     </section>
   );
+}
+
+/**
+ * Lien direct vers un produit (lumoo.ml/produit/riz-parfume-25-kg-12, partagé sur WhatsApp ou trouvé
+ * sur Google) : la page d'accueil s'affiche avec la fiche du produit ouverte par-dessus. Aussi après
+ * « suivant » dans l'historique. Produit retiré ou inconnu : retour discret à l'accueil.
+ */
+function ProductFromUrl() {
+  const { products, loading } = useProducts();
+  const [id, setId] = useState(() => productIdFromPath(window.location.pathname));
+
+  useEffect(() => {
+    const onPop = () => setId(productIdFromPath(window.location.pathname));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const product = id === null ? undefined : products.find((p) => p.id === id);
+
+  useEffect(() => {
+    if (id !== null && !loading && products.length > 0 && !product) {
+      window.history.replaceState(null, '', '/');
+      setId(null);
+    }
+  }, [id, loading, products.length, product]);
+
+  if (!product) return null;
+  return <ProductModal product={product} onClose={() => setId(null)} />;
 }

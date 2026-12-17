@@ -127,3 +127,25 @@ export function isAvailable(product: Pick<Product, 'inStock'>): boolean {
 
 /** Plafond par article, identique à celui du panier (CartContext). */
 export const MAX_CART_QUANTITY = 999;
+
+/**
+ * Adresse de la page produit : /produit/riz-parfume-25-kg-12. L'API fournit le « slug » (même calcul
+ * que App\Models\Product::slug) ; à défaut, on le recalcule. Seul le numéro final sert à retrouver le
+ * produit : un nom légèrement différent est redirigé par le serveur vers la bonne adresse.
+ */
+export function productPath(product: Pick<Product, 'id' | 'name' | 'slug'>): string {
+  if (product.slug) return `/produit/${product.slug}`;
+  const base = product.name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return `/produit/${base || 'produit'}-${product.id}`;
+}
+
+/** Numéro du produit dans une adresse /produit/…-12, sinon null. */
+export function productIdFromPath(pathname: string): number | null {
+  const m = /^\/produit\/(?:[a-z0-9-]*-)?(\d+)\/?$/i.exec(pathname);
+  return m ? Number(m[1]) : null;
+}

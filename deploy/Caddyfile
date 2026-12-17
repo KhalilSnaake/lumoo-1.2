@@ -36,10 +36,23 @@ www.{$LUMOO_DOMAIN} {
 	@page path / /index.html
 	header @page Cache-Control "no-cache"
 
-	try_files {path} /index.html
-	# La console est dans la même livraison (_console) mais n'est jamais servie par la boutique.
-	file_server {
-		hide _console
+	# Pages produits et plan du site : fabriqués par l'API (titre, photo, prix lisibles par Google et
+	# WhatsApp, qui n'exécutent pas ou peu le JavaScript). Voir App\Http\Controllers\SeoController.
+	# Host = l'API : Laravel n'accepte que son propre nom (trustHosts).
+	@seo path /produit/* /sitemap.xml
+	handle @seo {
+		rewrite * /seo{path}
+		reverse_proxy nginx:80 {
+			header_up Host api.{$LUMOO_DOMAIN}
+		}
+	}
+
+	handle {
+		try_files {path} /index.html
+		# La console est dans la même livraison (_console) mais n'est jamais servie par la boutique.
+		file_server {
+			hide _console
+		}
 	}
 }
 

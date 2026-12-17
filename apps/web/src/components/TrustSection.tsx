@@ -37,7 +37,7 @@ export default function TrustSection({ onOpenTracker }: { onOpenTracker: () => v
   ];
 
   return (
-    <section aria-labelledby="trust-title" className="bg-cream py-12 sm:py-16">
+    <section aria-labelledby="trust-title" className="bg-[#e8efc1] py-12 sm:py-16">
       <div className="lumoo-container">
         <h2 id="trust-title" className="text-h2 font-extrabold tracking-tight text-ink">
           Commander chez Lumoo, simplement

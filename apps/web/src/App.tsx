@@ -213,27 +213,29 @@ function CartBuilderInvite() {
   const { user, isLoggedIn } = useAuth();
   if (isLoggedIn && user?.role !== 'client') return null;
   return (
-    <section aria-labelledby="builder-title" className="lumoo-container mb-12">
-      <div className="flex flex-col gap-5 rounded-[24px] border border-line bg-primary-soft p-6 sm:flex-row sm:items-center sm:p-8">
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white text-primary">
-          <ListChecks aria-hidden="true" className="h-7 w-7" />
-        </span>
-        <div className="flex-1">
-          <h2 id="builder-title" className="text-h3 font-extrabold text-ink">
-            Vous avez une liste de courses ?
-          </h2>
-          <p className="mt-1 max-w-xl text-[0.9375rem] leading-relaxed text-ink-soft">
-            Composez votre panier produit par produit dans une seule fenêtre, puis validez la livraison et le paiement.
-          </p>
+    <section aria-labelledby="builder-title" className="bg-primary text-white">
+      <div className="lumoo-container lumoo-container--wide py-10 sm:py-14">
+        <div className="relative flex flex-col gap-6 md:flex-row md:items-center md:gap-8">
+          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-brand-lime text-primary sm:h-20 sm:w-20">
+            <ListChecks aria-hidden="true" className="h-8 w-8 sm:h-10 sm:w-10" />
+          </span>
+          <div className="flex-1">
+            <h2 id="builder-title" className="text-2xl font-black leading-tight sm:text-3xl lg:text-4xl">
+              Vous avez une liste de courses ?
+            </h2>
+            <p className="mt-2 max-w-2xl text-base leading-relaxed text-white/85 sm:text-lg">
+              Composez votre panier produit par produit dans une seule fenêtre, puis validez la livraison et le paiement.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsCartBuilderOpen(true)}
+            className="inline-flex min-h-[56px] w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-brand-lime px-8 text-lg font-extrabold text-primary shadow-lg transition-[background-color,transform] duration-200 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white active:scale-[0.98] motion-reduce:transition-none md:w-auto"
+          >
+            Composer mon panier
+            {totalItems > 0 && <span className="font-semibold text-primary/80">· {formatPrice(totalPrice)}</span>}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setIsCartBuilderOpen(true)}
-          className="inline-flex min-h-[52px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[14px] bg-primary px-6 text-base font-bold text-white transition-colors duration-200 hover:bg-primary-hover active:scale-[0.98]"
-        >
-          Composer mon panier
-          {totalItems > 0 && <span className="font-semibold text-white/85">· {formatPrice(totalPrice)}</span>}
-        </button>
       </div>
     </section>
   );

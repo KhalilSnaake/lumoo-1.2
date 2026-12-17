@@ -21,6 +21,15 @@ export default function AdsTab() {
   useEffect(() => { if (adsError) showToast(adsError, 'error'); }, [adsError, showToast]);
   const [showAdd, setShowAdd] = useState(false);
   const [editingAd, setEditingAd] = useState<Ad | null>(null);
+  // Publicité en cours d'activation / désactivation (interrupteur bloqué pendant l'envoi).
+  const [toggling, setToggling] = useState<string | null>(null);
+
+  const toggle = async (ad: Ad) => {
+    setToggling(ad.id);
+    const updated = await updateAd(ad.id, { active: !ad.active });
+    setToggling(null);
+    if (updated) showToast(updated.active ? 'Publicité activée : elle est visible dans la boutique.' : "Publicité désactivée : elle n'apparaît plus dans la boutique.");
+  };
 
   const remove = async (ad: Ad) => {
     if (!(await confirm({ title: `Supprimer « ${ad.title} » ?`, confirmLabel: 'Supprimer', danger: true }))) return;
@@ -63,8 +72,28 @@ export default function AdsTab() {
               </div>
               <div className="p-4 space-y-4 flex-1 flex flex-col justify-between">
                 <h4 className="font-bold text-gray-800 text-sm line-clamp-1">{ad.title}</h4>
+                {/* Interrupteur : activer / désactiver l'affichage dans la boutique. */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={ad.active}
+                  aria-label={`Afficher « ${ad.title} » dans la boutique`}
+                  disabled={toggling === ad.id}
+                  onClick={() => void toggle(ad)}
+                  className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-line px-3 py-2 text-left transition-colors duration-200 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-wait disabled:opacity-70"
+                >
+                  <span className="flex flex-col">
+                    <span className="text-sm font-bold text-gray-800">{ad.active ? 'Activée' : 'Désactivée'}</span>
+                    <span className="text-xs text-gray-600">{ad.active ? 'Visible dans la boutique' : 'Masquée dans la boutique'}</span>
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200 ${ad.active ? 'bg-green-600' : 'bg-gray-300'}`}
+                  >
+                    <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 motion-reduce:transition-none ${ad.active ? 'translate-x-6' : 'translate-x-1'}`} />
+                  </span>
+                </button>
                 <div className="flex gap-2">
-                  <button onClick={() => updateAd(ad.id, { active: !ad.active })} className={`flex-1 min-h-11 cursor-pointer rounded-xl text-sm font-bold transition-colors ${ad.active ? 'bg-green-50 text-green-800 hover:bg-green-100' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>{ad.active ? 'Active' : 'Désactivée'}</button>
                   <ActionButton icon={Pencil} label="Modifier" tone="blue" onClick={() => setEditingAd(ad)} />
                   <ActionButton icon={Trash2} label="Supprimer" tone="red" onClick={() => void remove(ad)} />
                 </div>

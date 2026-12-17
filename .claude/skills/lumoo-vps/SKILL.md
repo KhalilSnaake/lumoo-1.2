@@ -207,6 +207,7 @@ $C logs --tail=100 php nginx caddy queue
 tail -n 50 laravel/storage/logs/laravel-$(date +%F).log
 df -h / ; free -h                       # place disque et mémoire
 tail /var/log/lumoo-backup.log ; ls -lh /var/backups/lumoo
+tail /var/log/lumoo-watchdog.log           # gardien : pannes vues et relances (vide = rien à signaler)
 ```
 
 ### Sauvegardes

@@ -166,6 +166,12 @@ cat > /etc/cron.d/lumoo-backup <<EOF
 EOF
 chmod 644 /etc/cron.d/lumoo-backup
 
+# Gardien : relance les conteneurs si la boutique ou l'API ne répondent plus (deploy/watchdog.sh).
+cat > /etc/cron.d/lumoo-watchdog <<EOF
+*/2 * * * * root bash $APP_DIR/deploy/watchdog.sh >> /var/log/lumoo-watchdog.log 2>&1
+EOF
+chmod 644 /etc/cron.d/lumoo-watchdog
+
 say "Terminé."
 cat <<EOF
 

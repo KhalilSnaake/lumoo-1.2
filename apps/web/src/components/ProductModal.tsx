@@ -1,6 +1,6 @@
 import { useCart, useProducts, type Product } from '@lumoo/core';
 import { KeyRound, MapPin, PackageSearch, ShoppingBag, X, ZoomIn, ZoomOut } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '../context/ToastContext';
 import { useModalDialog } from '../hooks/useModalDialog';
 import ProductImage from './ProductImage';
@@ -13,6 +13,8 @@ import {
   isAvailable,
   MAX_CART_QUANTITY,
   productLabels,
+  productIdFromPath,
+  productPath,
   productPricing,
   sanitizeDescription,
 } from '../utils/product';
@@ -39,15 +41,68 @@ function useScrollLock() {
   }, []);
 }
 
+/** Marque l'entrée d'historique ajoutée par la fiche (le bouton « retour » la referme). */
+const HISTORY_MARK = 'lumooProduct';
+
+/**
+ * Adresse de la fiche dans la barre du navigateur (/produit/…) : partageable sur WhatsApp, et le
+ * bouton « retour » du téléphone ferme la fiche au lieu de quitter le site. Renvoie la fonction de
+ * fermeture à utiliser partout dans la fiche.
+ */
+function useProductUrl(current: Product, onClose: () => void) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // Ouverture (ou produit similaire affiché) : adresse du produit. Une seule entrée d'historique.
+  useEffect(() => {
+    const path = productPath(current);
+    if (window.history.state?.[HISTORY_MARK]) {
+      if (window.location.pathname !== path) window.history.replaceState({ [HISTORY_MARK]: true }, '', path);
+    } else if (window.location.pathname !== path) {
+      window.history.pushState({ [HISTORY_MARK]: true }, '', path);
+    }
+  }, [current]);
+
+  // Titre de l'onglet le temps de la fiche.
+  useEffect(() => {
+    const previous = document.title;
+    document.title = `${current.name} – Lumoo`;
+    return () => {
+      document.title = previous;
+    };
+  }, [current.name]);
+
+  // « Retour » du navigateur ou du téléphone : la fiche se ferme.
+  useEffect(() => {
+    const onPop = () => {
+      if (productIdFromPath(window.location.pathname) === null) onCloseRef.current();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  return useCallback(() => {
+    if (window.history.state?.[HISTORY_MARK]) {
+      // On revient à l'adresse d'avant ; « popstate » ferme la fiche.
+      window.history.back();
+    } else {
+      // Fiche ouverte directement par un lien /produit/… : retour à l'accueil sans quitter le site.
+      if (productIdFromPath(window.location.pathname) !== null) window.history.replaceState(null, '', '/');
+      onCloseRef.current();
+    }
+  }, []);
+}
+
 /**
  * Fiche produit en fenêtre : photo (zoom au clic) à gauche, informations à droite sur ordinateur ;
  * l'une sous l'autre sur mobile. Échap ferme, le focus revient sur la carte d'origine.
  */
-export default function ProductModal({ product, onClose }: ProductModalProps) {
+export default function ProductModal({ product, onClose: closeModal }: ProductModalProps) {
   const { addToCart, updateQuantity, items } = useCart();
   const { products } = useProducts();
   const { showToast } = useToast();
   const [current, setCurrent] = useState(product);
+  const onClose = useProductUrl(current, closeModal);
   const [qty, setQty] = useState(1);
   const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);

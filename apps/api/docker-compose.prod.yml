@@ -10,6 +10,12 @@ services:
   mailpit:
     profiles: ["local-only"]
 
+  # L'API lit la page de la boutique (index.html de la dernière mise en ligne) pour servir les pages
+  # produits à Google et WhatsApp (SeoController, config lumoo.web_index). Lecture seule.
+  php:
+    volumes:
+      - ${WEB_ROOT:-/opt/lumoo-web}:/srv/web:ro
+
   # Caddy : HTTPS automatique (certificats Let's Encrypt obtenus et renouvelés tout seuls),
   # boutique (fichiers du site) sur le domaine, API sur api.<domaine> (relais vers nginx).
   caddy:

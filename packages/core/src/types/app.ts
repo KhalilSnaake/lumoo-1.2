@@ -3,6 +3,8 @@ import type { Category } from './category';
 export interface Product {
   id: number;
   name: string;
+  /** Adresse de la page produit sur la boutique : /produit/{slug} (fourni par l'API). */
+  slug?: string;
   description: string;
   price: number;
   promo_price?: number | null;

@@ -14,6 +14,8 @@ class ProductResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
+            // Adresse de la page produit sur la boutique : /produit/{slug}.
+            'slug' => $this->slug(),
             'description' => $this->description ?? '',
             'price' => $this->price,
             'promo_price' => $this->promo_price,

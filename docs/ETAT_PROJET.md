@@ -4,7 +4,7 @@
 > Demandez-lui « où en est-on ? », « comment je démarre le projet ? » ou « mets à jour l'état ».
 > Jamais de secret ici (mots de passe, clés, contenu des `.env`).
 
-**Dernière mise à jour : 2026-12-17**
+**Dernière mise à jour : 2026-12-21**
 
 ---
 
@@ -22,7 +22,11 @@ qu'à cette API (via `packages/core`).
   Espace admin aussi sur **https://office.lumoo.ml** (depuis le 2026-12-15, voir Sprint 5).
   Réception des e-mails : `contact@lumoo.ml` reçoit de nouveau (depuis le 2026-12-15, hébergement
   cPanel ResellerClub), webmail sur **https://webmail.lumoo.ml** (voir Sprint 5).
-  Dernière mise en ligne : fusion `61e497f` dans `main` (2026-12-16), réussie. Panne du VPS le 2026-12-16
+  Dernière mise en ligne : **2026-12-21**, fusions `0875bbf` (commit `8ab5ca5` : livraison, fournisseurs,
+  son des notifications, page 404 et serveur injoignable) puis `b6612a7` (commit `1a57f68` : corrections
+  des retours de Sarah) dans `main`. GitHub Actions entièrement vert (vérifié par l'équipe). La livraison
+  est **désactivée par défaut en production** : Khalil l'active dans la console (menu Livraison).
+  Mise en ligne précédente : fusion `61e497f` (2026-12-16). Panne du VPS le 2026-12-16
   (redémarrage sur l'ISO SystemRescue), réglée le jour même, disque intact (voir Sprint 5).
 - **En cours** : branche `feat/api-laravel`, **poussée sur GitHub le 2026-12-03** (commits `622de0d`
   API, `ae6d071` front, `940359f` docs). **Fusionnée dans `main` le 2026-12-09** (commit `9d2c9e8`, voir ci-dessus) ; l’historique ci-dessous est gardé pour mémoire.
@@ -60,6 +64,11 @@ qu'à cette API (via `packages/core`).
 | Boutique (en ligne, 2026-12-16) | Client connecté : l'en-tête affiche son nom et son numéro (ou son e-mail) à la place de « Mon compte » (commit `78f0223`). Retouches (commit `f22500d`) : bannière pub moins haute, barre de défilement masquée dans la fenêtre de connexion. |
 | Console (en ligne, 2026-12-16) | Page **« Mon profil »** (`#/profil`, `ProfilTab.tsx`) sur le modèle de la page compte de la boutique : photo, nom, e-mail, mot de passe, carnet d'adresses, vérification du numéro (commit `eb248cd`). Page de connexion centrée, logo plus grand (commit `f22500d`). |
 | Console (poussé sur `main` le 2026-12-15) | 2026-12-15 : formulaires refaits en **étapes sans défilement** (`apps/admin/src/components/admin/form.tsx` : `FormModal`, `Field`, `FileField`…), étoile rouge sur les champs obligatoires, erreurs en français sous chaque champ. Page de connexion redessinée. **Tableau de bord, menu et barre du haut refaits** (vert #074D2A, police Plus Jakarta Sans, couleurs dans `apps/admin/src/index.css`) : sections dans `apps/admin/src/components/admin/dashboard/`, courbe avec période précédente, alertes à traiter, recherche étendue aux livreurs, menu blanc repliable. Aucun changement de l'API. Non affichés faute de donnée : livraisons en retard, stock faible, note des livreurs, carte des quartiers, page Paramètres. |
+| Livraison (en ligne, 2026-12-21) | Commit `8ab5ca5`. Réglable dans la console, menu **Livraison** : zones, quartiers, frais, créneaux avec un nombre de places, jours fermés, minimum de commande, seuil de livraison gratuite, offre de lancement. Au panier, sur le site et l'appli, le client choisit son quartier et son créneau. Ville limitée à Bamako et Kati. Le quartier est aussi dans le carnet d'adresses. **Désactivée par défaut en production.** |
+| Fournisseurs (en ligne, 2026-12-21) | Commit `8ab5ca5`, console. Fournisseurs, prix d'achat par produit, ruptures, marges, produits vendus à perte. Réglages : coût d'un arrêt (500 F par défaut) et d'un km (100 F par défaut). Bloc **« Achat et bénéfice »** sur chaque commande : 3 plans selon l'adresse (meilleur choix, moins cher, moins d'arrêts), bénéfice estimé, liste envoyée au fournisseur par WhatsApp, choix à la main. Les prix d'achat ne sont jamais visibles du client ni du livreur. |
+| Notifications (en ligne, 2026-12-21) | Commit `8ab5ca5`. Son signature Lumoo (le « marimba » choisi par Khalil) sur la boutique, la console et l'appli (canal Android « lumoo », son `lumoo_notif.wav`). Interrupteur « Son des notifications » dans la cloche. La console vérifie les notifications même quand l'onglet est caché ; le titre de l'onglet montre le nombre de non lues. |
+| Erreurs (en ligne, 2026-12-21) | Commit `8ab5ca5`. Page 404 Lumoo : boutique, produit retiré, appli (`+not-found`) et pages d'erreur de l'API (404, 500, 503). Message « serveur injoignable / hors ligne » avec nouvelle tentative automatique et bouton « Commander sur WhatsApp » ; bandeau dans la console. Route d'API inconnue : message en français. |
+| Corrections (en ligne, 2026-12-21) | Commit `1a57f68` : les 8 retours de la recette de Sarah du 2026-12-21. 7 confirmés corrigés par Sarah. Le 8e (panier latéral) a été corrigé ensuite par Khalil : tout le formulaire est gardé pendant la visite (adresse choisie ou tapée, GPS, quartier, créneau, paiement). À revérifier par Sarah. 293 tests API verts. |
 | Mobile | Écrans branchés sur l'API (catalogue, panier, commande, suivi, compte, livraisons, notifications). `device_id` généré par expo-crypto. |
 | Mobile | Carnet d'adresses (commit `c773a26`, 2026-12-08) : carte « Mes adresses de livraison » dans le Compte (ajout, modification, par défaut, suppression confirmée, GPS, voir sur la carte — `address-book.tsx`) ; à la commande, choix d'une adresse enregistrée (GPS repris) ou nouvelle adresse avec « Enregistrer cette adresse » (`delivery-address-picker.tsx`, `checkout.tsx`) ; confirmation avec icônes de copie à droite du n° et du code (bouton « Copier mon n° et mon code » retiré), cadenas en SVG ; suivi : champ du n° de commande avec titre, exemple court et aide. Vérifié par `tsc`, testé en partie sur Android 16 (Expo Go). |
 | Mobile | Connexion comme sur le site (commit `ef18a11`, 2026-12-08) : client = numéro + code WhatsApp seulement (compte créé tout seul) ; identifiant + mot de passe derrière « Espace équipe (admins et livreurs) », avec « Mot de passe oublié » (`auth-form.tsx`). Fenêtre « prénom et nom » après la première connexion d'un nouveau client (`client-name-modal.tsx`). Champ numéro international `PhoneInput.tsx` (pays avec drapeaux) à la connexion, commande, compte, contact et changement de numéro ; `MaliPhoneInput` gardé pour le numéro mobile money. **Pas encore testé en entier sur téléphone.** |
@@ -109,6 +118,21 @@ Contrat de toutes les routes : [`docs/api/CONTRAT_API.md`](api/CONTRAT_API.md).
   espace, ≤ 2 diacritiques par lettre, une écriture par mot (latin, arabe, N'Ko), nom enregistré normalisé.
   Numéros maliens enregistrés partout en `+223XXXXXXXX` (mutateurs User/Order) + migration réversible
   `2026_12_07_000001_normalize_phone_numbers` (lancée en local : 10 lignes, aucun doublon).
+- 🔴 **Mise en garde — notifications sur le téléphone** (depuis le 2026-12-21) : le serveur envoie
+  maintenant les notifications sur le canal Android « lumoo ». Une ancienne version de l'appli n'a pas
+  ce canal : elle n'affichera plus les notifications. **Il faut un nouveau build EAS avant de distribuer
+  l'appli.** Le nouveau son ne marche aussi qu'avec ce build (pas dans Expo Go).
+- 🟠 **Activer la livraison en production** : elle est désactivée par défaut. Khalil la règle dans la
+  console (menu Livraison) : zones, quartiers, frais, créneaux.
+- 🟡 **Pas encore testé** (nouveautés du 2026-12-21) : le mobile (Expo) pour la livraison et la page
+  404 ; « Jours fermés », « Planning du jour » et « Dès que possible » ; la page « serveur injoignable »
+  de la console dans un navigateur.
+- 🟡 **Panier latéral** : le formulaire gardé pendant la visite (retours du 2026-12-05 et du 2026-12-21)
+  est corrigé par Khalil, **à revérifier par Sarah**.
+- ⚪ Détail relevé par Sarah, pour plus tard : les places restantes d'un créneau (« 1 place ») ne sont
+  pas lues par le lecteur d'écran.
+- ⚪ Limite connue : une fausse adresse de la boutique répond 200 (c'est une application d'une seule
+  page). La page 404 ajoute `noindex`, pour que Google ne la garde pas.
 - 🟠 Le push sur un vrai téléphone n'a pas encore été testé avec l'API Laravel. Il faut un build
   EAS (development ou preview), pas Expo Go.
 - 🟡 Squelettes, tirer pour actualiser et hors connexion faits sur le mobile (Sprint 3) ; à voir sur un vrai téléphone.
@@ -501,7 +525,9 @@ Objectif : une appli agréable sur un Android d'entrée de gamme, même avec un 
     - Enregistrements e-mail (mailhostbox, sendgrid, `_dmarc`, SPF) laissés intacts dans les DNS Vercel.
       Une authentification SendGrid existe déjà sur le domaine. (Finalement, les e-mails de production
       passent par Brevo, voir ci-dessus ; `_dmarc` a été modifié à cette occasion.)
-  - [ ] Build EAS de l'appli avec `https://api.lumoo.ml`.
+  - [ ] Build EAS de l'appli avec `https://api.lumoo.ml`. **Depuis le 2026-12-21, obligatoire avant de
+    distribuer l'appli** : le serveur envoie les notifications sur le canal Android « lumoo », qu'une
+    ancienne version de l'appli n'a pas (voir « Points ouverts »).
   - [ ] Changer le mot de passe de la base Supabase.
   - [ ] Plus tard : arrêter puis supprimer l'ancien projet Vercel et le projet Supabase, quand plus rien
     n'en dépend.
@@ -708,9 +734,11 @@ _(retest par Sarah des corrections ci-dessus, Edge en 1366 et 375 px, chaque poi
 - [ ] 2026-12-05 — site, fenêtre de connexion en 375 px (mineur, accessibilité) — ouverte depuis « Menu » →
   « Connexion / Inscription », puis fermée par Échap : le focus retombe sur le haut de la page (`body`), car l'entrée
   du menu a disparu — on attendait le focus rendu au bouton « Menu ». (En 1366, il revient bien sur « Connexion ».)
-- [ ] 2026-12-05 — site, panier latéral (mineur) — à l'étape paiement, Échap (ou la croix) puis réouverture du
+- [x] 2026-12-05 — site, panier latéral (mineur) — à l'étape paiement, Échap (ou la croix) puis réouverture du
   panier : l'adresse et la ville saisies sont effacées (le nom et le numéro reviennent du profil), « Continuer vers le
   paiement » reste grisé jusqu'à les ressaisir — on attendait le formulaire gardé, comme dans « Créer mon panier ».
+  → **Corrigé, à revérifier** (Khalil, 2026-12-21, commit `1a57f68`, en ligne) : tout le formulaire du panier
+  latéral est gardé pendant la visite. À revérifier par Sarah.
 - [ ] 2026-12-05 — site / API, commandes (mineur) — le numéro du client n'est pas enregistré au même format selon
   le parcours : « +223 70000011 » (avec espace) pour une commande passée par « Créer mon panier », « +22370000013 »
   pour une commande passée par le panier latéral (vu sur 2 commandes de chaque). L'affichage est correct grâce à
@@ -841,11 +869,11 @@ de la session.)_
 - [x] 2026-12-21 — site, tableau de bord client « Mes commandes » (gênant) — la carte d'une commande montre le
   quartier, le créneau et le montant total (6 950 F), mais pas les frais de livraison. Vu en 1366 et 375. On
   attendait « Livraison : 500 F » (ou « Offerte »), comme dans le suivi de commande, qui l'affiche bien.
-- [ ] 2026-12-21 — site, panier latéral (détail) — choisir un quartier et un créneau, revenir au panier, le
+- [x] 2026-12-21 — site, panier latéral (détail) — choisir un quartier et un créneau, revenir au panier, le
   fermer, ajouter un produit, puis rouvrir et cliquer « Commander ». Le créneau est perdu (vu en 1366 et
   375), et le quartier aussi : vide en 1366 ; en 375 il revient à celui de l'adresse enregistrée au lieu de
   celui choisi. On attendait le choix gardé. C'est la même famille que le retour du 2026-12-05 sur l'adresse
-  effacée.
+  effacée. → **Corrigé, à revérifier** (voir la contre-recette ci-dessous).
 - [x] 2026-12-21 — site, message WhatsApp de « Composer mon panier » (détail, vu une fois ; la règle du code
   le confirme) — quand la livraison est offerte (seuil de zone atteint ou offre de lancement), le message
   finit par « Total : 31 000 FCFA » sans rien sur la livraison. On attendait « Livraison : offerte » pour
@@ -879,7 +907,11 @@ moins deux fois.)_
 - [x] 2026-12-21 — retest, tableau de bord et suivi (gênant) — **corrigé**. Le tableau de bord affiche
   « Frais de livraison : 500 F » (375) et « Frais de livraison : Offerte » (1366). Le suivi affiche
   « Livraison : Offerte » quand la livraison est gratuite, et toujours le montant quand il y a des frais.
-- [ ] 2026-12-21 — retest, panier latéral : quartier et créneau gardés (détail) — **en partie corrigé**.
+- [x] 2026-12-21 — retest, panier latéral : quartier et créneau gardés (détail) — **en partie corrigé**.
+  → **Corrigé ensuite par Khalil, à revérifier par Sarah** (2026-12-21, commit `1a57f68`, en ligne) : tout
+  le formulaire du panier latéral est gardé pendant la visite (adresse choisie ou tapée, GPS, quartier,
+  créneau, paiement). Cela règle aussi l'adresse effacée (retour du 2026-12-05) et la question
+  « 1366 / 375 » ci-dessous : le choix du client est gardé.
   - Le créneau est gardé quand on ferme puis rouvre le panier (vu en 1366 et 375), et il est bien vidé
     après une commande.
   - Le quartier est gardé tant que le client n'a pas d'adresse enregistrée.
@@ -1213,3 +1245,17 @@ Revue de l'état réel du dépôt par rapport à ce fichier. Constats :
   passé au `#e8efc1`. **Un bug repéré** : `GET /api/v1/auth/me` sans session renvoie 500 (`Route [login]
   not defined`) au lieu de 401 quand l'en-tête `Accept` n'est pas `application/json` — la console fige sur
   « Vérification de votre session… » (noté dans « Retours de test », à corriger par Khalil).
+- **2026-12-21** — **Mise en production** (push sur `main`, GitHub Actions entièrement vert, vérifié par
+  l'équipe). Fusion `0875bbf` (commit `8ab5ca5`) : livraison réglable dans la console (zones, quartiers,
+  frais, créneaux, jours fermés, minimum, gratuité, offre de lancement ; désactivée par défaut en
+  production) ; fournisseurs et bloc « Achat et bénéfice » ; son signature Lumoo des notifications (canal
+  Android « lumoo ») ; page 404 Lumoo et message « serveur injoignable ». Fusion `b6612a7` (commit
+  `1a57f68`) : les 8 retours de Sarah, 7 confirmés corrigés ; le 8e (panier latéral) corrigé ensuite par
+  Khalil, à revérifier par Sarah, comme le retour du 2026-12-05 sur l'adresse effacée. 293 tests API verts.
+  Reste : nouveau build EAS **avant de distribuer l'appli** (sinon plus de notifications sur une ancienne
+  version) ; activer la livraison en production ; tests du mobile, des jours fermés, du planning du jour,
+  de « Dès que possible » et de la page « serveur injoignable » de la console.
+- **2026-12-21** — Mise à jour de l'état (`darlie`). Fusions `0875bbf` et `b6612a7` vérifiées dans
+  `origin/main`, branche `feat/api-laravel` à jour avec GitHub. GitHub Actions vérifié vert pour les deux
+  mises en ligne (tests de l'API, construction, mise en production) et 293 tests de l'API verts en local :
+  vérifiés par la conversation principale le 2026-12-21.

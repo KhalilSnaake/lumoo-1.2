@@ -8,13 +8,15 @@ import OnlinePaymentBox, { goToPayment, openPaymentTab } from './OnlinePaymentBo
 import PhoneInput from './PhoneInput';
 import PhoneVerificationBox from './PhoneVerificationBox';
 import LocationPicker from './LocationPicker';
-import DeliveryAddressPicker, { applyPickedAddress } from './DeliveryAddressPicker';
+import DeliveryAddressPicker, { applyPickedAddress, DELIVERY_CITIES } from './DeliveryAddressPicker';
 import ProductImage from './ProductImage';
 import QuantitySelector from './QuantitySelector';
 import CheckoutSteps from './CheckoutSteps';
 import { scrollToProducts } from './SearchBar';
 import { useModalDialog } from '../hooks/useModalDialog';
 import CopyButton from './CopyButton';
+import DeliveryChoiceSection, { DeliveryTotals } from './DeliveryChoiceSection';
+import { isDeliveryError, useDeliveryChoice } from '@lumoo/core';
 import { formatPrice, formatUnit } from '../utils/product';
 
 const closeBtn =
@@ -183,6 +185,8 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [payError, setPayError] = useState('');
   const [pmConfig, setPmConfig] = useState<PaymentMethodConfig[]>([]);
+  // Quartier, créneau et frais (réglés dans la console, onglet Livraison).
+  const delivery = useDeliveryChoice(totalPrice);
 
   // Pré-remplir nom + téléphone depuis le profil quand l'utilisateur est connecté
   useEffect(() => {
@@ -190,7 +194,7 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
       setName(prev => prev || user.name || '');
       setPhone(prev => prev || user.phone || '');
       setAddress(prev => prev || user.address || '');
-      setCity(prev => prev || user.city || '');
+      setCity(prev => prev || (DELIVERY_CITIES.includes(user.city ?? '') ? user.city! : ''));
     }
   }, [user]);
 
@@ -218,7 +222,7 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
   // Sans compte : code WhatsApp obligatoire ; il connecte le client (commande rattachée à son compte).
   const phoneVerification = usePhoneVerification(phone, { name });
   const phoneReady = isValidPhone(phone);
-  const canProceedToPayment = name && phone && address && city && phoneVerification.canOrder;
+  const canProceedToPayment = name && phone && address && city && phoneVerification.canOrder && delivery.ready;
   // Numéro de paiement demandé seulement pour les paiements « à la main » (Orange Money, Moov, Wave).
   const selectedType = pmConfig.find(m => m.id === paymentMethod)?.type ?? (paymentMethod === 'livraison' ? 'cash' : 'manual');
   const needsPaymentPhone = selectedType === 'manual';
@@ -244,6 +248,7 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
         paymentPhone,
         saveAddress: saveNewAddress,
         addressLabel,
+        ...delivery.orderFields,
       });
       if (saveNewAddress) refreshUser().catch(() => undefined);
       setCreatedOrderId(order.id);
@@ -255,6 +260,10 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
     } catch (err) {
       payTab?.close();
       setPayError(errorMessage(err));
+      // Créneau peut-être complet entre-temps : les places sont rechargées, et le client revient
+      // au choix de livraison pour en prendre un autre.
+      delivery.reload();
+      if (isDeliveryError(err)) setStep('form');
     } finally {
       setIsSubmitting(false);
     }
@@ -304,10 +313,7 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
                   </li>
                 ))}
               </ul>
-              <div className="mt-3 flex justify-between border-t border-line pt-3 text-base font-extrabold text-primary">
-                <span>Total des articles</span>
-                <span className="tabular-nums">{formatPrice(totalPrice)}</span>
-              </div>
+              <DeliveryTotals subtotal={totalPrice} choice={delivery} className="mt-3 border-t border-line pt-3" />
             </div>
 
             <div>
@@ -324,12 +330,14 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
                 addresses={user?.addresses ?? []}
                 address={address}
                 city={city}
-                onChange={p => applyPickedAddress(p, { address: setAddress, city: setCity, gps: setGps })}
+                onChange={p => applyPickedAddress(p, { address: setAddress, city: setCity, gps: setGps, district: delivery.setDistrictId })}
                 save={saveNewAddress}
                 onSaveChange={setSaveNewAddress}
                 label={addressLabel}
                 onLabelChange={setAddressLabel}
               />
+
+            <DeliveryChoiceSection idPrefix="sidebar-checkout" choice={delivery} />
 
             <div className="pt-1">
               <p className={fieldLabel}>Localisation exacte (GPS)</p>
@@ -340,11 +348,16 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
               />
             </div>
 
-            <button type="button" onClick={() => setStep('payment')} disabled={!canProceedToPayment} className={primaryBtn}>
+            {payError ? <p role="alert" className="rounded-[12px] bg-red-50 p-3 text-sm font-semibold text-error">{payError}</p> : null}
+            <button type="button" onClick={() => { setPayError(''); setStep('payment'); }} disabled={!canProceedToPayment} className={primaryBtn}>
               Continuer vers le paiement
             </button>
             {!canProceedToPayment && (
-              <p className="text-center text-sm text-ink-soft">Renseignez les champs marqués * pour continuer.</p>
+              <p className="text-center text-sm text-ink-soft">
+                {name && phone && address && city && phoneVerification.canOrder && delivery.missing
+                  ? delivery.missing
+                  : 'Renseignez les champs marqués * pour continuer.'}
+              </p>
             )}
           </div>
         )}
@@ -353,7 +366,10 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
           <div className="space-y-4">
             <div className="flex items-center gap-3 rounded-[16px] bg-cream p-4">
               <Info aria-hidden="true" className="h-5 w-5 shrink-0 text-primary" />
-              <p className="text-[0.9375rem] text-ink">Montant des articles : <strong className="tabular-nums">{formatPrice(totalPrice)}</strong></p>
+              <p className="text-[0.9375rem] text-ink">
+                Total à payer : <strong className="tabular-nums">{formatPrice(delivery.amountDue)}</strong>
+                {delivery.quote.fee > 0 ? <span className="text-ink-soft"> (dont livraison {formatPrice(delivery.quote.fee)})</span> : null}
+              </p>
             </div>
             <fieldset>
               <legend className="mb-2 text-base font-bold text-ink">Choisissez votre mode de paiement</legend>
@@ -391,7 +407,7 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
             <button type="button" onClick={handlePayment} disabled={!canPay || isSubmitting} className={primaryBtn}>
               {isSubmitting
                 ? <><Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" /> Traitement…</>
-                : selectedType === 'cash' ? 'Confirmer la commande' : `Payer ${formatPrice(totalPrice)}`}
+                : selectedType === 'cash' ? 'Confirmer la commande' : `Payer ${formatPrice(delivery.amountDue)}`}
             </button>
           </div>
         )}

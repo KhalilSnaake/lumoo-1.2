@@ -5,9 +5,13 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Api\V1\OrderController as ClientOrderController;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\OrderResource;
+use App\Models\DeliveryDistrict;
 use App\Models\Order;
 use App\Models\User;
+use App\Support\Delivery\DeliverySchedule;
+use App\Support\Delivery\DeliverySettings;
 use App\Support\OrderCart;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -28,6 +32,9 @@ class OrderController extends Controller
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d'],
             'search' => ['nullable', 'string', 'max:100'],
+            // Livraison : commandes d'un jour de créneau, ou d'un quartier.
+            'slot_date' => ['nullable', 'date_format:Y-m-d'],
+            'district' => ['nullable', 'string', 'max:100'],
         ]);
 
         $query = Order::with(['items', 'livreur'])
@@ -38,6 +45,12 @@ class OrderController extends Controller
                 ->whereIn('status', [Order::STATUS_CONFIRMED, Order::STATUS_PREPARING]))
             ->when($request->filled('from'), fn ($q) => $q->where('created_at', '>=', Carbon::parse($request->string('from'))->startOfDay()))
             ->when($request->filled('to'), fn ($q) => $q->where('created_at', '<', Carbon::parse($request->string('to'))->startOfDay()->addDay()))
+            ->when($request->filled('slot_date'), function ($q) use ($request) {
+                $day = CarbonImmutable::createFromFormat('!Y-m-d', (string) $request->string('slot_date'), DeliverySettings::TIMEZONE);
+                $q->where('delivery_slot_start', '>=', $day->utc()->format('Y-m-d H:i:s'))
+                    ->where('delivery_slot_start', '<', $day->addDay()->utc()->format('Y-m-d H:i:s'));
+            })
+            ->when($request->filled('district'), fn ($q) => $q->where('delivery_district', (string) $request->string('district')))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $term = '%'.addcslashes(mb_strtolower(trim($request->string('search'))), '%_\\').'%';
                 $q->where(fn ($w) => $w
@@ -80,6 +93,13 @@ class OrderController extends Controller
                 'sometimes', 'nullable', 'integer',
                 Rule::exists('users', 'id')->where('role', User::ROLE_COURIER)->where('blocked', false),
             ],
+            // Livraison corrigée par l'admin (geste commercial, client qui change de quartier ou d'heure).
+            // Les frais ne sont jamais recalculés tout seuls : l'admin les fixe s'il le souhaite.
+            'delivery_fee' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
+            'delivery_district_id' => ['sometimes', 'nullable', 'integer', Rule::exists('delivery_districts', 'id')],
+            // Nouveau créneau (place forcée, même complet) ; null retire le créneau.
+            'delivery_slot_id' => ['sometimes', 'nullable', 'integer'],
+            'delivery_date' => ['nullable', 'date_format:Y-m-d', 'required_with:delivery_slot_id'],
         ], [
             'livreur_id.exists' => "Ce compte n'est pas un livreur actif.",
         ]);
@@ -106,8 +126,28 @@ class OrderController extends Controller
         if (isset($data['status'])) {
             $this->applyStatus($order, $data['status']);
         }
+        if (array_key_exists('delivery_fee', $data)) {
+            $order->delivery_fee = $data['delivery_fee'];
+        }
+        if (array_key_exists('delivery_district_id', $data)) {
+            $district = $data['delivery_district_id'] ? DeliveryDistrict::with('zone')->find($data['delivery_district_id']) : null;
+            $order->delivery_district = $district?->name ?? '';
+            $order->delivery_zone = $district?->zone?->name ?? '';
+        }
 
-        DB::transaction(function () use ($order, $pricing) {
+        DB::transaction(function () use ($order, $pricing, $data) {
+            if (array_key_exists('delivery_slot_id', $data)) {
+                if ($data['delivery_slot_id'] === null) {
+                    $order->delivery_slot_id = null;
+                    $order->delivery_slot_start = null;
+                    $order->delivery_slot_end = null;
+                } else {
+                    $slot = DeliverySchedule::reserve((int) $data['delivery_slot_id'], $data['delivery_date'], force: true);
+                    $order->delivery_slot_id = $slot['slot']->id;
+                    $order->delivery_slot_start = $slot['start']->utc();
+                    $order->delivery_slot_end = $slot['end']->utc();
+                }
+            }
             if ($pricing) {
                 $order->items()->delete();
                 $order->items()->createMany($pricing['lines']);

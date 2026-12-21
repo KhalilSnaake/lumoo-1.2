@@ -35,6 +35,7 @@ export function toUser(r: Row): User {
           gps_lat: a.gps_lat ?? null,
           gps_lng: a.gps_lng ?? null,
           isDefault: !!a.is_default,
+          deliveryDistrictId: a.delivery_district_id ?? null,
         }))
       : undefined,
   };
@@ -141,6 +142,13 @@ export function toOrder(r: Row): Order {
     paidAt: r.paid_at ?? null,
     paidVia: r.paid_via ?? null,
     payOnline: !!r.pay_online || r.payment_method === 'ngpay',
+    deliveryFee: r.delivery_fee ?? 0,
+    amountDue: r.amount_due ?? (r.total_price ?? 0) + (r.delivery_fee ?? 0),
+    deliveryDistrict: r.delivery_district ?? '',
+    deliveryZone: r.delivery_zone ?? '',
+    deliverySlot: r.delivery_slot
+      ? { id: r.delivery_slot.id ?? null, start: r.delivery_slot.start, end: r.delivery_slot.end, label: r.delivery_slot.label }
+      : null,
   };
 }
 

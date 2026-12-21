@@ -33,6 +33,8 @@ export interface SavedAddress {
   gps_lat?: number | null;
   gps_lng?: number | null;
   isDefault: boolean;
+  /** Quartier de livraison (zones et frais), null si non renseigné. */
+  deliveryDistrictId?: number | null;
 }
 
 export interface SavedAddressInput {
@@ -42,6 +44,7 @@ export interface SavedAddressInput {
   gps_lat?: number | null;
   gps_lng?: number | null;
   isDefault?: boolean;
+  deliveryDistrictId?: number | null;
 }
 
 /** Nombre maximal d'adresses par compte (même limite que l'API). */

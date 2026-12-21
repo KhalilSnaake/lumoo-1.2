@@ -72,7 +72,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // 404 en français, sans révéler le nom du modèle recherché.
         $exceptions->render(function (NotFoundHttpException $e, Request $request) {
             if ($request->is('api/*')) {
+                // Route inconnue : Laravel répond « The route … could not be found. » en anglais.
                 $message = $e->getPrevious() instanceof ModelNotFoundException || $e->getMessage() === ''
+                    || str_starts_with($e->getMessage(), 'The route ')
                     ? 'Élément introuvable.'
                     : $e->getMessage();
 

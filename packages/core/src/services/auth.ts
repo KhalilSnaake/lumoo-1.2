@@ -140,6 +140,8 @@ function addressBody(input: SavedAddressInput) {
     gps_lat: input.gps_lat ?? null,
     gps_lng: input.gps_lng ?? null,
     is_default: input.isDefault || undefined,
+    // Absent : le quartier enregistré ne change pas.
+    delivery_district_id: input.deliveryDistrictId,
   };
 }
 

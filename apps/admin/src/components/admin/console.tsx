@@ -13,6 +13,8 @@ export interface TabParams {
   soldOut?: boolean;
   /** Fiche livreur à ouvrir. */
   livreurId?: string;
+  /** Commandes à livrer ce jour-là (AAAA-MM-JJ), depuis le planning de livraison. */
+  slotDate?: string;
 }
 
 interface ConsoleState {

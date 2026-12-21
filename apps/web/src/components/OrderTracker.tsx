@@ -43,6 +43,9 @@ type TrackedOrder = {
   gps_lng?: number | null;
   paymentMethod: PaymentMethod;
   totalPrice: number;
+  deliveryFee?: number;
+  amountDue?: number;
+  deliverySlot?: { label: string } | null;
   createdAt: string;
   livreur?: { name: string; phone: string } | null;
   items: TrackedItem[];
@@ -239,9 +242,21 @@ export default function OrderTracker({ onClose }: { onClose: () => void }) {
                   </div>
                 ))}
               </div>
+              {order.deliverySlot?.label && (
+                <div className="border-t border-gray-200 pt-2 flex justify-between gap-3 text-sm">
+                  <span className="text-gray-600">Livraison prévue</span>
+                  <span className="font-bold text-gray-800">{order.deliverySlot.label}</span>
+                </div>
+              )}
+              {(order.deliveryFee ?? 0) > 0 && (
+                <div className="flex justify-between text-xs">
+                  <span className="text-gray-600">Livraison</span>
+                  <span className="font-medium text-gray-700">{formatPrice(order.deliveryFee ?? 0)} F</span>
+                </div>
+              )}
               <div className="border-t border-gray-200 pt-2 flex justify-between">
                 <span className="text-sm font-bold text-gray-700">Total</span>
-                <span className="text-lg font-extrabold text-green-600">{formatPrice(order.totalPrice)} FCFA</span>
+                <span className="text-lg font-extrabold text-green-600">{formatPrice(order.amountDue ?? order.totalPrice)} FCFA</span>
               </div>
             </div>
           </div>

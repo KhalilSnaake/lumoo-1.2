@@ -20,12 +20,24 @@ const price = (n: number) => n.toLocaleString('fr-FR');
  * Message WhatsApp « Voici ma commande » construit à partir de la commande renvoyée par l'API
  * (articles et total calculés par le serveur), et non du panier : celui-ci est vidé après la commande.
  */
-export function orderWhatsAppMessage(order: Pick<Order, 'id' | 'items' | 'totalPrice'>): string {
+type WhatsAppOrder = Pick<Order, 'id' | 'items' | 'totalPrice'>
+  & Partial<Pick<Order, 'deliveryFee' | 'amountDue' | 'deliverySlot' | 'deliveryDistrict'>>;
+
+export function orderWhatsAppMessage(order: WhatsAppOrder): string {
   const lines = order.items.map((i) => `- ${i.name} x${i.quantity}`).join('\n');
-  return `Bonjour Lumoo ! Voici ma commande n° ${order.id}\n\nArticles :\n${lines}\n\nTotal : ${price(order.totalPrice)} FCFA`;
+  const delivery: string[] = [];
+  if (order.deliveryDistrict) delivery.push(`Quartier : ${order.deliveryDistrict}`);
+  if (order.deliverySlot?.label) delivery.push(`Livraison : ${order.deliverySlot.label}`);
+  const fee = order.deliveryFee ?? 0;
+  const due = order.amountDue ?? order.totalPrice + fee;
+  const totals = fee > 0
+    ? `Articles : ${price(order.totalPrice)} FCFA\nLivraison : ${price(fee)} FCFA\nTotal à payer : ${price(due)} FCFA`
+    : `Total : ${price(due)} FCFA`;
+  const deliveryBlock = delivery.length ? `${delivery.join('\n')}\n\n` : '';
+  return `Bonjour Lumoo ! Voici ma commande n° ${order.id}\n\nArticles :\n${lines}\n\n${deliveryBlock}${totals}`;
 }
 
 /** Lien wa.me vers Lumoo avec le message de la commande. */
-export function orderWhatsAppUrl(order: Pick<Order, 'id' | 'items' | 'totalPrice'>): string {
+export function orderWhatsAppUrl(order: WhatsAppOrder): string {
   return `https://wa.me/${LUMOO_WHATSAPP}?text=${encodeURIComponent(orderWhatsAppMessage(order))}`;
 }

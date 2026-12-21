@@ -13,6 +13,8 @@ export interface PickedAddress {
   city: string;
   gps_lat?: number;
   gps_lng?: number;
+  /** Quartier de l'adresse enregistrée (présent seulement au choix d'une adresse du carnet). */
+  districtId?: number | null;
 }
 
 interface Props {
@@ -60,11 +62,11 @@ export function DeliveryAddressPicker({ addresses, address, city, onChange, save
 
   function choose(a: SavedAddress) {
     setSelected(a.id);
-    onChange({ address: a.address, city: a.city, gps_lat: a.gps_lat ?? undefined, gps_lng: a.gps_lng ?? undefined });
+    onChange({ address: a.address, city: a.city, gps_lat: a.gps_lat ?? undefined, gps_lng: a.gps_lng ?? undefined, districtId: a.deliveryDistrictId ?? null });
   }
 
   function chooseNew() {
-    if (selected !== "new") onChange({ address: "", city: "", gps_lat: undefined, gps_lng: undefined });
+    if (selected !== "new") onChange({ address: "", city: "", gps_lat: undefined, gps_lng: undefined, districtId: null });
     setSelected("new");
     setTimeout(() => newAddressRef.current?.focus(), 50);
   }

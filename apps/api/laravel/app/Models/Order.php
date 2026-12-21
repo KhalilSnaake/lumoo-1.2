@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Delivery\DeliverySchedule;
+use App\Support\Delivery\DeliverySettings;
 use App\Support\Notifier;
 use App\Support\PhoneNumber;
 use App\Support\PrivateFile;
@@ -72,6 +74,33 @@ class Order extends Model
             'payment_proof_uploaded_at' => 'datetime',
             'paid_at' => 'datetime',
             'pay_online' => 'boolean',
+            'delivery_fee' => 'integer',
+            'delivery_slot_id' => 'integer',
+            'delivery_slot_start' => 'datetime',
+            'delivery_slot_end' => 'datetime',
+        ];
+    }
+
+    /** Montant à payer : articles (total_price) + frais de livraison figés à la commande. */
+    public function amountDue(): int
+    {
+        return (int) $this->total_price + (int) $this->delivery_fee;
+    }
+
+    /** Créneau de livraison pour les réponses de l'API (null : pas de créneau choisi). */
+    public function deliverySlotPayload(): ?array
+    {
+        if (! $this->delivery_slot_start || ! $this->delivery_slot_end) {
+            return null;
+        }
+        $start = $this->delivery_slot_start->toImmutable()->setTimezone(DeliverySettings::TIMEZONE);
+        $end = $this->delivery_slot_end->toImmutable()->setTimezone(DeliverySettings::TIMEZONE);
+
+        return [
+            'id' => $this->delivery_slot_id,
+            'start' => $start->toIso8601String(),
+            'end' => $end->toIso8601String(),
+            'label' => DeliverySchedule::label($start, $end),
         ];
     }
 

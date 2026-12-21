@@ -18,6 +18,15 @@ class SendExpoPush implements ShouldQueue
 {
     use Queueable;
 
+    /**
+     * Son signature Lumoo et canal Android « Commandes Lumoo », créés par l'app
+     * (apps/mobile/src/lib/push.ts). Un canal absent du téléphone = notification non affichée :
+     * ne changer ces valeurs qu'avec une nouvelle version de l'app.
+     */
+    public const CHANNEL = 'lumoo';
+
+    public const SOUND = 'lumoo_notif.wav';
+
     public int $tries = 4;
 
     /** Délais entre les essais, en secondes. */
@@ -38,9 +47,9 @@ class SendExpoPush implements ShouldQueue
             'title' => $this->title,
             'body' => $this->body,
             'data' => (object) $this->data,
-            'sound' => 'default',
+            'sound' => self::SOUND, // iOS ; sur Android, c'est le canal qui porte le son
             'priority' => 'high',
-            'channelId' => 'default', // canal Android créé par l'app (« Commandes Lumoo »)
+            'channelId' => self::CHANNEL,
         ], $this->tokens);
 
         $response = ExpoPush::client()->post(config('services.expo.push_url'), $messages);

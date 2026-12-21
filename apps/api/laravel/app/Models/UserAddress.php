@@ -21,6 +21,7 @@ class UserAddress extends Model
             'is_default' => 'boolean',
             'gps_lat' => 'float',
             'gps_lng' => 'float',
+            'delivery_district_id' => 'integer',
         ];
     }
 

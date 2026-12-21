@@ -54,7 +54,8 @@
         "expo-notifications",
         {
           "icon": "./assets/images/icon.png",
-          "color": "#16a34a"
+          "color": "#16a34a",
+          "sounds": ["./assets/sounds/lumoo_notif.wav"]
         }
       ]
     ],

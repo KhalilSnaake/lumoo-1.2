@@ -1,0 +1,5 @@
+@extends('errors.layout')
+@section('title', 'Maintenance en cours')
+@section('code', '503')
+@section('heading', 'Lumoo revient dans un instant')
+@section('message', 'Nous faisons une petite mise à jour. Réessayez dans quelques minutes : en attendant, vous pouvez commander sur WhatsApp.')

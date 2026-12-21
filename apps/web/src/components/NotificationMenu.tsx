@@ -1,4 +1,4 @@
-import { Bell, Bike, CheckCheck, Mail, Package, RefreshCw, Trash2, X } from 'lucide-react';
+import { Bell, Bike, CheckCheck, Mail, Package, RefreshCw, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useNotifications } from '@lumoo/core';
 import type { Notification, NotificationType } from '@lumoo/core';
@@ -27,7 +27,9 @@ const fmtDate = (d: string) => {
 };
 
 export default function NotificationMenu({ onClose, onNavigate }: NotificationMenuProps) {
-  const { notifications, unreadCount, markAsRead, markAllAsRead, deleteNotification } = useNotifications();
+  const {
+    notifications, unreadCount, markAsRead, markAllAsRead, deleteNotification, soundEnabled, setSoundEnabled,
+  } = useNotifications();
   const ref = useModalDialog<HTMLDivElement>(true, onClose);
 
   const open = (n: Notification) => {
@@ -83,6 +85,28 @@ export default function NotificationMenu({ onClose, onNavigate }: NotificationMe
             })}
           </ul>
         )}
+
+        <footer className="flex items-center gap-3 border-t border-line py-2 pl-5 pr-3">
+          {soundEnabled
+            ? <Volume2 aria-hidden="true" className="h-5 w-5 shrink-0 text-primary" />
+            : <VolumeX aria-hidden="true" className="h-5 w-5 shrink-0 text-ink-soft" />}
+          <span id="notif-sound-label" className="min-w-0 flex-1 text-sm font-bold">
+            Son des notifications
+            <span className="block text-xs font-medium text-ink-soft">{soundEnabled ? 'Activé sur cet appareil' : 'Coupé sur cet appareil'}</span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={soundEnabled}
+            aria-labelledby="notif-sound-label"
+            onClick={() => setSoundEnabled(!soundEnabled)}
+            className="flex h-11 w-14 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <span className={cn('relative h-7 w-12 rounded-full transition-colors duration-200', soundEnabled ? 'bg-primary' : 'bg-slate-300')}>
+              <span className={cn('absolute left-1 top-1 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 motion-reduce:transition-none', soundEnabled && 'translate-x-5')} />
+            </span>
+          </button>
+        </footer>
       </div>
     </div>
   );

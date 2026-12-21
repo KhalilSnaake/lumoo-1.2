@@ -47,7 +47,13 @@ class OrderResource extends JsonResource
             'paid_via' => $this->paid_via,
             // Se paie en ligne par NG Pay (Orange Money, Moov Money ou Wave réglé sur « en ligne »).
             'pay_online' => (bool) $this->pay_online,
+            // total_price = articles seuls ; amount_due = articles + livraison (montant à payer).
             'total_price' => $this->total_price,
+            'delivery_fee' => (int) $this->delivery_fee,
+            'amount_due' => $this->amountDue(),
+            'delivery_district' => (string) $this->delivery_district,
+            'delivery_zone' => (string) $this->delivery_zone,
+            'delivery_slot' => $this->deliverySlotPayload(),
             'livreur_id' => $this->livreur_id,
             'livreur' => $this->whenLoaded('livreur', fn () => $this->livreur
                 ? ['id' => $this->livreur->id, 'name' => $this->livreur->name, 'phone' => $this->livreur->phone]

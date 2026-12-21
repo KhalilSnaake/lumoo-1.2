@@ -32,7 +32,7 @@ function Gate() {
   if (user?.role !== 'admin' || passwordRecovery) return <LoginPage />;
 
   return (
-    <NotificationProvider>
+    <NotificationProvider pollWhenHidden>
       <CategoryProvider>
         <ProductProvider>
           <AdProvider>

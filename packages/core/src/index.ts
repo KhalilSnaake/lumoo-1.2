@@ -2,7 +2,7 @@
 export { initCore } from './lib/config';
 export type { CoreConfig, AuthMode } from './lib/config';
 export type { AsyncStorageLike } from './lib/storage';
-export { ApiError, errorMessage, onUnauthorized } from './lib/http';
+export { ApiError, errorMessage, isApiReachable, onApiReachability, onUnauthorized } from './lib/http';
 export type { FieldErrors } from './lib/http';
 
 // Administration : appelée seulement par la console (apps/admin)
@@ -20,10 +20,16 @@ export * from './services/couriers';
 export * from './services/contact';
 export * from './services/notifications';
 export * from './services/phone';
+export * from './services/delivery';
+export * from './services/deliveryAdmin';
+export * from './services/supplierAdmin';
 export * from './hooks/usePhoneVerification';
+export * from './hooks/useDeliveryChoice';
+export * from './hooks/useApiStatus';
 export * from './utils/pricing';
 export * from './utils/format';
 export * from './utils/phone';
+export * from './utils/notificationSound';
 
 // Contenu légal partagé (CGU/CGV/confidentialité/mentions) — source unique web + mobile
 export * from './legal/documents';

@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Linking, Pressable, Text, TextInput, View } from "react-native";
 import { CircleAlert, MapPin, Pencil, Plus, Star, Trash2, X } from "lucide-react-native";
-import { ApiError, MAX_SAVED_ADDRESSES, errorMessage, useAuth, type SavedAddress } from "@lumoo/core";
-import { CityPicker } from "@/components/CityPicker";
+import { ApiError, MAX_SAVED_ADDRESSES, apiGetDeliveryOptions, errorMessage, useAuth, type DeliveryDistrictOption, type SavedAddress } from "@lumoo/core";
+import { CITIES, CityPicker } from "@/components/CityPicker";
+import { DistrictPicker } from "@/components/delivery-choice";
 import { LocationPicker } from "@/components/LocationPicker";
 import { useToast } from "@/context/ToastContext";
 
@@ -17,7 +18,7 @@ const CARD_SHADOW = {
   elevation: 3,
 } as const;
 
-type Field = "label" | "address" | "city" | "gps" | "form";
+type Field = "label" | "address" | "city" | "district" | "gps" | "form";
 type Errors = Partial<Record<Field, string>>;
 
 interface Draft {
@@ -26,15 +27,16 @@ interface Draft {
   city: string;
   lat: number | null;
   lng: number | null;
+  districtId: number | null;
   isDefault: boolean;
 }
 
-const EMPTY: Draft = { label: "", address: "", city: "", lat: null, lng: null, isDefault: false };
+const EMPTY: Draft = { label: "", address: "", city: "", lat: null, lng: null, districtId: null, isDefault: false };
 
 function errorsFrom(err: unknown): Errors {
   const errors: Errors = {};
   if (err instanceof ApiError) {
-    const map: Record<string, Field> = { label: "label", address: "address", city: "city", gps_lat: "gps", gps_lng: "gps" };
+    const map: Record<string, Field> = { label: "label", address: "address", city: "city", delivery_district_id: "district", gps_lat: "gps", gps_lng: "gps" };
     for (const [key, messages] of Object.entries(err.fieldErrors)) {
       const f = map[key];
       if (f && messages?.[0] && !errors[f]) errors[f] = messages[0];
@@ -70,6 +72,16 @@ export function AddressBook() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const addressRef = useRef<TextInput>(null);
+  // Quartiers livrables (seulement si les zones de livraison sont activées dans la console).
+  const [districts, setDistricts] = useState<DeliveryDistrictOption[]>([]);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    apiGetDeliveryOptions(ctrl.signal)
+      .then((o) => setDistricts(o.zonesEnabled ? o.districts : []))
+      .catch(() => undefined);
+    return () => ctrl.abort();
+  }, []);
+  const districtName = (id?: number | null) => districts.find((d) => d.id === id)?.name;
 
   if (!user) return null;
 
@@ -80,10 +92,10 @@ export function AddressBook() {
     setErrors({});
     setConfirmDelete(null);
     if (a) {
-      setDraft({ label: a.label, address: a.address, city: a.city, lat: a.gps_lat ?? null, lng: a.gps_lng ?? null, isDefault: a.isDefault });
+      setDraft({ label: a.label, address: a.address, city: a.city, lat: a.gps_lat ?? null, lng: a.gps_lng ?? null, districtId: a.deliveryDistrictId ?? null, isDefault: a.isDefault });
       setEditing(a.id);
     } else {
-      setDraft({ ...EMPTY, label: addresses.length === 0 ? "Maison" : "", city: user.city || "" });
+      setDraft({ ...EMPTY, label: addresses.length === 0 ? "Maison" : "", city: (CITIES as readonly string[]).includes(user.city ?? "") ? user.city ?? "" : "" });
       setEditing("new");
     }
     setTimeout(() => addressRef.current?.focus(), 50);
@@ -113,6 +125,7 @@ export function AddressBook() {
           city: draft.city,
           gps_lat: draft.lat,
           gps_lng: draft.lng,
+          deliveryDistrictId: draft.districtId,
           isDefault: draft.isDefault,
         },
         editing === "new" || editing === null ? undefined : editing,
@@ -178,7 +191,7 @@ export function AddressBook() {
                 ) : null}
               </View>
               <Text className="mt-1 font-body text-base text-gray-800">{a.address}</Text>
-              <Text className="font-body text-sm text-gray-600">{a.city}</Text>
+              <Text className="font-body text-sm text-gray-600">{districtName(a.deliveryDistrictId) ? `${districtName(a.deliveryDistrictId)}, ` : ""}{a.city}</Text>
 
               {a.gps_lat != null && a.gps_lng != null ? (
                 <Pressable
@@ -331,6 +344,22 @@ export function AddressBook() {
               }}
             />
             <FieldError message={errors.city} />
+
+            {districts.length > 0 ? (
+              <>
+                <Text className="mb-1 ml-1 mt-3 font-body-semibold text-xs text-gray-600">Quartier</Text>
+                <DistrictPicker
+                  districts={districts}
+                  value={districts.find((d) => d.id === draft.districtId)}
+                  onChange={(id) => {
+                    setDraft((d) => ({ ...d, districtId: id }));
+                    if (errors.district) setErrors((x) => ({ ...x, district: undefined }));
+                  }}
+                />
+                <Text className="ml-1 mt-1 font-body text-xs text-gray-600">Il sera choisi tout seul au moment de commander.</Text>
+                <FieldError message={errors.district} />
+              </>
+            ) : null}
 
             <View className="mt-3 rounded-2xl bg-green-50 p-3">
               <Text className="mb-2 font-body-semibold text-sm text-gray-800">Position GPS (facultatif)</Text>

@@ -56,7 +56,7 @@ export default function OnlinePaymentBox({
   started = false,
   onPaid,
 }: {
-  order: { id: string; totalPrice: number; paidAt?: string | null; paidVia?: string | null };
+  order: { id: string; totalPrice: number; amountDue?: number; paidAt?: string | null; paidVia?: string | null };
   /** Le paiement a déjà été lancé (ex. au moment de commander) : on vérifie tout de suite. */
   started?: boolean;
   onPaid?: (state: OnlinePaymentState) => void;
@@ -135,7 +135,7 @@ export default function OnlinePaymentBox({
         <CheckCircle2 size={24} className="mt-0.5 shrink-0 text-green-700" aria-hidden="true" />
         <div>
           <p className="font-bold text-green-900">Paiement reçu{via ? ` (${via})` : ''}</p>
-          <p className="text-sm text-green-800">{priceF(order.totalPrice)} payés en ligne. Merci ! Nous préparons votre commande.</p>
+          <p className="text-sm text-green-800">{priceF(order.amountDue ?? order.totalPrice)} payés en ligne. Merci ! Nous préparons votre commande.</p>
         </div>
       </div>
     );
@@ -146,7 +146,7 @@ export default function OnlinePaymentBox({
       <div className="flex items-start gap-3">
         <OnlinePayLogo className="h-10 w-10 shrink-0" />
         <div>
-          <p className="font-bold text-gray-900">Paiement en ligne : {priceF(order.totalPrice)}</p>
+          <p className="font-bold text-gray-900">Paiement en ligne : {priceF(order.amountDue ?? order.totalPrice)}</p>
           <p className="text-sm text-gray-600">Orange Money, Moov Money, Wave, Sama Money ou carte bancaire, sur la page sécurisée NG Pay.</p>
         </div>
       </div>
@@ -158,7 +158,7 @@ export default function OnlinePaymentBox({
         className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-green-600 to-emerald-700 px-4 py-3 font-bold text-white shadow-lg shadow-green-200 transition-[box-shadow,opacity,transform] duration-150 hover:shadow-xl active:scale-95 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 focus-visible:ring-offset-2 motion-reduce:transform-none"
       >
         {opening ? <Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <ExternalLink size={18} aria-hidden="true" />}
-        {watchingSince !== null ? 'Rouvrir la page de paiement' : `Payer ${priceF(order.totalPrice)}`}
+        {watchingSince !== null ? 'Rouvrir la page de paiement' : `Payer ${priceF(order.amountDue ?? order.totalPrice)}`}
       </button>
 
       {watchingSince !== null ? (

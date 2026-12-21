@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SavedAddress } from '@lumoo/core';
 
-export const DELIVERY_CITIES = ['Bamako', 'Sikasso', 'Kayes', 'Ségou', 'Mopti', 'Gao', 'Tombouctou', 'Koulikoro'];
+export const DELIVERY_CITIES = ['Bamako', 'Kati'];
 
 /** Étiquettes proposées en un tap (le client peut aussi écrire la sienne). */
 export const ADDRESS_LABEL_SUGGESTIONS = ['Maison', 'Bureau', 'Famille'];
@@ -12,16 +12,24 @@ export interface PickedAddress {
   city: string;
   gps_lat?: number;
   gps_lng?: number;
+  /** Quartier de l'adresse enregistrée (présent seulement au choix d'une adresse du carnet). */
+  districtId?: number | null;
 }
 
 /** Applique un choix du sélecteur aux états du formulaire de commande. */
 export function applyPickedAddress(
   p: PickedAddress,
-  set: { address: (v: string) => void; city: (v: string) => void; gps: (v: { lat?: number; lng?: number }) => void },
+  set: {
+    address: (v: string) => void;
+    city: (v: string) => void;
+    gps: (v: { lat?: number; lng?: number }) => void;
+    district?: (id: number | null) => void;
+  },
 ) {
   set.address(p.address);
   set.city(p.city);
   if ('gps_lat' in p) set.gps({ lat: p.gps_lat, lng: p.gps_lng });
+  if ('districtId' in p) set.district?.(p.districtId ?? null);
 }
 
 interface Props {
@@ -71,11 +79,11 @@ export default function DeliveryAddressPicker({
 
   function choose(a: SavedAddress) {
     setSelected(a.id);
-    onChange({ address: a.address, city: a.city, gps_lat: a.gps_lat ?? undefined, gps_lng: a.gps_lng ?? undefined });
+    onChange({ address: a.address, city: a.city, gps_lat: a.gps_lat ?? undefined, gps_lng: a.gps_lng ?? undefined, districtId: a.deliveryDistrictId ?? null });
   }
 
   function chooseNew() {
-    if (selected !== 'new') onChange({ address: '', city: '', gps_lat: undefined, gps_lng: undefined });
+    if (selected !== 'new') onChange({ address: '', city: '', gps_lat: undefined, gps_lng: undefined, districtId: null });
     setSelected('new');
     // Le champ apparaît au rendu suivant.
     requestAnimationFrame(() => newAddressRef.current?.focus());

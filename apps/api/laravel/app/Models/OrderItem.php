@@ -18,7 +18,15 @@ class OrderItem extends Model
             'product_id' => 'integer',
             'price' => 'integer',
             'quantity' => 'integer',
+            // Fournisseur retenu et prix d'achat figé (console seulement, jamais renvoyés au client).
+            'supplier_id' => 'integer',
+            'purchase_price' => 'integer',
         ];
+    }
+
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(Supplier::class);
     }
 
     public function order(): BelongsTo

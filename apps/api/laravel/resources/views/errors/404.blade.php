@@ -1,0 +1,5 @@
+@extends('errors.layout')
+@section('title', 'Page introuvable')
+@section('code', '404')
+@section('heading', 'Oups, cette page n’existe pas')
+@section('message', 'Le lien est peut-être incomplet ou la page a été déplacée. Tous nos produits vous attendent sur la boutique.')

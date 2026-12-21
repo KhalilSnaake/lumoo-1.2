@@ -1,6 +1,6 @@
 // Constantes et composants communs de l'administration — extrait de AdminPanel.tsx (un fichier par onglet, chargé à la demande).
 import {
-  Ban, Bike, CheckCircle2, CircleCheck, Clock, CreditCard, LayoutDashboard, Mail, Megaphone, Package, PackageOpen, ReceiptText, Truck, Users, X,
+  Ban, Bike, CheckCircle2, CircleCheck, Clock, CreditCard, LayoutDashboard, Mail, Megaphone, Package, PackageOpen, ReceiptText, Store, Truck, Users, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Order, OrderStatus, PaymentMethod } from '@lumoo/core';
@@ -54,7 +54,7 @@ export function DeliveryProofBadge({ code, receivedBy }: { code: string, receive
 
 export const statusFlow: OrderStatus[] = ['en_attente', 'confirmee', 'en_preparation', 'en_livraison', 'livree'];
 
-export type Tab = 'dashboard' | 'commandes' | 'produits' | 'utilisateurs' | 'livreurs' | 'publicites' | 'messages' | 'paiements' | 'profil';
+export type Tab = 'dashboard' | 'commandes' | 'produits' | 'utilisateurs' | 'livreurs' | 'publicites' | 'messages' | 'paiements' | 'livraison' | 'fournisseurs' | 'profil';
 
 /** Commande prête à partir mais confiée à personne. */
 export const needsCourier = (o: Order) => !o.livreurId && (o.status === 'confirmee' || o.status === 'en_preparation');
@@ -68,6 +68,7 @@ export const navSections: { title: string; items: { key: Tab; label: string; ico
       { key: 'commandes', label: 'Commandes', icon: ReceiptText },
       { key: 'livreurs', label: 'Livreurs', icon: Bike },
       { key: 'produits', label: 'Produits', icon: Package },
+      { key: 'fournisseurs', label: 'Fournisseurs', icon: Store },
     ],
   },
   {
@@ -82,6 +83,7 @@ export const navSections: { title: string; items: { key: Tab; label: string; ico
     items: [
       { key: 'utilisateurs', label: 'Utilisateurs', icon: Users },
       { key: 'paiements', label: 'Moyens de paiement', icon: CreditCard },
+      { key: 'livraison', label: 'Livraison', icon: Truck },
     ],
   },
 ];

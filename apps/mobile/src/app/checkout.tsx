@@ -6,13 +6,15 @@ import { Check, ChevronLeft, Copy, Lock, Smartphone } from "lucide-react-native"
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
-import { useCart, useOrders, useAuth, apiGetPaymentMethods, usePhoneVerification, isValidPhone, orderWhatsAppMessage, formatPhone, type Order, type PaymentMethod, type PaymentMethodConfig, type PaymentMethodType } from "@lumoo/core";
+import { useCart, useOrders, useAuth, apiGetPaymentMethods, usePhoneVerification, isValidPhone, orderWhatsAppMessage, formatPhone, useDeliveryChoice, isDeliveryError, type Order, type PaymentMethod, type PaymentMethodConfig, type PaymentMethodType } from "@lumoo/core";
 import { MaliPhoneInput } from "@/components/MaliPhoneInput";
 import { PhoneInput } from "@/components/PhoneInput";
 import { OnlinePaymentBox } from "@/components/online-payment-box";
 import { PhoneVerificationBox } from "@/components/phone-verification";
 import { LocationPicker } from "@/components/LocationPicker";
 import { DeliveryAddressPicker } from "@/components/delivery-address-picker";
+import { DeliveryChoiceSection, DeliveryTotals } from "@/components/delivery-choice";
+import { CITIES } from "@/components/CityPicker";
 import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from "@/components/PaymentLogos";
 import { openOrder } from "@/lib/whatsapp";
 import { saveRecentOrder } from "@/lib/recent-orders";
@@ -87,6 +89,10 @@ export default function CheckoutScreen() {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<"id" | "code" | null>(null);
   const [pmConfig, setPmConfig] = useState<PaymentMethodConfig[]>([]);
+  // Quartier, créneau et frais (réglés dans la console, onglet Livraison).
+  const delivery = useDeliveryChoice(totalPrice);
+  // Commande refusée pour la livraison (créneau complet entre-temps…) : message près du choix.
+  const [deliveryError, setDeliveryError] = useState<string | null>(null);
 
   // Pré-remplir nom + téléphone depuis le profil quand l'utilisateur est connecté
   useEffect(() => {
@@ -94,7 +100,7 @@ export default function CheckoutScreen() {
       setName((prev) => prev || user.name || "");
       setPhone((prev) => prev || user.phone || "");
       setAddress((prev) => prev || user.address || "");
-      setCity((prev) => prev || user.city || "");
+      setCity((prev) => prev || ((CITIES as readonly string[]).includes(user.city ?? "") ? user.city ?? "" : ""));
     }
   }, [user]);
 
@@ -114,7 +120,8 @@ export default function CheckoutScreen() {
   const phoneVerification = usePhoneVerification(phone, { name });
   const phoneReady = isValidPhone(phone);
 
-  const canProceed = !!(name && phone && address && city) && phoneVerification.canOrder;
+  const contactReady = !!(name && phone && address && city) && phoneVerification.canOrder;
+  const canProceed = contactReady && delivery.ready;
   const canPay = !!paymentMethod && (selected?.type !== "manual" || !!paymentPhone);
 
   const goBack = () => {
@@ -142,6 +149,7 @@ export default function CheckoutScreen() {
         paymentPhone,
         saveAddress: saveNewAddress,
         addressLabel,
+        ...delivery.orderFields,
       });
       // Adresse peut-être ajoutée au carnet : le compte est rechargé (sans bloquer la suite).
       if (saveNewAddress) refreshUser().catch(() => undefined);
@@ -151,7 +159,7 @@ export default function CheckoutScreen() {
 
       // Paiement en ligne (type 'link') : page hébergée + retour deep link sécurisé.
       if (selected?.type === "link" && selected.payUrl) {
-        const paid = await runHostedPayment(selected.payUrl, order.id, order.totalPrice ?? totalPrice);
+        const paid = await runHostedPayment(selected.payUrl, order.id, order.amountDue ?? order.totalPrice);
         if (!paid) {
           setError("Le paiement n'a pas été confirmé. Réessaie ou choisis un autre mode.");
           return;
@@ -163,11 +171,19 @@ export default function CheckoutScreen() {
         id: order.id,
         code: order.deliveryCode,
         date: order.createdAt ?? new Date().toISOString(),
-        total: order.totalPrice ?? totalPrice,
+        total: order.amountDue ?? order.totalPrice,
       });
       setStep("confirmation");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Une erreur est survenue. Réessaie.");
+      const message = e instanceof Error ? e.message : "Une erreur est survenue. Réessaie.";
+      // Places rechargées ; refus lié à la livraison : retour au choix du créneau ou du quartier.
+      delivery.reload();
+      if (isDeliveryError(e)) {
+        setDeliveryError(message);
+        setStep("livraison");
+      } else {
+        setError(message);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -213,10 +229,7 @@ export default function CheckoutScreen() {
       <ScrollView contentContainerClassName="p-4 pb-40" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
         {step === "livraison" ? (
           <View className="gap-4">
-            <View className="flex-row items-center justify-between rounded-2xl border border-green-100 bg-green-50 p-4">
-              <Text className="font-body-semibold text-green-800">Total panier</Text>
-              <Text className="font-display text-lg text-brand">{formatFCFA(totalPrice)}</Text>
-            </View>
+            <DeliveryTotals subtotal={totalPrice} choice={delivery} />
             <View>
               <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Nom complet *</Text>
               <TextInput value={name} onChangeText={setName} placeholder="Ex : Aïssata Traoré" placeholderTextColor="#9CA3AF" accessibilityLabel="Nom complet" className="min-h-12 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 font-body text-gray-900" />
@@ -231,19 +244,27 @@ export default function CheckoutScreen() {
                 setAddress(p.address);
                 setCity(p.city);
                 if ("gps_lat" in p) setGps({ lat: p.gps_lat, lng: p.gps_lng });
+                if ("districtId" in p) delivery.setDistrictId(p.districtId ?? null);
               }}
               save={saveNewAddress}
               onSaveChange={setSaveNewAddress}
               label={addressLabel}
               onLabelChange={setAddressLabel}
             />
+            <DeliveryChoiceSection choice={delivery} />
             <View>
               <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Localisation (GPS) — optionnel</Text>
               <LocationPicker lat={gps.lat} lng={gps.lng} onChange={(la, ln) => setGps({ lat: la, lng: ln })} />
             </View>
-            <Pressable onPress={() => setStep("paiement")} disabled={!canProceed} accessibilityRole="button" className={`mt-2 h-12 items-center justify-center rounded-2xl bg-brand active:opacity-80 ${!canProceed ? "opacity-40" : ""}`}>
+            {deliveryError ? (
+              <Text accessibilityRole="alert" className="rounded-2xl bg-red-50 p-3 font-body-semibold text-sm text-red-700">{deliveryError}</Text>
+            ) : null}
+            <Pressable onPress={() => { setDeliveryError(null); setStep("paiement"); }} disabled={!canProceed} accessibilityRole="button" accessibilityState={{ disabled: !canProceed }} className={`mt-2 h-12 items-center justify-center rounded-2xl bg-brand active:opacity-80 ${!canProceed ? "opacity-40" : ""}`}>
               <Text className="font-display-semibold text-white">Continuer vers le paiement</Text>
             </Pressable>
+            {contactReady && delivery.missing ? (
+              <Text className="text-center font-body text-sm text-gray-600">{delivery.missing}</Text>
+            ) : null}
           </View>
         ) : null}
 
@@ -268,7 +289,7 @@ export default function CheckoutScreen() {
                 <ActivityIndicator color="#ffffff" />
               ) : (
                 <Text className="font-display-semibold text-white">
-                  {selected?.type === "cash" ? "Confirmer la commande" : `Payer ${formatFCFA(totalPrice)}`}
+                  {selected?.type === "cash" ? "Confirmer la commande" : `Payer ${formatFCFA(delivery.amountDue)}`}
                 </Text>
               )}
             </Pressable>

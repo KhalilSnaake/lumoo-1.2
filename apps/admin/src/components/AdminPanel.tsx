@@ -1,6 +1,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, ChevronDown, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Store, UserRound } from 'lucide-react';
-import { apiGetStats, useAuth, useNotifications, useOrders } from '@lumoo/core';
+import { Bell, ChevronDown, CloudOff, LogOut, Menu, PanelLeftClose, PanelLeftOpen, RefreshCw, Store, UserRound, WifiOff } from 'lucide-react';
+import { apiGetStats, useApiStatus, useAuth, useNotifications, useOrders } from '@lumoo/core';
+import type { ApiStatus } from '@lumoo/core';
 import type { DashboardStats } from '@lumoo/core';
 import { useContactMessages } from '../context/ContactMessagesContext';
 import { useMediaQuery } from '../hooks/useMediaQuery';
@@ -18,6 +19,8 @@ import { Skeleton, SkeletonGroup } from './Skeleton';
 // Chaque onglet est un fichier à part, téléchargé à sa première ouverture
 // (la bibliothèque Excel n'est ainsi chargée que par l'onglet Produits).
 const PaiementsTab = lazyWithReload(() => import('./admin/PaiementsTab'));
+const LivraisonTab = lazyWithReload(() => import('./admin/LivraisonTab'));
+const FournisseursTab = lazyWithReload(() => import('./admin/FournisseursTab'));
 const DashboardTab = lazyWithReload(() => import('./admin/DashboardTab'));
 const CommandesTab = lazyWithReload(() => import('./admin/CommandesTab'));
 const ProduitsTab = lazyWithReload(() => import('./admin/ProduitsTab'));
@@ -70,8 +73,12 @@ export default function AdminPanel() {
   useEffect(() => {
     const hash = `#/${tab}`;
     if (window.location.hash !== hash) window.location.hash = hash;
-    document.title = `${tabLabels[tab]} · Console Lumoo`;
   }, [tab]);
+  // « (2) Commandes · Console Lumoo » : les nouvelles notifications se voient même depuis un autre onglet.
+  useEffect(() => {
+    const base = `${tabLabels[tab]} · Console Lumoo`;
+    document.title = unreadNotifications > 0 ? `(${unreadNotifications}) ${base}` : base;
+  }, [tab, unreadNotifications]);
   useEffect(() => {
     const onHash = () => {
       const next = tabFromHash();
@@ -213,6 +220,7 @@ export default function AdminPanel() {
               </div>
             </div>
 
+            <ServerBanner />
             <main ref={contentRef} className="min-h-0 flex-1 overflow-y-auto">
               <Suspense fallback={<Page><SkeletonGroup className="space-y-5"><Skeleton className="h-10 w-64 rounded-xl" /><Skeleton className="h-72 w-full rounded-2xl" /></SkeletonGroup></Page>}>
                 {tab === 'dashboard' && <DashboardTab />}
@@ -223,6 +231,8 @@ export default function AdminPanel() {
                 {tab === 'utilisateurs' && <UtilisateursTab key={request.key} params={request.params} />}
                 {tab === 'livreurs' && <LivreursTab key={request.key} params={request.params} />}
                 {tab === 'paiements' && <PaiementsTab />}
+                {tab === 'livraison' && <LivraisonTab />}
+                {tab === 'fournisseurs' && <FournisseursTab />}
                 {tab === 'profil' && <ProfilTab />}
               </Suspense>
             </main>
@@ -237,5 +247,34 @@ export default function AdminPanel() {
         </div>
       </ConfirmProvider>
     </ConsoleContext.Provider>
+  );
+}
+
+/**
+ * Le serveur (API) ne répond plus : bandeau au-dessus du contenu. Les chiffres affichés peuvent être
+ * anciens et les actions échoueront tant que la connexion n'est pas revenue. Au retour, on recharge.
+ */
+function ServerBanner() {
+  const { refreshOrders } = useOrders();
+  const status: ApiStatus = useApiStatus(() => { void refreshOrders(); });
+  if (status.reachable) return null;
+  const Icon = status.online ? CloudOff : WifiOff;
+  return (
+    <div role="alert" className="flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-amber-950 sm:px-6">
+      <Icon aria-hidden="true" className="h-5 w-5 shrink-0 text-amber-700" />
+      <p className="min-w-0 flex-1 text-sm leading-snug">
+        <span className="font-bold">{status.online ? 'Le serveur Lumoo ne répond pas.' : 'Pas de connexion Internet.'}</span>{' '}
+        Les informations affichées peuvent ne pas être à jour et vos modifications ne seront pas enregistrées. Nouvelle tentative automatique toutes les 15 secondes.
+      </p>
+      <button
+        type="button"
+        onClick={() => void status.retry()}
+        disabled={status.checking}
+        className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-amber-100 px-3 text-sm font-bold transition-colors hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 disabled:cursor-wait disabled:opacity-70"
+      >
+        <RefreshCw aria-hidden="true" className={cn('h-4 w-4', status.checking && 'animate-spin motion-reduce:animate-none')} />
+        {status.checking ? 'Vérification…' : 'Réessayer'}
+      </button>
+    </div>
   );
 }

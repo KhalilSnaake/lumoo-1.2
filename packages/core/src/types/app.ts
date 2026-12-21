@@ -1,4 +1,5 @@
 import type { Category } from './category';
+import type { OrderDeliverySlot } from './delivery';
 
 export interface Product {
   id: number;
@@ -76,6 +77,15 @@ export interface Order {
   paidVia?: string | null;
   /** Se paie en ligne par NG Pay (moyen réglé sur « en ligne » au moment de la commande). */
   payOnline?: boolean;
+  /** Frais de livraison figés à la commande (0 : offerte ou sans frais). */
+  deliveryFee: number;
+  /** Montant à payer : articles (totalPrice) + livraison. */
+  amountDue: number;
+  /** Quartier et zone de livraison (vides si les zones n'étaient pas activées). */
+  deliveryDistrict: string;
+  deliveryZone: string;
+  /** Créneau de livraison choisi (null : sans créneau). */
+  deliverySlot: OrderDeliverySlot | null;
 }
 
 export interface OrderContextType {
@@ -104,6 +114,11 @@ export interface CreateOrderInput {
   /** Ajouter l'adresse au carnet du client (ignoré si elle y est déjà). */
   saveAddress?: boolean;
   addressLabel?: string;
+  /** Quartier (obligatoire quand les zones de livraison sont activées). */
+  deliveryDistrictId?: number | null;
+  /** Créneau choisi : modèle + date (obligatoires ensemble). */
+  deliverySlotId?: number | null;
+  deliveryDate?: string | null;
 }
 
 export interface ProductContextType {

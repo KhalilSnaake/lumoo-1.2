@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { User, UserRole } from '@lumoo/core';
 import { Field, FormModal, Input, PhoneField, Select, Textarea } from './form';
 
-const CITIES = ['Bamako', 'Sikasso', 'Kayes', 'Ségou', 'Mopti', 'Gao', 'Tombouctou', 'Koulikoro'];
+const CITIES = ['Bamako', 'Kati'];
 
 export default function UserForm({ user, busy, onSave, onClose }: {
   user: User;

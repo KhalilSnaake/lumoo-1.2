@@ -8,6 +8,9 @@ use App\Http\Resources\OrderItemResource;
 use App\Http\Resources\OrderResource;
 use App\Models\Order;
 use App\Models\PaymentMethod;
+use App\Support\Delivery\DeliveryPricing;
+use App\Support\Delivery\DeliverySchedule;
+use App\Support\Delivery\DeliverySettings;
 use App\Support\OrderCart;
 use App\Support\PhoneNumber;
 use Illuminate\Http\JsonResponse;
@@ -48,6 +51,11 @@ class OrderController extends Controller
             // Ajouter cette adresse au carnet du client (ignoré si elle y est déjà ou s'il est plein).
             'save_address' => ['sometimes', 'boolean'],
             'address_label' => ['sometimes', 'nullable', 'string', 'max:40'],
+            // Livraison (onglet Livraison de la console) : quartier si les zones sont activées,
+            // créneau (modèle + date) si les créneaux sont activés. Frais calculés ici.
+            'delivery_district_id' => ['nullable', 'integer'],
+            'delivery_slot_id' => ['nullable', 'integer', 'required_with:delivery_date'],
+            'delivery_date' => ['nullable', 'date_format:Y-m-d', 'required_with:delivery_slot_id'],
         ], [
             'payment_method.exists' => "Ce moyen de paiement n'est pas disponible.",
         ]);
@@ -72,13 +80,36 @@ class OrderController extends Controller
 
         ['lines' => $lines, 'total' => $total] = OrderCart::price($data['items']);
 
-        $order = DB::transaction(function () use ($data, $lines, $total, $user, $payOnline) {
-            $order = new Order(collect($data)->except(['items', 'save_address', 'address_label'])->all());
+        // Livraison : minimum de commande, quartier livrable, frais (serveur seul juge).
+        $now = DeliverySettings::now();
+        DeliveryPricing::assertMinimum($total);
+        $district = DeliveryPricing::district(isset($data['delivery_district_id']) ? (int) $data['delivery_district_id'] : null);
+        $quote = DeliveryPricing::quote($district, $total, $now);
+        $wantsSlot = isset($data['delivery_slot_id']);
+        if (DeliverySettings::get('slots_enabled') && ! $wantsSlot && ! DeliverySettings::get('asap_enabled')) {
+            throw ValidationException::withMessages(['delivery_slot_id' => 'Choisissez un créneau de livraison.']);
+        }
+
+        $order = DB::transaction(function () use ($data, $lines, $total, $user, $payOnline, $district, $quote, $wantsSlot, $now) {
+            $order = new Order(collect($data)->except([
+                'items', 'save_address', 'address_label', 'delivery_district_id', 'delivery_slot_id', 'delivery_date',
+            ])->all());
             $order->id = Order::newId();
             $order->user_id = $user->id;
             $order->pay_online = $payOnline;
             $order->payment_phone = $data['payment_phone'] ?? '';
             $order->total_price = $total;
+            $order->delivery_district = $district?->name ?? '';
+            $order->delivery_zone = $quote['zone'] ?? '';
+            $order->delivery_fee = $quote['fee'];
+            // Créneaux éteints : un créneau envoyé par une ancienne version de l'appli est ignoré.
+            if ($wantsSlot && DeliverySettings::get('slots_enabled')) {
+                // Verrou sur le créneau jusqu'à la fin de la transaction : capacité jamais dépassée.
+                $slot = DeliverySchedule::reserve((int) $data['delivery_slot_id'], $data['delivery_date'], $now);
+                $order->delivery_slot_id = $slot['slot']->id;
+                $order->delivery_slot_start = $slot['start']->utc();
+                $order->delivery_slot_end = $slot['end']->utc();
+            }
             $order->status = Order::STATUS_PENDING;
             $order->delivery_code = Order::newDeliveryCode();
             $order->save();
@@ -186,6 +217,9 @@ class OrderController extends Controller
             'city' => $order->city,
             'payment_method' => $order->payment_method,
             'total_price' => $order->total_price,
+            'delivery_fee' => $order->delivery_fee,
+            'amount_due' => $order->amountDue(),
+            'delivery_slot' => $order->deliverySlotPayload(),
             'created_at' => $order->created_at?->toIso8601String(),
             'items' => OrderItemResource::collection($order->items),
         ];

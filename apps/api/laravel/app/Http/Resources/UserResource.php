@@ -40,6 +40,7 @@ class UserResource extends JsonResource
                     'gps_lat' => $a->gps_lat,
                     'gps_lng' => $a->gps_lng,
                     'is_default' => $a->is_default,
+                    'delivery_district_id' => $a->delivery_district_id,
                 ])->all(),
             ),
             'created_at' => $this->created_at?->toIso8601String(),

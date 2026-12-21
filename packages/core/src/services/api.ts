@@ -23,6 +23,9 @@ export async function apiCreateOrder(input: CreateOrderInput): Promise<Order> {
     payment_phone: input.paymentPhone,
     save_address: input.saveAddress || undefined,
     address_label: input.saveAddress ? input.addressLabel?.trim() || undefined : undefined,
+    delivery_district_id: input.deliveryDistrictId ?? undefined,
+    delivery_slot_id: input.deliverySlotId ?? undefined,
+    delivery_date: input.deliverySlotId ? input.deliveryDate ?? undefined : undefined,
   });
   return toOrder(res.data);
 }
@@ -47,6 +50,9 @@ export async function apiTrackOrder(orderId: string, deliveryCode?: string): Pro
       city: d.city,
       paymentMethod: d.payment_method,
       totalPrice: d.total_price,
+      deliveryFee: d.delivery_fee ?? 0,
+      amountDue: d.amount_due ?? d.total_price,
+      deliverySlot: d.delivery_slot ?? null,
       createdAt: d.created_at,
       limited: !!d.limited,
       customerName: d.customer_name,
@@ -138,6 +144,10 @@ export interface AdminOrdersQuery {
   /** Dates de commande incluses, au format AAAA-MM-JJ. */
   from?: string;
   to?: string;
+  /** Commandes à livrer ce jour-là (créneau), AAAA-MM-JJ. */
+  slotDate?: string;
+  /** Quartier de livraison (nom exact). */
+  district?: string;
 }
 
 /** Admin : une page de commandes, cherchées et filtrées par l'API sur tout l'historique. */
@@ -152,6 +162,8 @@ export async function apiGetAdminOrdersPage(q: AdminOrdersQuery): Promise<{ orde
       without_livreur: q.withoutLivreur ? 1 : undefined,
       from: q.from || undefined,
       to: q.to || undefined,
+      slot_date: q.slotDate || undefined,
+      district: q.district || undefined,
     },
   });
   return { orders: res.data.map(toOrder), total: res.meta.total, pageCount: res.meta.last_page };
@@ -181,6 +193,7 @@ export async function apiUpdateOrder(
   if (updates.paymentPhone !== undefined) body.payment_phone = updates.paymentPhone;
   if (updates.status !== undefined) body.status = updates.status;
   if (updates.livreurId !== undefined) body.livreur_id = updates.livreurId || null;
+  if (updates.deliveryFee !== undefined) body.delivery_fee = updates.deliveryFee;
   if (updates.items !== undefined) {
     body.items = updates.items.map((i) => ({ product_id: i.productId, quantity: i.quantity }));
   }

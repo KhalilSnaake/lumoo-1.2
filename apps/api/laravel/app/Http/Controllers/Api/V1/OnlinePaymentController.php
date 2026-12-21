@@ -72,7 +72,7 @@ class OnlinePaymentController extends Controller
             $payment->order_id = $order->id;
             $payment->provider = 'ngpay';
             $payment->reference = $order->id.'-'.Str::upper(Str::random(6));
-            $payment->amount = $order->total_price;
+            $payment->amount = $order->amountDue();
             $payment->save();
 
             $payment->payment_url = $this->ngPay->payLink(

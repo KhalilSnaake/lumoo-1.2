@@ -143,12 +143,19 @@ Les routes `/admin/*` n'acceptent que la console (`ADMIN_ORIGINS`, à défaut le
   "items": [ { "product_id": 3, "name": "Riz 25kg", "emoji": "", "price": 14000, "quantity": 2, "unit": "sac" } ],
   "customer_name": "…", "customer_phone": "…", "address": "…", "city": "Bamako",
   "gps_lat": 12.64, "gps_lng": -8.0, "payment_method": "wave", "payment_phone": "…",
-  "total_price": 28000, "livreur_id": 7, "livreur": { "id": 7, "name": "…", "phone": "…" },
+  "total_price": 28000, "delivery_fee": 1000, "amount_due": 29000,
+  "delivery_district": "Badalabougou", "delivery_zone": "Zone 1",
+  "delivery_slot": { "id": 3, "start": "2026-12-22T14:00:00+00:00", "end": "2026-12-22T16:00:00+00:00", "label": "Demain 14 h – 16 h" },
+  "livreur_id": 7, "livreur": { "id": 7, "name": "…", "phone": "…" },
   "delivery_code": "4821", "received_by": "", "delivered_at": null,
   "has_payment_proof": false, "payment_proof_file_name": null, "payment_proof_uploaded_at": null,
   "created_at": "…", "updated_at": "…" }
 ```
 - `price` de chaque article = prix **au moment de la commande** (copie figée), promo comprise.
+- `total_price` = articles seuls. `delivery_fee` = frais de livraison calculés **par le serveur** et figés
+  à la commande (0 si offerte). `amount_due` = `total_price + delivery_fee` : c'est le montant à payer
+  (paiement en ligne NG Pay, encaissement du livreur, messages). `delivery_district`, `delivery_zone` :
+  noms figés (vides si les zones sont éteintes). `delivery_slot` : `null` sans créneau.
 - Numéro : `LUM-{horodatage base36}-{8 caractères aléatoires}`, généré par le serveur (imprévisible).
 - `delivery_code` : 4 chiffres aléatoires. Renvoyé au client propriétaire, à l'admin, et une fois
   dans la réponse de création ; `null` pour tout autre lecteur, **jamais au livreur**.
@@ -215,11 +222,17 @@ Mot de passe : 8 caractères minimum, au moins une lettre et un chiffre.
 > cette adresse telle quelle : l'API l'enregistre sous sa forme canonique (`APP_URL`). Les images
 > externes (Unsplash…) ne sont pas modifiées.
 
+### Livraison (public)
+
+| | Méthode | Route | Notes |
+|---|---|---|---|
+| ✅ | GET | `/delivery/options` | Pour l'écran de commande (affichage seulement, le serveur recalcule) → `{data: {zones_enabled, slots_enabled, asap_enabled, default_fee, free_delivery_threshold, min_order_amount, launch_offer: {ends_on}\|null, districts: [{id, name, commune, zone, fee, free_from}], slots: [{slot_id, date, start, end, label, capacity, taken, remaining, open, cutoff}], now}}`. Quartiers : seulement les livrables (actifs, dans une zone active) et seulement si les zones sont activées. Créneaux : les prochains jours (horizon réglable), complets compris (`open: false`). Règle des frais : offre de lancement en cours → 0 ; articles ≥ seuil (de la zone, sinon général) → 0 ; sinon prix de la zone (ou `default_fee` sans zones). Fuseau : Africa/Bamako. |
+
 ### Commandes (client connecté ; suivi ouvert à tous)
 
 | | Méthode | Route | Notes |
 |---|---|---|---|
-| ✅ | POST | `/orders` | **Connexion obligatoire** (`auth:sanctum` + `not_blocked`, décision du 2026-12-05) : 401 sans session ni jeton, 423 si le compte est bloqué. Un visiteur se connecte d'abord par `POST /phone/send-code` puis `POST /auth/phone/login` (le site et l'appli le font dans l'étape « Vérifiez votre numéro ») : la commande est rattachée à son compte. Si `PHONE_VERIFICATION_REQUIRED=true`, `customer_phone` doit être le numéro **vérifié** du compte (422 sur `customer_phone` sinon). `device_id?` (push de l'appareil), `items: [{product_id, quantity}] (1 à 50 lignes, quantité 1 à 999), customer_name, customer_phone, address, city, gps_lat?, gps_lng?, payment_method (moyen activé), payment_phone?, save_address?, address_label?` → 201 `{data: Order}` avec le code. `customer_phone` malien enregistré au format `+223XXXXXXXX` (aussi par `PATCH /admin/orders/{id}`). Produits regroupés ; 422 sur `items` si un produit est masqué ou en rupture. `save_address: true` ajoute l'adresse au carnet du client (avec `address_label`, ≤ 40), sauf si la même adresse et la même ville y sont déjà ou si le carnet est plein (ignoré sans erreur) ; elle ne devient par défaut que si le carnet était vide. Tout autre champ (prix, total, statut, `user_id`…) est ignoré. Limite : 10/min et 60/h par compte. |
+| ✅ | POST | `/orders` | **Connexion obligatoire** (`auth:sanctum` + `not_blocked`, décision du 2026-12-05) : 401 sans session ni jeton, 423 si le compte est bloqué. Un visiteur se connecte d'abord par `POST /phone/send-code` puis `POST /auth/phone/login` (le site et l'appli le font dans l'étape « Vérifiez votre numéro ») : la commande est rattachée à son compte. Si `PHONE_VERIFICATION_REQUIRED=true`, `customer_phone` doit être le numéro **vérifié** du compte (422 sur `customer_phone` sinon). `device_id?` (push de l'appareil), `items: [{product_id, quantity}] (1 à 50 lignes, quantité 1 à 999), customer_name, customer_phone, address, city, gps_lat?, gps_lng?, payment_method (moyen activé), payment_phone?, save_address?, address_label?, delivery_district_id?, delivery_slot_id?, delivery_date?` → 201 `{data: Order}` avec le code. **Livraison** (réglages de `GET /delivery/options`) : minimum de commande non atteint → 422 sur `items` ; zones activées : `delivery_district_id` obligatoire et livrable (422 sinon) ; créneaux activés sans « dès que possible » : `delivery_slot_id` + `delivery_date` (AAAA-MM-JJ) obligatoires, envoyés ensemble. Le créneau est vérifié et réservé dans la transaction (verrou) : mauvais jour, jour fermé, hors horizon, délai dépassé ou complet → 422 sur `delivery_slot_id`. Créneaux éteints : un créneau envoyé est ignoré. Les frais envoyés par le client sont ignorés. `customer_phone` malien enregistré au format `+223XXXXXXXX` (aussi par `PATCH /admin/orders/{id}`). Produits regroupés ; 422 sur `items` si un produit est masqué ou en rupture. `save_address: true` ajoute l'adresse au carnet du client (avec `address_label`, ≤ 40), sauf si la même adresse et la même ville y sont déjà ou si le carnet est plein (ignoré sans erreur) ; elle ne devient par défaut que si le carnet était vide. Tout autre champ (prix, total, statut, `user_id`…) est ignoré. Limite : 10/min et 60/h par compte. |
 | ✅ | POST | `/orders/track` | `order_id` (casse indifférente), `delivery_code?` (4 chiffres) → numéro seul : `{data: {id, status, city, payment_method, total_price, created_at, items, limited: true}}` ; avec le bon code : `limited: false` + `customer_name, address, gps_*, livreur {name, phone}`. **`delivery_code` n'est jamais renvoyé.** La vue limitée ne contient ni nom, ni adresse, ni GPS, ni téléphone. Numéro inconnu **ou** code faux : même 404. Codes faux comptés **par commande** (compteur dédié, distinct de celui du livreur) : après 5 échecs, 429 « Trop de codes incorrects… » pendant 24 h, même avec le bon code (la vue par numéro seul reste ouverte) ; le compteur repart à zéro ensuite. Limites : 10/min par IP ; 30/h par numéro pour les essais avec code (le numéro seul n'est jamais bloqué par cette limite, pour qu'un tiers ne puisse pas couper le suivi du client). Un champ envoyé sous forme de tableau → 422. |
 | ✅ | GET | `/orders` | Commandes de l'utilisateur connecté, plus récentes d'abord. `per_page` (≤ 200, défaut 50). |
 | ✅ | GET | `/orders/{id}` | 404 si la commande n'est pas à lui. Champs de paiement en ligne : `pay_online` (booléen : la commande se paie par NG Pay, fixé à la création quand le moyen choisi est de type `online`), `paid_at` (date ISO ou null) et `paid_via` (`WAVE`, `ORANGE_MONEY`…), aussi dans toutes les réponses `Order`. |
@@ -290,9 +303,9 @@ Le code n'est jamais renvoyé dans une réponse ; seule son empreinte (HMAC) est
 | ✅ | POST | `/admin/couriers` | multipart : `name, email, phone, password, address?, guarantor_name, guarantor_phone, guarantor_address, guarantor_consent (=1), identity_document, guarantor_identity_document, profile_photo?` → 201 `{data: User}`. Pièces : JPEG/PNG/WebP/PDF, 5 Mo, type vérifié sur le contenu, disque **privé**. La photo devient l'avatar (public). |
 | ✅ | POST | `/admin/couriers/{id}` | Même corps + `_method=PATCH` (PHP ne lit pas les fichiers d'un vrai PATCH multipart). `password?` (si fourni : jetons du livreur révoqués). Pièces facultatives si déjà présentes ; une pièce remplacée est effacée. 404 si le compte n'est pas un livreur. |
 | ✅ | GET | `/admin/couriers/{id}/verification` | `{data: {guarantor_name, guarantor_phone, guarantor_address, guarantor_consent, identity_document: {url, is_pdf}\|null, guarantor_identity_document: …}}` — liens signés valables 5 minutes (`GET /files/{…}?expires=…&signature=…`, sans connexion), toujours sur `APP_URL`. 404 si pas de dossier. |
-| ✅ | GET | `/admin/orders` | Toutes les commandes. `per_page` (≤ 200), `status?`, `livreur_id?`, `without_livreur?`, `from?` et `to?` (AAAA-MM-JJ, inclus), `search?` (numéro, nom, téléphone) |
+| ✅ | GET | `/admin/orders` | Toutes les commandes. `per_page` (≤ 200), `status?`, `livreur_id?`, `without_livreur?`, `from?` et `to?` (AAAA-MM-JJ, inclus), `search?` (numéro, nom, téléphone), `slot_date?` (AAAA-MM-JJ : commandes à livrer ce jour-là), `district?` (nom exact du quartier) |
 | ✅ | GET | `/admin/orders/{id}` | |
-| ✅ | PATCH | `/admin/orders/{id}` | `customer_*, address, city, gps_*, payment_*, status, livreur_id (livreur actif ou null), items?` — si `items` est envoyé, prix et total sont recalculés au tarif actuel ; refusé (422) une fois la commande en livraison |
+| ✅ | PATCH | `/admin/orders/{id}` | `customer_*, address, city, gps_*, payment_*, status, livreur_id (livreur actif ou null), items?, delivery_fee?, delivery_district_id?, delivery_slot_id? + delivery_date?` (créneau forcé, même complet ; `delivery_slot_id: null` retire le créneau) — si `items` est envoyé, prix et total sont recalculés au tarif actuel ; refusé (422) une fois la commande en livraison |
 | ✅ | PATCH | `/admin/orders/{id}/status` | `status`. Règles : `en_livraison` exige un livreur ; une commande `livree` ne change plus (422) ; passer à `livree` remplit `delivered_at`. |
 | ✅ | DELETE | `/admin/orders/{id}` | 204. Articles et preuve de paiement supprimés avec. |
 | ✅ | POST | `/admin/orders/{id}/payment-proof` | multipart `file` (JPEG/PNG/WebP/PDF, 5 Mo, type vérifié sur le contenu) → `{data: Order}`. Disque **privé**, nom de fichier aléatoire ; le nom d'origine n'est gardé que pour l'affichage. Une nouvelle preuve remplace (et efface) l'ancienne. |
@@ -304,6 +317,23 @@ Le code n'est jamais renvoyé dans une réponse ; seule son empreinte (HMAC) est
 | ✅ | PATCH | `/admin/messages/{id}` | `is_read` → `{data: message}` |
 | ✅ | POST | `/admin/messages/{id}/reply` | `response` → envoie l'e-mail à l'expéditeur, marque le message lu, `{data: message}`. Limite : 10/min. |
 | ✅ | DELETE | `/admin/messages/{id}` | 204 |
+| ✅ | GET | `/admin/delivery` | Tout l'onglet Livraison : `{data: {settings, zones (avec districts_count), districts, slots, closures (à venir)}}` |
+| ✅ | PUT | `/admin/delivery/settings` | `zones_enabled?, default_fee?, free_delivery_threshold?, min_order_amount?, launch_offer_ends_on? (AAAA-MM-JJ ou null), slots_enabled?, asap_enabled?, slot_lead_minutes?, slot_horizon_days?` → réglages complets. Effet immédiat. Tout est éteint par défaut. |
+| ✅ | POST · PATCH · DELETE | `/admin/delivery/zones[/{id}]` | `name, fee, free_from?, is_active?, sort_order?`. Suppression refusée (422) tant que la zone a des quartiers. |
+| ✅ | POST · PATCH · DELETE | `/admin/delivery/districts[/{id}]` | `name` (unique), `commune?, delivery_zone_id?, is_active?`. Un quartier sans zone n'est pas livrable. |
+| ✅ | POST | `/admin/delivery/districts/assign` | `ids: [..], delivery_zone_id` (ou null) : range plusieurs quartiers d'un coup. |
+| ✅ | POST | `/admin/delivery/slots` | `weekdays: [1..7]` (1 = lundi), `starts_at, ends_at` (HH:MM, fin > début), `capacity?` (null = sans limite), `lead_minutes?` (null = réglage général), `is_active?` → un créneau par jour choisi. |
+| ✅ | PATCH · DELETE | `/admin/delivery/slots/{id}` | Mêmes champs (un seul `weekday`). Les commandes déjà passées gardent leurs horaires. |
+| ✅ | POST · DELETE | `/admin/delivery/closures[/{id}]` | `date` (unique), `reason?` : aucun créneau ce jour-là. |
+| ✅ | GET | `/admin/delivery/planning` | `date` (AAAA-MM-JJ) → créneaux du jour avec places prises / capacité. |
+| ✅ | GET | `/admin/suppliers` | `{data: {settings: {stop_cost, km_cost}, suppliers: [{id, name, contact_name, phone, address, delivery_district_id, district, gps_lat, gps_lng, notes, is_active, offers_count}], products: [{product_id, offers_count, best_price}]}}`. `best_price` : prix d'achat le plus bas chez un fournisseur actif, produit disponible (null sinon). **Prix d'achat et fournisseurs : console seulement, jamais renvoyés au client ni au livreur.** |
+| ✅ | PUT | `/admin/suppliers/settings` | `stop_cost?, km_cost?` (FCFA, 0 à 100 000) : coût d'un arrêt de plus et d'un kilomètre, utilisés par les suggestions. |
+| ✅ | POST · PATCH · DELETE | `/admin/suppliers[/{id}]` | `name, contact_name?, phone?` (enregistré +223…), `address?, delivery_district_id?, gps_lat? + gps_lng?, notes?, is_active?`. Suppression refusée (422) si le fournisseur a servi pour une commande : le désactiver. |
+| ✅ | GET | `/admin/suppliers/{id}/products` | Prix d'achat du fournisseur : `[{supplier_id, product_id, product_name, product_unit, sale_price, purchase_price, is_available, updated_at}]` |
+| ✅ | PUT · PATCH · DELETE | `/admin/suppliers/{id}/products/{product}` | PUT : `purchase_price, is_available?` (crée ou remplace) ; PATCH : `purchase_price?, is_available?` ; DELETE : 204. |
+| ✅ | GET | `/admin/products/{id}/suppliers` | Fournisseurs d'un produit, du moins cher au plus cher (+ `supplier_name, supplier_active`). |
+| ✅ | GET | `/admin/orders/{id}/sourcing` | Suggestions d'achat : `{settings, suppliers: [{id, name, …, distance_km, distance_source: gps\|quartier\|commune\|estimation}], lines: [{item_id, product_id, name, quantity, price, supplier_id, purchase_price, offers}], missing: [item_id], plans: [{key: balanced\|cheapest\|simplest, tags, assignments: [{item_id, supplier_id, purchase_price}], groups, purchase_total, stops, distance_km, route_cost, margin, margin_rate, net_margin, complete}], current: {…mêmes chiffres, assigned_count}, sale_total, delivery_fee}`. Coût d'un plan = achats + `stop_cost` × fournisseurs + `km_cost` × km (fournisseur → client, à vol d'oiseau × 1,3 par GPS ; sinon 1 km même quartier, 4 km même commune, 8 km ailleurs). Toutes les combinaisons sont essayées (12 fournisseurs au plus). Fournisseurs désactivés et produits en rupture exclus. `net_margin` = marge des articles + frais de livraison − course estimée. |
+| ✅ | PUT | `/admin/orders/{id}/sourcing` | `lines: [{item_id, supplier_id \| null}]` → fournisseur retenu par ligne, prix d'achat du moment **figé** dans la ligne ; renvoie le même objet que GET. 422 si la ligne n'est pas de cette commande ou si le fournisseur n'a pas de prix pour ce produit. Modifier les articles d'une commande (`PATCH /admin/orders/{id}` avec `items`) efface ces choix. |
 
 ---
 

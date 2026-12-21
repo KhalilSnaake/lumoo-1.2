@@ -241,13 +241,17 @@ const OrderCard = memo(function OrderCard({ order }: { order: Order }) {
       {!!order.city && (
         <Text className="mt-1 text-xs text-gray-400">
           {order.address ? `${order.address}, ` : ""}
+          {order.deliveryDistrict ? `${order.deliveryDistrict}, ` : ""}
           {order.city}
         </Text>
       )}
+      {order.deliverySlot?.label ? (
+        <Text className="mt-1 font-body-semibold text-sm text-gray-800">Livraison prévue : {order.deliverySlot.label}</Text>
+      ) : null}
 
       <View className="mt-3 flex-row items-center justify-between border-t border-gray-100 pt-3">
         <Text className="font-body text-gray-500">Total</Text>
-        <Text className="font-display text-lg text-brand">{formatFCFA(order.totalPrice)}</Text>
+        <Text className="font-display text-lg text-brand">{formatFCFA(order.amountDue ?? order.totalPrice)}</Text>
       </View>
     </Pressable>
     <View className="absolute right-2 top-2">

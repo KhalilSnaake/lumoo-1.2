@@ -4,41 +4,24 @@ import { useAuth } from './AuthContext';
 import {
   apiDeleteNotification, apiGetNotifications, apiMarkAllNotificationsRead, apiMarkNotificationRead,
 } from '../services/notifications';
+import {
+  isNotificationSoundEnabled, playNotificationSound, primeNotificationSound, setNotificationSoundEnabled,
+} from '../utils/notificationSound';
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
 
 // Les notifications sont créées uniquement par l'API (changement de statut, nouvelle commande…).
 // En attendant le temps réel (WebSocket, Laravel Reverb), on interroge l'API à intervalle régulier,
 // et seulement quand l'écran est visible pour économiser la data.
+// La console (pollWhenHidden) continue onglet caché : une nouvelle commande doit sonner
+// même quand l'admin travaille dans un autre onglet.
 const POLL_INTERVAL_MS = 30_000;
-
-// Petit son de notification (Web Audio). Sans effet là où AudioContext n'existe pas (mobile).
-const playNotificationSound = () => {
-  try {
-    const AudioCtx: typeof AudioContext | undefined =
-      typeof AudioContext !== 'undefined' ? AudioContext : undefined;
-    if (!AudioCtx) return;
-    const audioContext = new AudioCtx();
-    const oscillator = audioContext.createOscillator();
-    const gainNode = audioContext.createGain();
-    oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(587.33, audioContext.currentTime);
-    oscillator.frequency.exponentialRampToValueAtTime(880.0, audioContext.currentTime + 0.1);
-    gainNode.gain.setValueAtTime(0.1, audioContext.currentTime);
-    gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
-    oscillator.connect(gainNode);
-    gainNode.connect(audioContext.destination);
-    oscillator.start();
-    oscillator.stop(audioContext.currentTime + 0.3);
-  } catch {
-    // silencieux
-  }
-};
 
 const isScreenVisible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
 
-export function NotificationProvider({ children }: { children: ReactNode }) {
+export function NotificationProvider({ children, pollWhenHidden = false }: { children: ReactNode; pollWhenHidden?: boolean }) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [soundEnabled, setSoundEnabledState] = useState(isNotificationSoundEnabled);
   const { user } = useAuth();
   const knownIds = useRef<Set<string> | null>(null);
 
@@ -61,9 +44,18 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     knownIds.current = null;
     if (!user) { setNotifications([]); return; }
     void fetchNotifications();
-    const timer = setInterval(() => { if (isScreenVisible()) void fetchNotifications(); }, POLL_INTERVAL_MS);
+    const timer = setInterval(() => { if (pollWhenHidden || isScreenVisible()) void fetchNotifications(); }, POLL_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [user, fetchNotifications]);
+  }, [user, fetchNotifications, pollWhenHidden]);
+
+  // Débloque le son au premier geste (règle des navigateurs).
+  useEffect(() => (user ? primeNotificationSound() : undefined), [user]);
+
+  const setSoundEnabled = useCallback((enabled: boolean) => {
+    setNotificationSoundEnabled(enabled);
+    setSoundEnabledState(enabled);
+    if (enabled) playNotificationSound(true); // la personne entend ce qu'elle active
+  }, []);
 
   const markAsRead = useCallback(async (id: string) => {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
@@ -90,6 +82,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   return (
     <NotificationContext.Provider value={{
       notifications, unreadCount, fetchNotifications, markAsRead, markAllAsRead, deleteNotification,
+      soundEnabled, setSoundEnabled,
     }}>
       {children}
     </NotificationContext.Provider>

@@ -144,7 +144,10 @@ function DeliveryCard({ order, onValidated }: { order: Order; onValidated: () =>
       </View>
 
       <View className="mt-3 gap-1">
-        <Text className="font-body text-sm text-gray-600">{[order.address, order.city].filter(Boolean).join(", ")}</Text>
+        <Text className="font-body text-sm text-gray-600">{[order.address, order.deliveryDistrict, order.city].filter(Boolean).join(", ")}</Text>
+        {order.deliverySlot?.label ? (
+          <Text className="font-body-semibold text-sm text-gray-800">À livrer : {order.deliverySlot.label}</Text>
+        ) : null}
         {order.gps_lat && order.gps_lng ? (
           <Pressable
             onPress={() => Linking.openURL(`https://www.google.com/maps?q=${order.gps_lat},${order.gps_lng}`)}
@@ -176,7 +179,7 @@ function DeliveryCard({ order, onValidated }: { order: Order; onValidated: () =>
         ))}
         <View className="mt-1 flex-row justify-between">
           <Text className="font-display text-gray-800">Total</Text>
-          <Text className="font-display text-brand">{formatFCFA(order.totalPrice)}</Text>
+          <Text className="font-display text-brand">{formatFCFA(order.amountDue ?? order.totalPrice)}</Text>
         </View>
       </View>
 

@@ -140,9 +140,15 @@ export default function OrderDetailScreen() {
               <Text className="font-display text-brand">{formatFCFA(it.price * it.quantity)}</Text>
             </View>
           ))}
+          {order.deliveryFee > 0 ? (
+            <View className="flex-row items-center justify-between border-t border-gray-100 px-4 py-3">
+              <Text className="font-body text-gray-500">Livraison</Text>
+              <Text className="font-body-semibold text-gray-800">{formatFCFA(order.deliveryFee)}</Text>
+            </View>
+          ) : null}
           <View className="flex-row items-center justify-between border-t border-gray-100 px-4 py-3">
             <Text className="font-body text-gray-500">Total</Text>
-            <Text className="font-display text-lg text-brand">{formatFCFA(order.totalPrice)}</Text>
+            <Text className="font-display text-lg text-brand">{formatFCFA(order.amountDue ?? order.totalPrice)}</Text>
           </View>
         </View>
 
@@ -155,8 +161,9 @@ export default function OrderDetailScreen() {
           <InfoRow label="Téléphone" value={order.customerPhone} />
           <InfoRow
             label="Adresse"
-            value={[order.address, order.city].filter(Boolean).join(", ")}
+            value={[order.address, order.deliveryDistrict, order.city].filter(Boolean).join(", ")}
           />
+          {order.deliverySlot?.label ? <InfoRow label="Livraison prévue" value={order.deliverySlot.label} /> : null}
           <InfoRow label="Paiement" value={PAYMENT_LABELS[order.paymentMethod] ?? order.paymentMethod} />
         </View>
 

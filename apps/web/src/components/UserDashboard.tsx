@@ -488,7 +488,7 @@ const [isUploading, setIsUploading] = useState(false);
                         className={`min-h-11 w-full rounded-xl border ${profileErrors.city ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
                       >
                         <option value="">Sélectionner une ville</option>
-                        {['Bamako', 'Sikasso', 'Kayes', 'Ségou', 'Mopti', 'Gao', 'Tombouctou', 'Koulikoro'].map(c => <option key={c} value={c}>{c}</option>)}
+                        {['Bamako', 'Kati'].map(c => <option key={c} value={c}>{c}</option>)}
                       </select>
                       <FieldError id="profile-city-error" message={profileErrors.city} />
                     </div>
@@ -648,7 +648,8 @@ const [isUploading, setIsUploading] = useState(false);
                     <div className="space-y-1">
                       <p className="text-sm font-bold text-gray-800">{order.customerName}</p>
                       {/* Livraison terminée : l'API ne renvoie plus l'adresse au livreur. */}
-                      <p className="text-xs text-gray-500 italic">{[order.address, order.city].filter(Boolean).join(', ')}</p>
+                      <p className="text-xs text-gray-500 italic">{[order.address, order.deliveryDistrict, order.city].filter(Boolean).join(', ')}</p>
+                      {order.deliverySlot?.label ? <p className="text-sm font-semibold text-gray-800">Livraison prévue : {order.deliverySlot.label}</p> : null}
                     </div>
 
                     {/* Commande à payer en ligne, pas encore payée : le client peut (re)payer d'ici. */}
@@ -672,7 +673,7 @@ const [isUploading, setIsUploading] = useState(false);
                     <div className="flex items-center justify-between pt-3 border-t border-gray-50">
                       <div className="flex items-center gap-2">
                         {paymentLogos[order.paymentMethod as keyof typeof paymentLogos]}
-                        <span className="text-lg font-black text-green-600">{fmt(order.totalPrice)} F</span>
+                        <span className="text-lg font-black text-green-600">{fmt(order.amountDue ?? order.totalPrice)} F</span>
                         {order.paidAt ? <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-800">Payé</span> : null}
                       </div>
                       

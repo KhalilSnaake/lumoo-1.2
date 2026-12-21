@@ -3,7 +3,7 @@ import { View, Text, Pressable, Modal, FlatList } from "react-native";
 import { ChevronDown, Check } from "lucide-react-native";
 
 export const CITIES = [
-  "Bamako", "Sikasso", "Kayes", "Ségou", "Mopti", "Gao", "Tombouctou", "Koulikoro",
+  "Bamako", "Kati",
 ] as const;
 
 export function CityPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {

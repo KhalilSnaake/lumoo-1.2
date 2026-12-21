@@ -29,7 +29,7 @@ export function OnlinePaymentBox({
   autoStart = false,
   onPaid,
 }: {
-  order: { id: string; totalPrice: number; paidAt?: string | null; paidVia?: string | null };
+  order: { id: string; totalPrice: number; amountDue?: number; paidAt?: string | null; paidVia?: string | null };
   /** « Orange Money », « Wave »… : le moyen choisi par le client. */
   methodLabel?: string;
   /** Ouvre la page de paiement tout de suite (juste après la commande). */
@@ -128,7 +128,7 @@ export function OnlinePaymentBox({
         <View className="flex-1">
           <Text className="font-display-semibold text-base text-green-900">Paiement reçu{via ? ` (${via})` : ""}</Text>
           <Text className="mt-0.5 font-body text-sm text-green-800">
-            {priceF(order.totalPrice)} payés en ligne. Merci ! Nous préparons ta commande.
+            {priceF(order.amountDue ?? order.totalPrice)} payés en ligne. Merci ! Nous préparons ta commande.
           </Text>
         </View>
       </View>
@@ -139,7 +139,7 @@ export function OnlinePaymentBox({
     <View className="w-full gap-3 rounded-2xl border border-gray-200 bg-white p-4">
       <View>
         <Text className="font-display-semibold text-base text-gray-900">
-          Payer {methodLabel ? `avec ${methodLabel} ` : ""}: {priceF(order.totalPrice)}
+          Payer {methodLabel ? `avec ${methodLabel} ` : ""}: {priceF(order.amountDue ?? order.totalPrice)}
         </Text>
         <Text className="mt-0.5 font-body text-sm text-gray-600">
           Sur la page sécurisée NG Pay. La commande passe « payée » toute seule dès que le paiement est reçu.
@@ -155,7 +155,7 @@ export function OnlinePaymentBox({
       >
         {opening ? <ActivityIndicator color="#ffffff" /> : <ExternalLink size={18} color="#ffffff" />}
         <Text className="font-display-semibold text-base text-white">
-          {watchingSince !== null ? "Rouvrir la page de paiement" : `Payer ${priceF(order.totalPrice)}`}
+          {watchingSince !== null ? "Rouvrir la page de paiement" : `Payer ${priceF(order.amountDue ?? order.totalPrice)}`}
         </Text>
       </Pressable>
 

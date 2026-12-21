@@ -32,7 +32,7 @@ final class Notifier
         self::admins()->each(fn (User $admin) => $admin->notify(new AppNotice(
             'new_order',
             'Nouvelle commande',
-            "{$order->customer_name} — ".number_format($order->total_price, 0, ',', ' ').' F ('.$order->city.')',
+            "{$order->customer_name} — ".number_format($order->amountDue(), 0, ',', ' ').' F ('.$order->city.')',
             $order->id,
         )));
     }
@@ -44,7 +44,7 @@ final class Notifier
         self::admins()->each(fn (User $admin) => $admin->notify(new AppNotice(
             'general',
             'Paiement reçu',
-            "Commande {$order->id} payée en ligne : ".number_format($order->total_price, 0, ',', ' ')." F{$via}.",
+            "Commande {$order->id} payée en ligne : ".number_format($order->amountDue(), 0, ',', ' ')." F{$via}.",
             $order->id,
         )));
     }

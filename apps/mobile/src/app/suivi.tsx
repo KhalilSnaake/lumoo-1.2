@@ -41,6 +41,9 @@ type TrackedOrder = {
   gps_lng?: number | null;
   paymentMethod: PaymentMethod;
   totalPrice: number;
+  deliveryFee?: number;
+  amountDue?: number;
+  deliverySlot?: { label: string } | null;
   createdAt: string;
   livreur?: { name: string; phone: string } | null;
   items: TrackedItem[];
@@ -194,6 +197,7 @@ export default function SuiviScreen() {
                   <Text className="font-body-semibold text-[12px] text-blue-500">Voir sur la carte</Text>
                 </Pressable>
               ) : null}
+              {order.deliverySlot?.label ? <Detail label="Livraison prévue" value={order.deliverySlot.label} /> : null}
               <Detail label="Paiement" value={PAYMENT_NAMES[order.paymentMethod]} />
               {order.limited ? (
                 <Text className="mb-2 font-body text-[11px] text-gray-500">
@@ -209,9 +213,15 @@ export default function SuiviScreen() {
                   </View>
                 ))}
               </View>
+              {(order.deliveryFee ?? 0) > 0 ? (
+                <View className="flex-row justify-between py-0.5">
+                  <Text className="font-body text-sm text-gray-600">Livraison</Text>
+                  <Text className="font-body-semibold text-sm text-gray-700">{formatFCFA(order.deliveryFee ?? 0)}</Text>
+                </View>
+              ) : null}
               <View className="mt-2 flex-row justify-between border-t border-gray-100 pt-2">
                 <Text className="font-display text-gray-800">Total</Text>
-                <Text className="font-display text-lg text-brand">{formatFCFA(order.totalPrice)}</Text>
+                <Text className="font-display text-lg text-brand">{formatFCFA(order.amountDue ?? order.totalPrice)}</Text>
               </View>
             </View>
           </View>

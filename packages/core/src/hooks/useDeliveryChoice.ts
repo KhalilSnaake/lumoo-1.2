@@ -1,0 +1,98 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ApiError } from '../lib/http';
+import { apiGetDeliveryOptions, quoteDelivery } from '../services/delivery';
+import type { DeliveryOptions, DeliverySlotOption } from '../types/delivery';
+
+/** Clé d'un créneau choisi : « id|AAAA-MM-JJ », ou « asap » (dès que possible). */
+export type SlotKey = string;
+export const ASAP: SlotKey = 'asap';
+
+/** Refus du serveur qui concerne la livraison (quartier, créneau complet, minimum de commande). */
+export function isDeliveryError(err: unknown): boolean {
+  return err instanceof ApiError && ['delivery_district_id', 'delivery_slot_id', 'delivery_date', 'items']
+    .some((f) => !!err.fieldErrors[f]);
+}
+
+/** Clé d'un créneau proposé. */
+export const slotKey = (s: Pick<DeliverySlotOption, 'slotId' | 'date'>): SlotKey => `${s.slotId}|${s.date}`;
+
+/**
+ * Choix de livraison à la commande : quartier, créneau, frais affichés.
+ * Les réglages viennent de la console (onglet Livraison) ; le serveur recalcule tout à la commande.
+ */
+export function useDeliveryChoice(subtotal: number, enabled = true) {
+  const [options, setOptions] = useState<DeliveryOptions | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [districtId, setDistrictId] = useState<number | null>(null);
+  const [slot, setSlot] = useState<SlotKey>('');
+  const abortRef = useRef<AbortController | null>(null);
+
+  const reload = useCallback(() => {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setLoadError(false);
+    apiGetDeliveryOptions(ctrl.signal)
+      .then((o) => { if (!ctrl.signal.aborted) setOptions(o); })
+      .catch(() => { if (!ctrl.signal.aborted) setLoadError(true); });
+  }, []);
+
+  // Chargé à l'ouverture de l'écran de commande (rechargé à chaque ouverture : places à jour).
+  useEffect(() => {
+    if (!enabled) return;
+    reload();
+    return () => abortRef.current?.abort();
+  }, [reload, enabled]);
+
+  // Après un rechargement : un quartier qui n'est plus livrable, ou un créneau devenu complet ou
+  // disparu, est retiré du choix (le client en choisit un autre).
+  useEffect(() => {
+    if (!options) return;
+    if (districtId != null && !options.districts.some((d) => d.id === districtId)) setDistrictId(null);
+    if (slot === ASAP && !options.asapEnabled) setSlot('');
+    if (slot && slot !== ASAP && !options.slots.some((s) => s.open && slotKey(s) === slot)) setSlot('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [options]);
+
+  const quote = useMemo(() => quoteDelivery(options, districtId, subtotal), [options, districtId, subtotal]);
+
+  const needsDistrict = !!options?.zonesEnabled;
+  const showSlots = !!options?.slotsEnabled;
+  const needsSlot = showSlots && !options?.asapEnabled;
+  const chosenSlot = slot && slot !== ASAP ? options?.slots.find((s) => slotKey(s) === slot) ?? null : null;
+
+  /** Ce qui manque encore côté livraison (null : rien, on peut continuer). */
+  const missing: string | null = !options
+    ? (loadError ? 'Les options de livraison ne se sont pas chargées.' : 'Chargement des options de livraison…')
+    : needsDistrict && districtId == null ? 'Choisissez votre quartier.'
+    : needsSlot && !chosenSlot ? 'Choisissez un créneau de livraison.'
+    : quote.missingForMinimum > 0 ? 'Le minimum de commande n\'est pas atteint.'
+    : null;
+
+  return {
+    options,
+    loadError,
+    reload,
+    districtId,
+    setDistrictId,
+    slot,
+    setSlot,
+    chosenSlot,
+    quote,
+    needsDistrict,
+    showSlots,
+    needsSlot,
+    missing,
+    ready: missing === null,
+    /** Total à payer affiché (articles + livraison). */
+    amountDue: subtotal + quote.fee,
+    /** Champs à joindre à createOrder. */
+    orderFields: {
+      deliveryDistrictId: needsDistrict ? districtId ?? undefined : undefined,
+      deliverySlotId: showSlots && chosenSlot ? chosenSlot.slotId : undefined,
+      deliveryDate: showSlots && chosenSlot ? chosenSlot.date : undefined,
+    },
+  };
+}
+
+export type DeliveryChoice = ReturnType<typeof useDeliveryChoice>;

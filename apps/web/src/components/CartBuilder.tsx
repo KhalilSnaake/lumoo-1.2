@@ -19,10 +19,12 @@ import { getEffectiveProductPrice, hasPromoPrice, isValidPhone, errorMessage } f
 import PhoneInput from './PhoneInput';
 import PhoneVerificationBox from './PhoneVerificationBox';
 import LocationPicker from './LocationPicker';
-import DeliveryAddressPicker, { applyPickedAddress } from './DeliveryAddressPicker';
+import DeliveryAddressPicker, { applyPickedAddress, DELIVERY_CITIES } from './DeliveryAddressPicker';
 import ProductImage from './ProductImage';
 import { SkeletonGroup, ProductRowSkeleton, repeat } from './Skeleton';
 import CopyButton from './CopyButton';
+import DeliveryChoiceSection, { DeliveryTotals } from './DeliveryChoiceSection';
+import { isDeliveryError, useDeliveryChoice } from '@lumoo/core';
 
 type CategoryFilter = 'all' | number;
 type BuilderStep = 'compose' | 'livraison' | 'paiement' | 'confirmation';
@@ -61,6 +63,9 @@ export default function CartBuilder() {
   const [pmConfig, setPmConfig] = useState<PaymentMethodConfig[]>([]);
   const [createdDeliveryCode, setCreatedDeliveryCode] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [orderError, setOrderError] = useState('');
+  // Quartier, créneau et frais (réglés dans la console, onglet Livraison), chargés à l'ouverture.
+  const delivery = useDeliveryChoice(totalPrice, isCartBuilderOpen);
 
   // Pré-remplir nom + téléphone depuis le profil quand l'utilisateur est connecté
   useEffect(() => {
@@ -68,7 +73,7 @@ export default function CartBuilder() {
       setName(prev => prev || user.name || '');
       setPhone(prev => prev || user.phone || '');
       setAddress(prev => prev || user.address || '');
-      setCity(prev => prev || user.city || '');
+      setCity(prev => prev || (DELIVERY_CITIES.includes(user.city ?? '') ? user.city! : ''));
     }
   }, [user]);
 
@@ -131,7 +136,8 @@ export default function CartBuilder() {
   // Sans compte : code WhatsApp obligatoire ; il connecte le client (commande rattachée à son compte).
   const phoneVerification = usePhoneVerification(phone, { name });
   const phoneReady = isValidPhone(phone);
-  const canProceedToPayment = name && phone && address && city && phoneVerification.canOrder;
+  const contactReady = name && phone && address && city && phoneVerification.canOrder;
+  const canProceedToPayment = contactReady && delivery.ready;
 
   const handlePayment = async () => {
     if (!paymentMethod) return;
@@ -153,6 +159,7 @@ export default function CartBuilder() {
         paymentPhone,
         saveAddress: saveNewAddress,
         addressLabel,
+        ...delivery.orderFields,
       });
       // Adresse peut-être ajoutée au carnet : le compte est rechargé (sans bloquer la suite).
       if (saveNewAddress) refreshUser().catch(() => undefined);
@@ -161,7 +168,7 @@ export default function CartBuilder() {
       // (dormant tant qu'aucune pay_url n'est définie en base).
       if (selectedMethod?.type === 'link' && selectedMethod.payUrl) {
         const sep = selectedMethod.payUrl.includes('?') ? '&' : '?';
-        window.location.href = `${selectedMethod.payUrl}${sep}order=${encodeURIComponent(order.id)}&amount=${totalPrice}&return=${encodeURIComponent(window.location.origin)}`;
+        window.location.href = `${selectedMethod.payUrl}${sep}order=${encodeURIComponent(order.id)}&amount=${order.amountDue}&return=${encodeURIComponent(window.location.origin)}`;
         return;
       }
 
@@ -180,7 +187,11 @@ export default function CartBuilder() {
       setStep('confirmation');
     } catch (err: any) {
       payTab?.close();
-      showToast('Erreur : ' + err.message, 'error');
+      // Refus lié à la livraison (créneau complet entre-temps…) : retour au choix de livraison,
+      // avec les places rechargées et le message près des champs.
+      delivery.reload();
+      if (isDeliveryError(err)) { setOrderError(errorMessage(err)); setStep('livraison'); }
+      else showToast('Erreur : ' + errorMessage(err), 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -416,9 +427,8 @@ export default function CartBuilder() {
         {/* ──── STEP: LIVRAISON ──── */}
         {step === 'livraison' && (
           <div className="h-full overflow-y-auto p-6 max-w-xl mx-auto space-y-6">
-            <div className="bg-green-50 p-4 rounded-2xl border border-green-100 flex justify-between items-center">
-              <span className="font-bold text-green-800">Total panier</span>
-              <span className="text-xl font-black text-green-600">{formatPrice(totalPrice)} FCFA</span>
+            <div className="bg-green-50 p-4 rounded-2xl border border-green-100">
+              <DeliveryTotals subtotal={totalPrice} choice={delivery} />
             </div>
             <div className="space-y-4">
               <h3 className="font-bold text-gray-800 underline underline-offset-4 decoration-green-500">📍 Informations de livraison</h3>
@@ -436,12 +446,14 @@ export default function CartBuilder() {
                 addresses={user?.addresses ?? []}
                 address={address}
                 city={city}
-                onChange={p => applyPickedAddress(p, { address: setAddress, city: setCity, gps: setGps })}
+                onChange={p => applyPickedAddress(p, { address: setAddress, city: setCity, gps: setGps, district: delivery.setDistrictId })}
                 save={saveNewAddress}
                 onSaveChange={setSaveNewAddress}
                 label={addressLabel}
                 onLabelChange={setAddressLabel}
               />
+
+              <DeliveryChoiceSection idPrefix="checkout" choice={delivery} />
 
               <div className="pt-1">
                 <p className="block text-xs font-bold text-gray-600 uppercase mb-1.5 ml-1">Partager ma localisation (GPS)</p>
@@ -452,7 +464,9 @@ export default function CartBuilder() {
                 />
               </div>
 
-              <button onClick={() => setStep('paiement')} disabled={!canProceedToPayment} className="w-full py-4 bg-green-600 text-white font-bold rounded-xl shadow-lg disabled:opacity-40 transition-all">Continuer vers le paiement</button>
+              {orderError ? <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{orderError}</p> : null}
+              <button onClick={() => { setOrderError(''); setStep('paiement'); }} disabled={!canProceedToPayment} className="w-full py-4 bg-green-600 text-white font-bold rounded-xl shadow-lg disabled:opacity-40 transition-all">Continuer vers le paiement</button>
+              {contactReady && delivery.missing ? <p className="text-center text-sm text-gray-600">{delivery.missing}</p> : null}
             </div>
           </div>
         )}
@@ -476,7 +490,7 @@ export default function CartBuilder() {
               </div>
             )}
             <button onClick={handlePayment} disabled={!canPay || isSubmitting} className="w-full py-4 bg-green-600 text-white font-bold rounded-xl shadow-lg flex items-center justify-center gap-2">
-              {isSubmitting ? 'Traitement...' : selectedMethod?.type === 'cash' ? 'Confirmer la commande' : `Payer ${formatPrice(totalPrice)} F`}
+              {isSubmitting ? 'Traitement...' : selectedMethod?.type === 'cash' ? 'Confirmer la commande' : `Payer ${formatPrice(delivery.amountDue)} F`}
             </button>
           </div>
         )}

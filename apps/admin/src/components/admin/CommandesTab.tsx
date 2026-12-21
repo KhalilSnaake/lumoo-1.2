@@ -22,6 +22,7 @@ export default function CommandesTab({ params }: { params: TabParams }) {
   const [livreurId, setLivreurId] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [slotDate, setSlotDate] = useState(params.slotDate ?? '');
   const [page, setPage] = useState(1);
 
   const [result, setResult] = useState<{ orders: Order[]; total: number; pageCount: number } | null>(null);
@@ -52,6 +53,7 @@ export default function CommandesTab({ params }: { params: TabParams }) {
         livreurId,
         from,
         to,
+        slotDate,
       });
       if (request !== lastRequest.current) return; // une demande plus récente est partie
       if (res.orders.length === 0 && page > 1) { setPage(Math.max(1, res.pageCount)); return; }
@@ -61,7 +63,7 @@ export default function CommandesTab({ params }: { params: TabParams }) {
     } finally {
       if (request === lastRequest.current) setLoading(false);
     }
-  }, [page, query, filter, livreurId, from, to]);
+  }, [page, query, filter, livreurId, from, to, slotDate]);
 
   const totalOrders = stats?.totalOrders;
   useEffect(() => { void load(); }, [load, totalOrders]);
@@ -69,8 +71,8 @@ export default function CommandesTab({ params }: { params: TabParams }) {
   const { livreurs, busyId, openOrder, changeStatus, drawer } = useOrderActions(() => void load());
 
   const changeFilter = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(1); };
-  const hasFilters = filter !== 'all' || query || livreurId || from || to;
-  const reset = () => { setFilter('all'); setSearch(''); setQuery(''); setLivreurId(''); setFrom(''); setTo(''); setPage(1); };
+  const hasFilters = filter !== 'all' || query || livreurId || from || to || slotDate;
+  const reset = () => { setFilter('all'); setSearch(''); setQuery(''); setLivreurId(''); setFrom(''); setTo(''); setSlotDate(''); setPage(1); };
   const livreurName = (o: Order) => livreurs.find((l) => l.id === o.livreurId)?.name;
 
   const nextButton = (o: Order) => {
@@ -119,6 +121,7 @@ export default function CommandesTab({ params }: { params: TabParams }) {
           </select>
           <label className="flex items-center gap-2 text-ink-soft">Du <input type="date" value={from} max={to || isoDay(new Date())} onChange={(e) => changeFilter(setFrom)(e.target.value)} className={fieldClass} /></label>
           <label className="flex items-center gap-2 text-ink-soft">au <input type="date" value={to} min={from} max={isoDay(new Date())} onChange={(e) => changeFilter(setTo)(e.target.value)} className={fieldClass} /></label>
+          <label className="flex items-center gap-2 text-ink-soft">À livrer le <input type="date" value={slotDate} onChange={(e) => changeFilter(setSlotDate)(e.target.value)} className={fieldClass} /></label>
           {hasFilters && <button type="button" onClick={reset} className="min-h-11 cursor-pointer px-2 font-bold text-primary hover:underline">Effacer les filtres</button>}
         </div>
 
@@ -155,12 +158,14 @@ export default function CommandesTab({ params }: { params: TabParams }) {
                       <span className="whitespace-nowrap text-xs text-ink-soft">{fmtDateTime(o.createdAt)}</span>
                     </td>
                     <td className={cn(tdClass, 'hidden min-[1400px]:table-cell')}>
-                      <span className="block max-w-[180px] truncate">{o.city}</span>
+                      {o.deliverySlot && <span className="block max-w-[180px] truncate font-bold">{o.deliverySlot.label}</span>}
+                      <span className="block max-w-[180px] truncate">{o.deliveryDistrict || o.city}</span>
                       <span className="block max-w-[180px] truncate text-xs text-ink-soft">{o.address}</span>
                     </td>
                     <td className={cn(tdClass, !o.livreurId && 'text-ink-soft')}><span className="block max-w-[130px] truncate">{livreurName(o) ?? (o.livreurId ? 'Livreur' : 'Non assigné')}</span></td>
                     <td className={cn(tdClass, 'text-right')}>
-                      <span className="block whitespace-nowrap font-extrabold tabular-nums">{fmtMoney(o.totalPrice)}</span>
+                      <span className="block whitespace-nowrap font-extrabold tabular-nums">{fmtMoney(o.amountDue)}</span>
+                      {o.deliveryFee > 0 && <span className="block whitespace-nowrap text-xs text-ink-soft">dont livraison {fmtMoney(o.deliveryFee)}</span>}
                       <span title={paymentNames[o.paymentMethod]} className="inline-flex items-center gap-1 text-xs text-ink-soft">{paymentLogos[o.paymentMethod]}{o.paidAt && <span className="font-bold text-success">Payée</span>}</span>
                     </td>
                     <td className={tdClass}><StatusBadge status={o.status} /></td>
@@ -179,10 +184,11 @@ export default function CommandesTab({ params }: { params: TabParams }) {
                       <span className="min-w-0"><span className="block truncate font-bold">{o.customerName}</span><span className="block text-sm text-ink-soft">{formatPhone(o.customerPhone)}</span></span>
                       <StatusBadge status={o.status} />
                     </span>
-                    <span className="mt-1.5 block truncate text-sm text-ink-soft">{fmtDateTime(o.createdAt)} · {o.city} · {livreurName(o) ?? 'sans livreur'}</span>
+                    <span className="mt-1.5 block truncate text-sm text-ink-soft">{fmtDateTime(o.createdAt)} · {o.deliveryDistrict || o.city} · {livreurName(o) ?? 'sans livreur'}</span>
+                    {o.deliverySlot && <span className="mt-0.5 block truncate text-sm font-bold text-ink">Livraison : {o.deliverySlot.label}</span>}
                   </button>
                   <div className="flex items-center justify-between gap-3">
-                    <span className="inline-flex items-center gap-2 text-base font-extrabold tabular-nums">{fmtMoney(o.totalPrice)} {paymentLogos[o.paymentMethod]}</span>
+                    <span className="inline-flex items-center gap-2 text-base font-extrabold tabular-nums">{fmtMoney(o.amountDue)} {paymentLogos[o.paymentMethod]}</span>
                     {nextButton(o) ?? <Button onClick={() => openOrder(o)}>Détails</Button>}
                   </div>
                 </li>

@@ -1,16 +1,17 @@
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
 import { lazyWithReload } from './utils/lazy';
 import {
   CartProvider, useCart,
   OrderProvider,
   ProductProvider, useProducts,
   CategoryProvider, useCategories,
-  AdProvider,
+  AdProvider, useAds,
   AuthProvider, useAuth,
   NotificationProvider,
   SearchProvider,
   getLegalDoc,
   needsClientName,
+  useApiStatus,
 } from '@lumoo/core';
 import { ToastProvider } from './context/ToastContext';
 
@@ -27,6 +28,8 @@ import ProductModal from './components/ProductModal';
 import Footer from './components/Footer';
 import AdBanner from './components/AdBanner';
 import LazyFallback from './components/LazyFallback';
+import NotFoundPage from './components/NotFoundPage';
+import { ConnectionBanner, ServerUnavailable } from './components/ServerStatus';
 
 // Fenêtres chargées à la demande : leur code n'est téléchargé qu'à l'ouverture.
 // L'administration n'est pas ici : c'est une application à part (apps/admin, office.<domaine>).
@@ -41,6 +44,10 @@ const ResetPasswordModal = lazyWithReload(() => import('./components/ResetPasswo
 const ClientNameDialog = lazyWithReload(() => import('./components/ClientNameDialog'));
 
 const NAME_LATER_KEY = 'lumoo:name-later';
+
+/** Adresses que la boutique sait afficher ; toute autre adresse montre la page 404. */
+const isKnownPath = (pathname: string) =>
+  pathname === '/' || pathname === '/index.html' || productIdFromPath(pathname) !== null;
 
 export default function App() {
   return (
@@ -69,8 +76,26 @@ export default function App() {
 
 function MainApp() {
   const { user, showAuth, setShowAuth, passwordRecovery, startPasswordRecovery } = useAuth();
-  const { products } = useProducts();
-  const { categories } = useCategories();
+  const { products, loading: productsLoading, fetchProducts } = useProducts();
+  const { categories, fetchCategories } = useCategories();
+  const { fetchAds } = useAds();
+  // Page 404 : adresse inconnue, ou lien vers un produit retiré.
+  const [notFound, setNotFound] = useState<'page' | 'product' | null>(() =>
+    isKnownPath(window.location.pathname) ? null : 'page');
+  // Serveur injoignable : au retour, on recharge ce qui n'a pas pu arriver.
+  const apiStatus = useApiStatus(useCallback(() => {
+    void fetchProducts();
+    void fetchCategories();
+    void fetchAds();
+  }, [fetchProducts, fetchCategories, fetchAds]));
+  const serverDown = !apiStatus.reachable;
+  // Bouton « retour » du navigateur depuis une page 404 : on réévalue l'adresse.
+  useEffect(() => {
+    const onPop = () => setNotFound(isKnownPath(window.location.pathname) ? null : 'page');
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  const nothingLoaded = products.length === 0 && !productsLoading;
   const [showDashboard, setShowDashboard] = useState<string | boolean>(false);
   const [showTracker, setShowTracker] = useState(false);
   const [showContactForm, setShowContactForm] = useState(false);
@@ -148,21 +173,31 @@ function MainApp() {
         onOpenLegal={(slug) => setLegalSlug(slug)}
       />
 
+      {serverDown && !(nothingLoaded && !notFound) && <ConnectionBanner status={apiStatus} />}
+
       <main>
-        <HeroBanner onOpenTracker={() => setShowTracker(true)} />
+        {notFound ? (
+          <NotFoundPage variant={notFound} onOpenTracker={() => setShowTracker(true)} />
+        ) : serverDown && nothingLoaded ? (
+          <ServerUnavailable status={apiStatus} />
+        ) : (
+          <>
+            <HeroBanner onOpenTracker={() => setShowTracker(true)} />
 
-        <ProductGrid />
+            <ProductGrid />
 
-        {/* Offres réelles gérées dans l'admin, séparées l'une de l'autre et jamais collées à la bannière. */}
-        <AdBanner position="top" className="mb-12" />
+            {/* Offres réelles gérées dans l'admin, séparées l'une de l'autre et jamais collées à la bannière. */}
+            <AdBanner position="top" className="mb-12" />
 
-        <CartBuilderInvite />
+            <CartBuilderInvite />
 
-        <TrustSection onOpenTracker={() => setShowTracker(true)} />
+            <TrustSection onOpenTracker={() => setShowTracker(true)} />
 
-        <ProductFromUrl />
+            <ProductFromUrl onMissing={() => setNotFound('product')} />
 
-        <AdBanner position="middle" className="my-12" />
+            <AdBanner position="middle" className="my-12" />
+          </>
+        )}
       </main>
 
       <Footer
@@ -247,9 +282,9 @@ function CartBuilderInvite() {
 /**
  * Lien direct vers un produit (lumoo.ml/produit/riz-parfume-25-kg-12, partagé sur WhatsApp ou trouvé
  * sur Google) : la page d'accueil s'affiche avec la fiche du produit ouverte par-dessus. Aussi après
- * « suivant » dans l'historique. Produit retiré ou inconnu : retour discret à l'accueil.
+ * « suivant » dans l'historique. Produit retiré ou inconnu : page « Ce produit n'est plus disponible ».
  */
-function ProductFromUrl() {
+function ProductFromUrl({ onMissing }: { onMissing: () => void }) {
   const { products, loading } = useProducts();
   const [id, setId] = useState(() => productIdFromPath(window.location.pathname));
 
@@ -263,10 +298,10 @@ function ProductFromUrl() {
 
   useEffect(() => {
     if (id !== null && !loading && products.length > 0 && !product) {
-      window.history.replaceState(null, '', '/');
       setId(null);
+      onMissing();
     }
-  }, [id, loading, products.length, product]);
+  }, [id, loading, products.length, product, onMissing]);
 
   if (!product) return null;
   return <ProductModal product={product} onClose={() => setId(null)} />;

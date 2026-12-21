@@ -29,7 +29,7 @@ export class ApiError extends Error {
 }
 
 const DEFAULT_MESSAGES: Record<number, string> = {
-  0: 'Connexion impossible. Vérifiez votre réseau et réessayez.',
+  0: 'Impossible de joindre Lumoo. Vérifiez votre connexion Internet, ou réessayez dans un instant.',
   400: 'Requête invalide.',
   401: 'Votre session a expiré. Reconnectez-vous.',
   403: "Vous n'avez pas l'autorisation d'effectuer cette action.",
@@ -41,7 +41,9 @@ const DEFAULT_MESSAGES: Record<number, string> = {
   423: 'Votre compte est bloqué. Contactez un administrateur.',
   429: 'Trop de tentatives. Patientez un instant avant de réessayer.',
   500: 'Erreur du serveur. Réessayez dans quelques instants.',
-  503: 'Service momentanément indisponible. Réessayez dans quelques instants.',
+  502: 'Lumoo est momentanément indisponible. Réessayez dans quelques instants.',
+  503: 'Lumoo est momentanément indisponible. Réessayez dans quelques instants.',
+  504: 'Lumoo met trop de temps à répondre. Réessayez dans quelques instants.',
 };
 
 function defaultMessage(status: number): string {
@@ -54,6 +56,30 @@ const unauthorizedListeners = new Set<Listener>();
 export function onUnauthorized(listener: Listener): () => void {
   unauthorizedListeners.add(listener);
   return () => unauthorizedListeners.delete(listener);
+}
+
+// ─── Joignabilité de l'API ───
+// « Injoignable » = pas de réponse du tout (réseau coupé, serveur éteint, délai dépassé) ou
+// passerelle en panne (502/503/504), après les nouvelles tentatives. Toute autre réponse, même
+// une erreur 4xx, prouve que le serveur répond. Les écrans s'abonnent (useApiStatus) pour
+// afficher un message clair au lieu d'une page vide.
+type ReachabilityListener = (reachable: boolean) => void;
+const reachabilityListeners = new Set<ReachabilityListener>();
+let apiReachable = true;
+
+function setApiReachable(reachable: boolean): void {
+  if (reachable === apiReachable) return;
+  apiReachable = reachable;
+  reachabilityListeners.forEach((l) => l(reachable));
+}
+
+export function isApiReachable(): boolean {
+  return apiReachable;
+}
+
+export function onApiReachability(listener: ReachabilityListener): () => void {
+  reachabilityListeners.add(listener);
+  return () => reachabilityListeners.delete(listener);
 }
 
 // ─── CSRF (mode cookie) ───
@@ -149,6 +175,7 @@ async function send<T>(method: Method, path: string, opts: RequestOptions = {}, 
       opts.signal?.removeEventListener('abort', onAbort);
       if (opts.signal?.aborted) throw err; // annulation volontaire : on ne masque pas
       if (attempt < maxRetries) { await sleep(500 * 3 ** attempt); continue; }
+      setApiReachable(false);
       throw new ApiError(0, defaultMessage(0));
     }
     clearTimeout(timer);
@@ -158,6 +185,7 @@ async function send<T>(method: Method, path: string, opts: RequestOptions = {}, 
       await sleep(500 * 3 ** attempt);
       continue;
     }
+    setApiReachable(!RETRYABLE_STATUS.has(response.status));
 
     // Jeton CSRF expiré : on en redemande un et on rejoue la requête une seule fois.
     if (response.status === 419 && cfg.authMode === 'cookie' && !csrfRetried) {

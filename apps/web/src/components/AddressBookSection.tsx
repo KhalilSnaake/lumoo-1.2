@@ -1,11 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MapPin, Pencil, Plus, Star, Trash2 } from 'lucide-react';
-import { ApiError, MAX_SAVED_ADDRESSES, errorMessage, useAuth, type SavedAddress } from '@lumoo/core';
+import { ApiError, MAX_SAVED_ADDRESSES, apiGetDeliveryOptions, errorMessage, useAuth, type DeliveryDistrictOption, type SavedAddress } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
 import LocationPicker from './LocationPicker';
 import { ADDRESS_LABEL_SUGGESTIONS, DELIVERY_CITIES } from './DeliveryAddressPicker';
 
-type Field = 'label' | 'address' | 'city' | 'gps' | 'form';
+type Field = 'label' | 'address' | 'city' | 'district' | 'gps' | 'form';
 type Errors = Partial<Record<Field, string>>;
 
 interface Draft {
@@ -14,17 +14,18 @@ interface Draft {
   city: string;
   lat?: number | null;
   lng?: number | null;
+  districtId: number | null;
   isDefault: boolean;
 }
 
-const EMPTY: Draft = { label: '', address: '', city: '', lat: null, lng: null, isDefault: false };
+const EMPTY: Draft = { label: '', address: '', city: '', lat: null, lng: null, districtId: null, isDefault: false };
 
 const fieldClass = 'w-full rounded-xl border bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:bg-white focus:ring-2 focus:ring-green-100';
 
 function errorsFrom(err: unknown): Errors {
   const errors: Errors = {};
   if (err instanceof ApiError) {
-    const map: Record<string, Field> = { label: 'label', address: 'address', city: 'city', gps_lat: 'gps', gps_lng: 'gps' };
+    const map: Record<string, Field> = { label: 'label', address: 'address', city: 'city', delivery_district_id: 'district', gps_lat: 'gps', gps_lng: 'gps' };
     for (const [key, messages] of Object.entries(err.fieldErrors)) {
       const f = map[key];
       if (f && messages?.[0] && !errors[f]) errors[f] = messages[0];
@@ -59,11 +60,23 @@ export default function AddressBookSection() {
 
   const full = addresses.length >= MAX_SAVED_ADDRESSES;
 
+  // Quartiers livrables (seulement si les zones de livraison sont activées dans la console).
+  const [districts, setDistricts] = useState<DeliveryDistrictOption[]>([]);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    apiGetDeliveryOptions(ctrl.signal)
+      .then(o => setDistricts(o.zonesEnabled ? o.districts : []))
+      .catch(() => undefined);
+    return () => ctrl.abort();
+  }, []);
+  const districtName = (id?: number | null) => districts.find(d => d.id === id)?.name;
+  const communes = [...new Set(districts.map(d => d.commune || 'Autres quartiers'))];
+
   function open(a?: SavedAddress) {
     setErrors({});
     setConfirmDelete(null);
     if (a) {
-      setDraft({ label: a.label, address: a.address, city: a.city, lat: a.gps_lat, lng: a.gps_lng, isDefault: a.isDefault });
+      setDraft({ label: a.label, address: a.address, city: a.city, lat: a.gps_lat, lng: a.gps_lng, districtId: a.deliveryDistrictId ?? null, isDefault: a.isDefault });
       setEditing(a.id);
     } else {
       setDraft({ ...EMPTY, label: addresses.length === 0 ? 'Maison' : '' });
@@ -88,7 +101,7 @@ export default function AddressBookSection() {
     setSaving(true);
     try {
       await saveAddress(
-        { label: draft.label, address: draft.address, city: draft.city, gps_lat: draft.lat, gps_lng: draft.lng, isDefault: draft.isDefault },
+        { label: draft.label, address: draft.address, city: draft.city, gps_lat: draft.lat, gps_lng: draft.lng, deliveryDistrictId: draft.districtId, isDefault: draft.isDefault },
         editing === 'new' || editing === null ? undefined : editing,
       );
       showToast(editing === 'new' ? 'Adresse ajoutée' : 'Adresse modifiée');
@@ -153,7 +166,7 @@ export default function AddressBookSection() {
             </div>
             <p className="mt-1 break-words text-sm text-gray-800">{a.address}</p>
             <p className="flex flex-wrap items-center gap-x-2 text-sm text-gray-600">
-              <span>{a.city}</span>
+              <span>{districtName(a.deliveryDistrictId) ? `${districtName(a.deliveryDistrictId)}, ` : ''}{a.city}</span>
               {a.gps_lat != null && a.gps_lng != null && (
                 <a
                   href={`https://www.google.com/maps?q=${a.gps_lat},${a.gps_lng}`}
@@ -249,6 +262,29 @@ export default function AddressBookSection() {
             </select>
             <FieldError id="address-book-city-error" message={errors.city} />
           </div>
+
+          {districts.length > 0 && (
+            <div>
+              <label htmlFor="address-book-district" className="mb-1 block text-sm font-semibold text-gray-800">Quartier</label>
+              <select
+                id="address-book-district"
+                value={draft.districtId ?? ''}
+                onChange={e => { const v = e.target.value; setDraft(d => ({ ...d, districtId: v ? Number(v) : null })); setErrors(x => ({ ...x, district: undefined })); }}
+                aria-invalid={errors.district ? true : undefined}
+                aria-describedby={errors.district ? 'address-book-district-error' : 'address-book-district-help'}
+                className={`${fieldClass} min-h-11 ${errors.district ? 'border-red-600' : 'border-gray-300'}`}
+              >
+                <option value="">Choisir le quartier</option>
+                {communes.map(c => (
+                  <optgroup key={c} label={c}>
+                    {districts.filter(d => (d.commune || 'Autres quartiers') === c).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+              <p id="address-book-district-help" className="mt-1 text-sm text-gray-600">Il sera choisi tout seul au moment de commander.</p>
+              <FieldError id="address-book-district-error" message={errors.district} />
+            </div>
+          )}
 
           <div className="space-y-2 rounded-xl bg-green-50/60 p-3">
             <p className="text-sm font-semibold text-gray-800">Position GPS (facultatif)</p>

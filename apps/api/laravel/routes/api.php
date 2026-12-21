@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\ContactController;
 use App\Http\Controllers\Api\V1\DeliveryController;
+use App\Http\Controllers\Api\V1\DeliveryOptionsController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\OnlinePaymentController;
@@ -27,6 +28,8 @@ Route::get('/products/{id}', [CatalogController::class, 'product'])->whereNumber
 Route::get('/categories', [CatalogController::class, 'categories']);
 Route::get('/ads', [CatalogController::class, 'ads']);
 Route::get('/payment-methods', [CatalogController::class, 'paymentMethods']);
+// Livraison : quartiers, frais, créneaux et offre en cours (affichage ; POST /orders recalcule tout).
+Route::get('/delivery/options', DeliveryOptionsController::class);
 
 // Suivi : ouvert aux invités, fréquence limitée (anti devinette de numéro).
 // Passer commande exige une connexion (voir plus bas).
@@ -141,6 +144,39 @@ Route::middleware(['auth:sanctum', 'not_blocked', 'console'])->group(function ()
         Route::delete('/ads/{ad}', [Admin\AdController::class, 'destroy']);
 
         Route::patch('/payment-methods/{paymentMethod}', [Admin\PaymentMethodController::class, 'update']);
+
+        // Livraison : réglages, zones, quartiers, créneaux, jours fermés, planning.
+        Route::prefix('delivery')->group(function () {
+            Route::get('/', [Admin\DeliveryController::class, 'index']);
+            Route::put('/settings', [Admin\DeliveryController::class, 'updateSettings']);
+            Route::post('/zones', [Admin\DeliveryController::class, 'storeZone']);
+            Route::patch('/zones/{zone}', [Admin\DeliveryController::class, 'updateZone']);
+            Route::delete('/zones/{zone}', [Admin\DeliveryController::class, 'destroyZone']);
+            Route::post('/districts', [Admin\DeliveryController::class, 'storeDistrict']);
+            Route::post('/districts/assign', [Admin\DeliveryController::class, 'assignDistricts']);
+            Route::patch('/districts/{district}', [Admin\DeliveryController::class, 'updateDistrict']);
+            Route::delete('/districts/{district}', [Admin\DeliveryController::class, 'destroyDistrict']);
+            Route::post('/slots', [Admin\DeliveryController::class, 'storeSlot']);
+            Route::patch('/slots/{slot}', [Admin\DeliveryController::class, 'updateSlot']);
+            Route::delete('/slots/{slot}', [Admin\DeliveryController::class, 'destroySlot']);
+            Route::post('/closures', [Admin\DeliveryController::class, 'storeClosure']);
+            Route::delete('/closures/{closure}', [Admin\DeliveryController::class, 'destroyClosure']);
+            Route::get('/planning', [Admin\DeliveryController::class, 'planning']);
+        });
+
+        // Fournisseurs : prix d'achat, réglages des suggestions, achat de chaque commande.
+        Route::get('/suppliers', [Admin\SupplierController::class, 'index']);
+        Route::put('/suppliers/settings', [Admin\SupplierController::class, 'updateSettings']);
+        Route::post('/suppliers', [Admin\SupplierController::class, 'store']);
+        Route::patch('/suppliers/{supplier}', [Admin\SupplierController::class, 'update']);
+        Route::delete('/suppliers/{supplier}', [Admin\SupplierController::class, 'destroy']);
+        Route::get('/suppliers/{supplier}/products', [Admin\SupplierController::class, 'offers']);
+        Route::put('/suppliers/{supplier}/products/{product}', [Admin\SupplierController::class, 'saveOffer']);
+        Route::patch('/suppliers/{supplier}/products/{product}', [Admin\SupplierController::class, 'updateOffer']);
+        Route::delete('/suppliers/{supplier}/products/{product}', [Admin\SupplierController::class, 'destroyOffer']);
+        Route::get('/products/{product}/suppliers', [Admin\SupplierController::class, 'productOffers']);
+        Route::get('/orders/{id}/sourcing', [Admin\SupplierController::class, 'sourcing']);
+        Route::put('/orders/{id}/sourcing', [Admin\SupplierController::class, 'saveSourcing']);
 
         Route::get('/orders', [Admin\OrderController::class, 'index']);
         Route::get('/orders/{id}', [Admin\OrderController::class, 'show']);

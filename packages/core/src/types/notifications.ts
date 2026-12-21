@@ -18,4 +18,7 @@ export interface NotificationContextType {
   markAsRead: (id: string) => Promise<void>;
   markAllAsRead: () => Promise<void>;
   deleteNotification: (id: string) => Promise<boolean>;
+  /** Son Lumoo à chaque nouvelle notification (réglage gardé sur cet appareil). */
+  soundEnabled: boolean;
+  setSoundEnabled: (enabled: boolean) => void;
 }

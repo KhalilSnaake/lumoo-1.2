@@ -26,6 +26,8 @@ class AddressBook
             'gps_lat' => ['sometimes', 'nullable', 'numeric', 'between:-90,90'],
             'gps_lng' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
             'is_default' => ['sometimes', 'boolean'],
+            // Quartier de livraison (zones et frais, onglet Livraison de la console).
+            'delivery_district_id' => ['sometimes', 'nullable', 'integer', 'exists:delivery_districts,id'],
         ];
     }
 
@@ -157,6 +159,7 @@ class AddressBook
             'city' => $city,
             'gps_lat' => $data['gps_lat'] ?? null,
             'gps_lng' => $data['gps_lng'] ?? null,
+            'delivery_district_id' => $data['delivery_district_id'] ?? null,
         ]);
     }
 
@@ -167,7 +170,7 @@ class AddressBook
                 $address->{$field} = trim((string) ($data[$field] ?? ''));
             }
         }
-        foreach (['gps_lat', 'gps_lng'] as $field) {
+        foreach (['gps_lat', 'gps_lng', 'delivery_district_id'] as $field) {
             if (array_key_exists($field, $data)) {
                 $address->{$field} = $data[$field];
             }

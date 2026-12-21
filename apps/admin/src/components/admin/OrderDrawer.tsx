@@ -1,6 +1,6 @@
 // Fiche d'une commande, en panneau à droite de l'écran.
 import { useRef, useState, type ReactNode } from 'react';
-import { Ban, ExternalLink, FileText, MapPin, MessageCircle, Phone, Trash2, Upload, X } from 'lucide-react';
+import { Ban, ExternalLink, FileText, MapPin, MessageCircle, Pencil, Phone, Trash2, Truck, Upload, X } from 'lucide-react';
 import { apiDeleteOrder, apiDeletePaymentProof, apiGetPaymentProofUrl, apiUploadPaymentProof, errorMessage, formatPhone, paymentModeLabel } from '@lumoo/core';
 import type { Order, OrderStatus, User } from '@lumoo/core';
 import { useToast } from '../../context/ToastContext';
@@ -11,6 +11,8 @@ import CopyButton from '../CopyButton';
 import { useConfirm, useConfirmOpen } from './console';
 import { DeliveryProofBadge, nextStep, paymentLogos, paymentNames, statusFlow, statusLabels } from './shared';
 import { Button, fieldClass, fmt, fmtMoney, StatusBadge } from './ui';
+import OrderDeliveryForm from './livraison/OrderDeliveryForm';
+import OrderSourcingPanel from './fournisseurs/OrderSourcingPanel';
 
 const fullDate = (d: string) => new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Bamako' });
 
@@ -37,6 +39,7 @@ export default function OrderDrawer({ order, livreurs, busy, onClose, onStatus, 
   const confirm = useConfirm();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [editingDelivery, setEditingDelivery] = useState(false);
   const ref = useModalDialog<HTMLDivElement>(!useConfirmOpen(), onClose);
 
   const step = nextStep(order.status);
@@ -146,6 +149,12 @@ export default function OrderDrawer({ order, livreurs, busy, onClose, onStatus, 
           <Block title="Client et livraison">
             <p className="text-sm">{formatPhone(order.customerPhone)}</p>
             <p className="mt-1 text-sm">{order.address}, {order.city}</p>
+            {(order.deliveryDistrict || order.deliverySlot) && (
+              <div className="mt-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm">
+                {order.deliverySlot && <p className="flex items-center gap-2 font-bold"><Truck aria-hidden="true" className="h-4 w-4 shrink-0" />{order.deliverySlot.label}</p>}
+                {order.deliveryDistrict && <p className="mt-0.5 text-ink-soft">Quartier : <span className="font-semibold text-ink">{order.deliveryDistrict}</span>{order.deliveryZone ? ` · ${order.deliveryZone}` : ''}</p>}
+              </div>
+            )}
             <div className="mt-3 flex flex-wrap gap-2">
               <a href={whatsapp} target="_blank" rel="noopener noreferrer" className={cn(contact, 'bg-[#25D366] text-ink hover:brightness-95')}><MessageCircle aria-hidden="true" className="h-[18px] w-[18px]" /> Prévenir sur WhatsApp</a>
               <a href={`tel:${order.customerPhone}`} className={cn(contact, 'border border-line hover:bg-slate-50')}><Phone aria-hidden="true" className="h-[18px] w-[18px]" /> Appeler</a>
@@ -165,8 +174,26 @@ export default function OrderDrawer({ order, livreurs, busy, onClose, onStatus, 
                 </li>
               ))}
             </ul>
-            <p className="mt-1 flex items-center justify-between rounded-xl bg-primary-soft px-4 py-3 font-extrabold"><span>Total</span><span className="text-lg tabular-nums">{fmtMoney(order.totalPrice)}</span></p>
+            <p className="flex items-center justify-between px-1 pt-2.5 text-sm"><span>Articles</span><span className="font-bold tabular-nums">{fmtMoney(order.totalPrice)}</span></p>
+            <p className="flex items-center justify-between gap-2 px-1 py-1 text-sm">
+              <span>Livraison</span>
+              <span className="flex items-center gap-1">
+                <span className="font-bold tabular-nums">{order.deliveryFee > 0 ? fmtMoney(order.deliveryFee) : 'Offerte'}</span>
+                {!closed && (
+                  <button type="button" onClick={() => setEditingDelivery(true)} aria-label="Modifier la livraison (frais, quartier, créneau)" className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-xl px-2 text-sm font-bold text-primary hover:bg-primary-soft">
+                    <Pencil aria-hidden="true" className="h-4 w-4" />Modifier
+                  </button>
+                )}
+              </span>
+            </p>
+            <p className="mt-1 flex items-center justify-between rounded-xl bg-primary-soft px-4 py-3 font-extrabold"><span>Total à payer</span><span className="text-lg tabular-nums">{fmtMoney(order.amountDue)}</span></p>
           </Block>
+
+          {order.status !== 'annulee' && (
+            <Block title="Achat et bénéfice">
+              <OrderSourcingPanel order={order} />
+            </Block>
+          )}
 
           <Block title="Paiement">
             <p className="flex items-center gap-2 text-sm font-semibold">{paymentLogos[order.paymentMethod]} {paymentNames[order.paymentMethod]}</p>
@@ -199,6 +226,10 @@ export default function OrderDrawer({ order, livreurs, busy, onClose, onStatus, 
             <Button icon={Trash2} onClick={() => void deleteOrder()} className="text-error">Supprimer</Button>
           </div>
         </div>
+
+        {editingDelivery && (
+          <OrderDeliveryForm order={order} onClose={() => setEditingDelivery(false)} onSaved={(updated) => { setEditingDelivery(false); onChanged(updated); }} />
+        )}
 
         {step && (
           <footer className="border-t border-line p-4">

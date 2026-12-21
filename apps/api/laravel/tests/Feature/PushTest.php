@@ -94,7 +94,8 @@ class PushTest extends TestCase
         $this->assertSame('Suivi de votre commande', $messages[0]['title']);
         $this->assertSame("Votre commande {$order->id} est confirmée.", $messages[0]['body']);
         $this->assertSame(['type' => 'status_change', 'orderId' => $order->id], $messages[0]['data']);
-        $this->assertSame('default', $messages[0]['channelId']);
+        $this->assertSame('lumoo', $messages[0]['channelId']);
+        $this->assertSame('lumoo_notif.wav', $messages[0]['sound']);
     }
 
     public function test_le_livreur_et_les_admins_recoivent_aussi_leur_push(): void

@@ -85,12 +85,12 @@ export function RowAction({ icon: Icon, label, onClick, danger = false, srLabel 
       onClick={onClick}
       aria-label={srLabel}
       className={cn(
-        'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-sm font-bold transition-colors duration-150',
+        'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 text-sm font-bold transition-colors duration-150',
         danger ? 'text-error hover:bg-red-50' : 'text-primary hover:bg-primary-soft',
       )}
     >
       <Icon aria-hidden="true" className="h-4 w-4" />
-      <span>{label}</span>
+      {label && <span>{label}</span>}
     </button>
   );
 }

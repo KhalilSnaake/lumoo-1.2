@@ -786,6 +786,157 @@ Non testés le 2026-12-07 : connexion par code WhatsApp et commande sans compte 
 envoi réel impossible, et pas d'envoi vers un numéro qui pourrait appartenir à quelqu'un) ; admin (pas
 d'identifiants) ; mobile (pas de téléphone).
 
+_(recette du 2026-12-17 par l'équipe d'agents, recette faite à la main dans le navigateur — les sous-agents
+sarah/seydou tombaient en erreur réseau ; API Laravel en local sur 8091, boutique 5173, console 5174)_
+
+- [ ] 2026-12-17 — API, `GET /api/v1/auth/me` sans session (gênant) — avec `Accept: */*` (navigation de
+  page, rechargement) la réponse est un **500** `Route [login] not defined` (le middleware `auth:sanctum`
+  tente de rediriger vers une route `login` qui n'existe pas côté API) au lieu d'un 401 ; avec
+  `Accept: application/json` (client `packages/core`, qui envoie toujours cet en-tête) c'est bien un 401.
+  Conséquence vécue : à la déconnexion de la console, la page restait figée sur « Vérification de votre
+  session… » au rechargement, jusqu'à ce que l'API retrouve sa session. À corriger par Khalil : soit définir
+  une route `login`, soit remplacer le `redirect()->guest(...)` par une réponse 401 côté API.
+- [x] 2026-12-17 — Boutique, parcours visiteur complet (OK) — visite → panier → formulaire de livraison
+  (Cli Test, +223 77 00 00 03, Badalabougou, Bamako) → code WhatsApp de démo lu dans `laravel.log`
+  (272804) → paiement « Paiement à la livraison » (Moov Money bien absent, `hasMoov=false`) → confirmation :
+  commande **LUM-MXQLE7J8-89T8149V**, code de livraison **6818**. La commande apparaît dans la console
+  (Commandes : « Cli Test +223 77 00 00 03 · En attente · 30 000 FCFA · Bamako · sans livreur ») et
+  l'admin reçoit la notification « Nouvelle commande — Cli Test — 30 000 F (Bamako) ».
+- [x] 2026-12-17 — Console, séparation des rôles (OK) — la console refuse les non-admins :
+  `cli-sar@lumoo.test` (client) et `liv-sar@lumoo.test` (livreur), même mot de passe, reçoivent tous deux le
+  403 « Cet espace est réservé aux administrateurs. » L'admin passe (menu profil : Mon profil, Voir la
+  boutique, Se déconnecter).
+- [x] 2026-12-17 — Boutique, retouches demandées par le propriétaire (OK) — bannière publicitaire moins
+  haute (ratio 16/4.5 mobile, 21/5 bureau, `AdBanner.tsx`) ; barre de défilement masquée dans la fenêtre de
+  connexion (`hide-scrollbar`, `AuthDialog.tsx`) ; fond de la section « Commander chez Lumoo » passé au
+  `#e8efc1` (fait par le propriétaire lui-même).
+
+_(recette du 2026-12-21 par Sarah : créneaux et frais de livraison, fournisseurs. En local seulement
+(boutique 5173, console 5174, API 8091), Edge en 1366 et 375 px, comptes de test `@lumoo.test`. Chaque
+problème a été vu au moins deux fois, sauf mention contraire. Les captures sont dans le dossier temporaire
+de la session.)_
+
+- [x] 2026-12-21 — site (bloquant) — panier latéral et « Composer mon panier », choix du créneau. Étapes :
+  activer les créneaux dans la console, ouvrir la commande, choisir un quartier. Les pastilles de créneau
+  affichent « NaN h – NaN h », et le lecteur d'écran lit « Demain, NaN h à NaN h ». Vu en 1366 et 375, dans
+  les deux parcours. Le client ne voit pas l'heure qu'il choisit. Cause : `deliveryHour()` (`packages/core`,
+  `services/delivery.ts`) attend « 14:00 », mais reçoit `start`/`end` au format ISO
+  (« 2026-12-22T17:00:00+00:00 »). On attendait « 17 h – 19 h ». L'API renvoie déjà un `label` correct
+  (« Demain 17 h – 19 h »), et le suivi, le tableau de bord, la console et le message WhatsApp l'affichent
+  bien. Le mobile n'a pas été testé dans un navigateur, mais `delivery-choice.tsx` appelle la même fonction de
+  la même façon : il est sûrement touché aussi.
+- [x] 2026-12-21 — admin, Fournisseurs → « Prix par produit » (gênant) — étapes : ouvrir « Prix par
+  produit », passer dans « Fournisseurs et prix », changer un prix directement dans le tableau (toast « Prix
+  de … : 21 000 FCFA »), puis revenir à « Prix par produit ». Le meilleur prix, la marge et le compteur
+  « Vendus à perte » gardent l'ancienne valeur jusqu'à « Actualiser » ou un rechargement. Vu deux fois :
+  21 000 puis 26 000 (le produit, vendu à perte, ne passait pas dans le filtre). On attendait des chiffres
+  à jour. Piste : `savePrice` de `SupplierPrices.tsx` n'appelle pas `onChanged()`, alors que l'ajout et
+  l'interrupteur l'appellent.
+- [x] 2026-12-21 — admin, Fournisseurs en 375 px (gênant) — étapes : choisir un fournisseur, puis aller au
+  bloc « Prix d'achat chez … ». La liste « Produit » fait 514 px de large et le bouton « Ajouter » aussi, dans
+  un bloc de 343 px. Ils sortent de la carte, et la page glisse à gauche quand on y arrive (bord gauche des
+  cartes coupé). Cause probable : la liste prend la largeur de l'option la plus longue (« Riz Long Grain
+  Parfumé Libidor 50kg — vendu 24 000 FCFA »). On attendait des champs à la largeur de l'écran
+  (`min-w-0` / `w-full`).
+- [x] 2026-12-21 — site, tableau de bord client « Mes commandes » (gênant) — la carte d'une commande montre le
+  quartier, le créneau et le montant total (6 950 F), mais pas les frais de livraison. Vu en 1366 et 375. On
+  attendait « Livraison : 500 F » (ou « Offerte »), comme dans le suivi de commande, qui l'affiche bien.
+- [ ] 2026-12-21 — site, panier latéral (détail) — choisir un quartier et un créneau, revenir au panier, le
+  fermer, ajouter un produit, puis rouvrir et cliquer « Commander ». Le créneau est perdu (vu en 1366 et
+  375), et le quartier aussi : vide en 1366 ; en 375 il revient à celui de l'adresse enregistrée au lieu de
+  celui choisi. On attendait le choix gardé. C'est la même famille que le retour du 2026-12-05 sur l'adresse
+  effacée.
+- [x] 2026-12-21 — site, message WhatsApp de « Composer mon panier » (détail, vu une fois ; la règle du code
+  le confirme) — quand la livraison est offerte (seuil de zone atteint ou offre de lancement), le message
+  finit par « Total : 31 000 FCFA » sans rien sur la livraison. On attendait « Livraison : offerte » pour
+  que l'équipe le voie. Avec des frais, le message est complet : « Articles : 6 000 FCFA / Livraison :
+  500 FCFA / Total à payer : 6 500 FCFA ».
+- [x] 2026-12-21 — admin, Fournisseurs (détail, accessibilité) — les boutons icône seule « Modifier »,
+  « Supprimer » (liste des fournisseurs) et « Retirer » (tableau des prix) font 42 × 44 px, en 1366 comme en
+  375. On attendait au moins 44 × 44 px : `RowAction` avec `label=""` garde le `px-2.5`.
+- [x] 2026-12-21 — admin, Fournisseurs en 375 px (détail) — dans la liste, le nom et le numéro sont serrés dans
+  une colonne d'environ 110 px, à cause des 4 boutons à droite. Résultat : « Grossiste / Test A » et
+  « +223 99 99 02 / 01 » coupés sur deux lignes. Dans la fiche commande en 375, « Course estimée (1 arrêt,
+  8 km) » met « − / 1 300 FCFA » sur deux lignes, le signe moins seul. On attendait le montant sur une seule
+  ligne (`whitespace-nowrap`).
+
+_(contre-recette par Sarah, le même jour, après les corrections de Khalil. En local, Edge en 1366 et 375 px,
+pages rechargées, nouvelles données de test `@lumoo.test` supprimées ensuite. Chaque point a été vu au
+moins deux fois.)_
+
+- [x] 2026-12-21 — retest, créneaux (bloquant) — **corrigé**. Les pastilles affichent « 8 h – 10 h »,
+  « 14 h – 16 h · 2 places », « 17 h – 19 h · complet » (désactivé) ou « · 1 place ». Le lecteur d'écran lit
+  « Demain, 17 h à 19 h ». Vu dans le panier latéral (1366 et 375) et dans « Composer mon panier » (1366 et
+  375). Les places restantes ne sont pas lues par le lecteur d'écran (« 1 place » est visible seulement) :
+  c'est un détail, à garder pour plus tard.
+- [x] 2026-12-21 — retest, « Prix par produit » (gênant) — **corrigé**. Trois changements de prix faits dans
+  « Fournisseurs et prix » (A : 21 000, puis 26 000 ; B : 26 500), puis retour à l'onglet sans recharger. Le
+  meilleur prix et la marge suivent à chaque fois (22 000 → 21 000 → 23 000 → 26 000), et « Vendus à
+  perte » passe de 0 à 1, avec le produit dans le filtre.
+- [x] 2026-12-21 — retest, Fournisseurs en 375 px (gênant) — **corrigé**. Dans « Prix d'achat chez … », la
+  liste « Produit » et le bouton « Ajouter » font 301 px dans un formulaire de 341 px. Rien ne dépasse, la
+  page ne défile pas à l'horizontale et ne glisse plus quand on arrive sur le bloc.
+- [x] 2026-12-21 — retest, tableau de bord et suivi (gênant) — **corrigé**. Le tableau de bord affiche
+  « Frais de livraison : 500 F » (375) et « Frais de livraison : Offerte » (1366). Le suivi affiche
+  « Livraison : Offerte » quand la livraison est gratuite, et toujours le montant quand il y a des frais.
+- [ ] 2026-12-21 — retest, panier latéral : quartier et créneau gardés (détail) — **en partie corrigé**.
+  - Le créneau est gardé quand on ferme puis rouvre le panier (vu en 1366 et 375), et il est bien vidé
+    après une commande.
+  - Le quartier est gardé tant que le client n'a pas d'adresse enregistrée.
+  - Avec une adresse enregistrée, le quartier choisi (Faladié) revient à celui de l'adresse
+    (Badalabougou) à la réouverture. C'est le cas en 375, ce qui est accepté, mais **aussi en 1366** (vu deux
+    fois). À trancher : on accepte le même comportement sur ordinateur, ou on garde le choix du client ?
+  - L'adresse saisie à la main est toujours effacée à la réouverture : c'est le retour du 2026-12-05, encore
+    ouvert.
+- [x] 2026-12-21 — retest, message WhatsApp avec livraison offerte — **corrigé**. Avec l'offre de lancement,
+  le message finit par « Articles : 6 000 FCFA / Livraison : offerte / Total à payer : 6 000 FCFA » (375).
+  Même chose en 1366 pour Kati (31 000 FCFA).
+- [x] 2026-12-21 — retest, boutons icône seule des fournisseurs — **corrigé**. « Modifier », « Supprimer »
+  et « Retirer » font 44 × 44 px, en 1366 comme en 375.
+- [x] 2026-12-21 — retest, console en 375 px (détail) — **corrigé**.
+  - Liste des fournisseurs : le nom, le quartier et le contact, puis le numéro « +223 99 99 02 01 » sur sa
+    propre ligne ; les boutons (WhatsApp, interrupteur, crayon, corbeille) sont en dessous.
+  - « Achat et bénéfice » : « − 1 300 FCFA » et « − 2 600 FCFA » tiennent sur une seule ligne.
+- Pendant la contre-recette : aucune erreur JavaScript, et aucune réponse HTTP en erreur en dehors de la
+  connexion.
+
+Parcours OK le 2026-12-21 (1366 et 375 px, sans erreur JavaScript ni réponse HTTP en erreur, sauf les 422
+voulus) :
+- console, Livraison : zones (500 et 1 000 FCFA, offerte dès 30 000), quartiers rattachés un par un et par
+  lot, 21 créneaux créés d'un coup (capacité 2 et 1 pour avoir « X places » et « complet »), minimum
+  3 000 FCFA, seuil 50 000 FCFA, offre de lancement (aide « En cours… jusqu'au 31 décembre ») ;
+- site : quartiers groupés par commune (Commune II à VI, Environs) ; Ville limitée à « Bamako / Kati »
+  (commande et carnet d'adresses) ; « selon le quartier » tant qu'aucun quartier n'est choisi ; « 500 F CFA
+  barré + Offerte » (seuil de zone, et offre de lancement avec le bandeau « Livraison offerte jusqu'au
+  31 décembre ! ») ; « complet » désactivé et barré, « 1 place » / « 2 places » ; bouton bloqué avec un
+  message clair (« Choisissez votre quartier. », « Choisissez un créneau de livraison. », « Le minimum de
+  commande n'est pas atteint. », plus l'encart « Commande minimum : 3 000 F CFA. Ajoutez encore… ») ; un
+  créneau plein disparaît bien (capacité 1 → « complet ») ; carnet d'adresses avec le champ « Quartier »,
+  et le quartier de l'adresse enregistrée est repris tout seul à la commande ; suivi de commande avec
+  « Livraison prévue », les frais et le total ;
+- console, fiche commande : créneau, « Quartier : Badalabougou · Zone 1 : proche », frais (500 FCFA ou
+  « Offerte ») et total à payer ;
+- console, Fournisseurs : création avec quartier et GPS, prix d'achat, modification dans le tableau (marge en
+  rouge quand le prix d'achat dépasse le prix de vente), rupture (ligne grisée), actif/inactif (badge
+  « Désactivé »), suppression (refusée avec un message clair si le fournisseur a déjà servi pour une
+  commande), filtres « Sans fournisseur » et « Vendus à perte » (après rechargement), réglages coût par arrêt
+  et coût par km enregistrés (700 / 150 encore là après rechargement) ;
+- console, « Achat et bénéfice » : « Meilleur choix » marqué « Conseillé », « Le moins cher » et « Le moins
+  d'arrêts » (fusionné avec « aussi le moins d'arrêts »), chiffres cohérents (achats, marge, frais de
+  livraison payés, course, bénéfice) ; « Choisir ce plan » ; lien « Envoyer la liste » vers `wa.me/223…` du
+  fournisseur avec la liste, les prix unitaires et le total (aucun message envoyé) ; « Pas de numéro
+  WhatsApp » pour un fournisseur sans numéro ; choix à la main article par article ; avertissement « Aucun
+  fournisseur disponible pour : … » ; état vide « Aucun fournisseur n'a de prix pour ces articles » ;
+- les prix d'achat n'apparaissent jamais côté client (suivi, tableau de bord, toutes les réponses de l'API
+  lues) ni dans l'espace livreur (`/deliveries` : ni `purchase_price` ni `supplier`) ;
+- console en 375 px : focus clavier visible partout (contour de 2 px, anneau sur le champ de recherche),
+  textes en français, pas de défilement horizontal de la page (les onglets et tableaux défilent dans leur
+  bloc).
+
+Non testés le 2026-12-21 : mobile (Expo) ; « Jours fermés » et « Planning du jour » ; « Dès que possible ».
+L'API locale saturait par moments (`pm.max_children` = 5 atteint, réponses de 10 à 60 s, une fois une
+déconnexion de la console) : c'est une limite de l'environnement local, pas un bug noté ici.
+
 ---
 
 ## Mise à jour du 8 décembre 2026 (début de session, `darlie`)
@@ -1054,3 +1205,11 @@ Revue de l'état réel du dépôt par rapport à ce fichier. Constats :
   `20260613._domainkey`), question au support LWS sur l'extinction. Optionnel : supprimer la clé SMTP
   Brevo inutilisée « serveur lumoo », exclure de l'AutoSSL cPanel les domaines en échec, se déconnecter
   de la CLI Vercel.
+- **2026-12-17** — **Recette locale complète** (équipe d'agents, navigateur direct). Vérifié : parcours
+  visiteur → commande de bout en bout (commande `LUM-MXQLE7J8-89T8149V`, visible dans la console avec
+  notification admin), séparation des rôles (client et livreur refusés à la console par 403), absence de
+  Moov Money sur toute la boutique, 8 pages de la console parcourues. Retouches faites : bannière pub
+  moins haute, défilement masqué dans la fenêtre de connexion, fond de la section « Commander chez Lumoo »
+  passé au `#e8efc1`. **Un bug repéré** : `GET /api/v1/auth/me` sans session renvoie 500 (`Route [login]
+  not defined`) au lieu de 401 quand l'en-tête `Accept` n'est pas `application/json` — la console fige sur
+  « Vérification de votre session… » (noté dans « Retours de test », à corriger par Khalil).

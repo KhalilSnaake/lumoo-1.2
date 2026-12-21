@@ -69,6 +69,7 @@ export default function SupplierPrices({ supplier, onChanged }: { supplier: Supp
     try {
       replace(await apiUpdateSupplierOffer(supplier.id, offer.product_id, { purchase_price: price }));
       showToast(`Prix de ${offer.product_name} : ${fmtMoney(price)}.`);
+      onChanged(); // « Prix par produit » et ses compteurs se mettent à jour tout de suite
     } catch (err) {
       showToast(errorMessage(err, 'Le prix n’a pas pu être modifié.'), 'error');
     }
@@ -99,10 +100,10 @@ export default function SupplierPrices({ supplier, onChanged }: { supplier: Supp
 
   return (
     <Panel title={`Prix d'achat chez ${supplier.name}`}>
-      <form onSubmit={add} className="grid gap-3 border-b border-line px-5 pb-4 pt-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-end">
-        <div>
+      <form onSubmit={add} className="grid grid-cols-1 gap-3 border-b border-line px-5 pb-4 pt-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-end">
+        <div className="min-w-0">
           <label htmlFor="offer-product" className="mb-1.5 block text-sm font-bold text-ink">Produit</label>
-          <select id="offer-product" value={newProduct} onChange={(e) => setNewProduct(e.target.value)} className={cn(fieldClass, 'min-h-11 cursor-pointer')}>
+          <select id="offer-product" value={newProduct} onChange={(e) => setNewProduct(e.target.value)} className={cn(fieldClass, 'min-h-11 w-full min-w-0 cursor-pointer truncate')}>
             <option value="">Choisir un produit…</option>
             {available.map((p) => <option key={p.id} value={p.id}>{p.name} — vendu {fmtMoney(getEffectiveProductPrice(p))}</option>)}
           </select>

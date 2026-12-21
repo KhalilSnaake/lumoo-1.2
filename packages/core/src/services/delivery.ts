@@ -86,10 +86,25 @@ export function deliveryDayHeading(isoDate: string): string {
   return `${weekday} ${formatDayMonth(isoDate)}`;
 }
 
-/** « 14:00 » → « 14 h », « 14:30 » → « 14 h 30 ». */
-export function deliveryHour(hhmm: string): string {
-  const [h, m] = hhmm.split(':');
-  return `${Number(h)} h${m && m !== '00' ? ` ${m}` : ''}`;
+/**
+ * Heure lisible d'un créneau : « 14 h », « 14 h 30 ».
+ * Accepte « 14:00 » ou la date complète envoyée par l'API (« 2026-12-22T14:00:00+00:00 »).
+ * Bamako est à l'heure UTC toute l'année (pas d'heure d'été) : on lit l'heure UTC.
+ */
+export function deliveryHour(value: string): string {
+  let h: number;
+  let m: number;
+  const hhmm = /^(\d{1,2}):(\d{2})/.exec(value);
+  if (hhmm && !value.includes('T')) {
+    h = Number(hhmm[1]);
+    m = Number(hhmm[2]);
+  } else {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return value;
+    h = d.getUTCHours();
+    m = d.getUTCMinutes();
+  }
+  return `${h} h${m ? ` ${String(m).padStart(2, '0')}` : ''}`;
 }
 
 /** Créneaux regroupés par jour, dans l'ordre reçu. */

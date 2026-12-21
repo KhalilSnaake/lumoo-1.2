@@ -78,25 +78,26 @@ export default function SuppliersSection({ config, districts, onChanged, onCreat
             const wa = supplierWhatsAppUrl(s.phone, `Bonjour ${s.contact_name || s.name}, ici Lumoo.`);
             const active = s.id === selectedId;
             return (
-              <li key={s.id} className={cn('flex items-start gap-2 px-3 py-2', active && 'bg-primary-soft')}>
+              <li key={s.id} className={cn('flex flex-col gap-1 px-3 py-2 sm:flex-row sm:items-start sm:gap-2', active && 'bg-primary-soft')}>
                 <button
                   type="button"
                   onClick={() => setSelectedId(s.id)}
                   aria-pressed={active}
-                  className="min-h-11 min-w-0 flex-1 cursor-pointer rounded-xl px-2 py-1.5 text-left transition-colors duration-150 hover:bg-slate-50"
+                  className="min-h-11 w-full min-w-0 flex-1 cursor-pointer rounded-xl px-2 py-1.5 text-left transition-colors duration-150 hover:bg-slate-50"
                 >
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-ink">{s.name}</span>
                     {!s.is_active && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-ink-soft">Désactivé</span>}
                   </span>
                   <span className="mt-0.5 block text-sm text-ink-soft">
-                    {[s.district, s.contact_name, displayPhone(s.phone)].filter(Boolean).join(' · ') || 'Quartier non renseigné'}
+                    {[s.district, s.contact_name].filter(Boolean).join(' · ') || 'Quartier non renseigné'}
                   </span>
+                  {s.phone && <span className="block whitespace-nowrap text-sm tabular-nums text-ink-soft">{displayPhone(s.phone)}</span>}
                   <span className="mt-0.5 block text-sm font-semibold text-ink">
                     {s.offers_count ? `${s.offers_count} produit${s.offers_count > 1 ? 's' : ''} avec un prix` : 'Aucun prix pour l’instant'}
                   </span>
                 </button>
-                <div className="flex shrink-0 flex-wrap items-center justify-end">
+                <div className="flex shrink-0 items-center justify-end gap-0.5 border-t border-line/70 pt-1 sm:border-0 sm:pt-0">
                   {wa && (
                     <a
                       href={wa}

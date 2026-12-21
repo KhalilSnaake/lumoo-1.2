@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useAuth, useOrders, apiGetLivreurOrders, apiConfirmDelivery, apiDeleteOwnAccount, apiUploadImage, errorMessage, formatPhone, ApiError, isValidPhone } from '@lumoo/core';
+import { useAuth, useOrders, orderDeliveryFeeText, apiGetLivreurOrders, apiConfirmDelivery, apiDeleteOwnAccount, apiUploadImage, errorMessage, formatPhone, ApiError, isValidPhone } from '@lumoo/core';
 import type { Order, OrderStatus } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
 import Logo from './Logo';
@@ -650,6 +650,9 @@ const [isUploading, setIsUploading] = useState(false);
                       {/* Livraison terminée : l'API ne renvoie plus l'adresse au livreur. */}
                       <p className="text-xs text-gray-500 italic">{[order.address, order.deliveryDistrict, order.city].filter(Boolean).join(', ')}</p>
                       {order.deliverySlot?.label ? <p className="text-sm font-semibold text-gray-800">Livraison prévue : {order.deliverySlot.label}</p> : null}
+                      {orderDeliveryFeeText(order) ? (
+                        <p className="text-sm text-gray-700">Frais de livraison : <span className="font-semibold">{orderDeliveryFeeText(order)}</span></p>
+                      ) : null}
                     </div>
 
                     {/* Commande à payer en ligne, pas encore payée : le client peut (re)payer d'ici. */}

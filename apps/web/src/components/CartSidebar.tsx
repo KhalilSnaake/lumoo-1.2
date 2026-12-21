@@ -164,21 +164,43 @@ export default function CartSidebar() {
   );
 }
 
+/**
+ * Formulaire de commande en cours, gardé en mémoire pendant la visite : fermer puis rouvrir le panier
+ * ne fait rien perdre (nom, téléphone, adresse choisie ou tapée, GPS, moyen de paiement).
+ * Lié au compte : un autre compte connecté repart d'un formulaire vide. Rien n'est écrit sur le disque.
+ */
+interface CheckoutDraft {
+  userId: string | null;
+  name: string;
+  phone: string;
+  address: string;
+  city: string;
+  gps: { lat?: number; lng?: number };
+  saveNewAddress: boolean;
+  addressLabel: string;
+  paymentMethod: PaymentMethod | '';
+  paymentPhone: string;
+  picked: string | 'new' | null;
+}
+let checkoutDraft: CheckoutDraft | null = null;
+
 function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAll: () => void }) {
   const { items, totalPrice, clearCart, setIsCartOpen } = useCart();
   const { createOrder } = useOrders();
   const { user, refreshUser } = useAuth();
+  const [draft] = useState(() => (checkoutDraft && checkoutDraft.userId === (user?.id ?? null) ? checkoutDraft : null));
   const [step, setStep] = useState<'form' | 'payment' | 'success'>('form');
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [address, setAddress] = useState('');
-  const [city, setCity] = useState('');
-  const [gps, setGps] = useState<{lat?: number, lng?: number}>({});
+  const [name, setName] = useState(draft?.name ?? '');
+  const [phone, setPhone] = useState(draft?.phone ?? '');
+  const [address, setAddress] = useState(draft?.address ?? '');
+  const [city, setCity] = useState(draft?.city ?? '');
+  const [gps, setGps] = useState<{lat?: number, lng?: number}>(draft?.gps ?? {});
   // Nouvelle adresse : l'ajouter au carnet du client (coché par défaut), avec un nom facultatif.
-  const [saveNewAddress, setSaveNewAddress] = useState(true);
-  const [addressLabel, setAddressLabel] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>('');
-  const [paymentPhone, setPaymentPhone] = useState('');
+  const [saveNewAddress, setSaveNewAddress] = useState(draft?.saveNewAddress ?? true);
+  const [addressLabel, setAddressLabel] = useState(draft?.addressLabel ?? '');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>(draft?.paymentMethod ?? '');
+  const [paymentPhone, setPaymentPhone] = useState(draft?.paymentPhone ?? '');
+  const [picked, setPicked] = useState<string | 'new' | null>(draft?.picked ?? null);
   const [createdOrderId, setCreatedOrderId] = useState('');
   const [createdDeliveryCode, setCreatedDeliveryCode] = useState('');
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
@@ -189,14 +211,24 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
   const delivery = useDeliveryChoice(totalPrice);
 
   // Pré-remplir nom + téléphone depuis le profil quand l'utilisateur est connecté
+  // (l'adresse seulement au premier passage : un formulaire repris garde l'adresse du client).
   useEffect(() => {
     if (user) {
       setName(prev => prev || user.name || '');
       setPhone(prev => prev || user.phone || '');
-      setAddress(prev => prev || user.address || '');
-      setCity(prev => prev || (DELIVERY_CITIES.includes(user.city ?? '') ? user.city! : ''));
+      if (!draft) {
+        setAddress(prev => prev || user.address || '');
+        setCity(prev => prev || (DELIVERY_CITIES.includes(user.city ?? '') ? user.city! : ''));
+      }
     }
-  }, [user]);
+  }, [user, draft]);
+
+  // Formulaire gardé pour la prochaine ouverture du panier.
+  useEffect(() => {
+    checkoutDraft = {
+      userId: user?.id ?? null, name, phone, address, city, gps, saveNewAddress, addressLabel, paymentMethod, paymentPhone, picked,
+    };
+  }, [user?.id, name, phone, address, city, gps, saveNewAddress, addressLabel, paymentMethod, paymentPhone, picked]);
 
   // Méthodes de paiement configurables (admin) ; n'affiche que les activées, repli si vide.
   useEffect(() => { apiGetPaymentMethods().then(setPmConfig); }, []);
@@ -250,6 +282,7 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
         addressLabel,
         ...delivery.orderFields,
       });
+      delivery.setSlot(''); // créneau utilisé : la prochaine commande en choisira un nouveau
       if (saveNewAddress) refreshUser().catch(() => undefined);
       setCreatedOrderId(order.id);
       setCreatedDeliveryCode(order.deliveryCode);
@@ -335,6 +368,8 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
                 onSaveChange={setSaveNewAddress}
                 label={addressLabel}
                 onLabelChange={setAddressLabel}
+                initialSelected={draft?.picked ?? null}
+                onSelectedChange={setPicked}
               />
 
             <DeliveryChoiceSection idPrefix="sidebar-checkout" choice={delivery} />

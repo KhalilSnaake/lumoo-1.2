@@ -3,7 +3,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, Text, TextInput, Vie
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { ChevronLeft, MapPin, Phone, Search } from "lucide-react-native";
-import { apiTrackOrder, errorMessage, type OrderStatus, type PaymentMethod, formatPhone } from "@lumoo/core";
+import { apiTrackOrder, errorMessage, orderDeliveryFeeText, type OrderStatus, type PaymentMethod, formatPhone } from "@lumoo/core";
 import { CopyButton } from "@/components/copy-button";
 
 function formatFCFA(n: number) {
@@ -213,10 +213,10 @@ export default function SuiviScreen() {
                   </View>
                 ))}
               </View>
-              {(order.deliveryFee ?? 0) > 0 ? (
+              {orderDeliveryFeeText(order) ? (
                 <View className="flex-row justify-between py-0.5">
                   <Text className="font-body text-sm text-gray-600">Livraison</Text>
-                  <Text className="font-body-semibold text-sm text-gray-700">{formatFCFA(order.deliveryFee ?? 0)}</Text>
+                  <Text className="font-body-semibold text-sm text-gray-700">{(order.deliveryFee ?? 0) > 0 ? formatFCFA(order.deliveryFee ?? 0) : "Offerte"}</Text>
                 </View>
               ) : null}
               <View className="mt-2 flex-row justify-between border-t border-gray-100 pt-2">

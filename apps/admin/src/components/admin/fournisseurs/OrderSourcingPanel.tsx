@@ -256,21 +256,21 @@ function Figures({ figures, deliveryFee, title, className }: { figures: Sourcing
   return (
     <div className={cn('rounded-xl bg-slate-50 px-3 py-2.5 text-sm', className)}>
       {title && <p className="mb-1 font-extrabold text-ink">{title}</p>}
-      <p className={row}><span className="text-ink-soft">Achats</span><span className="tabular-nums">{fmtMoney(figures.purchase_total)}</span></p>
+      <p className={row}><span className="text-ink-soft">Achats</span><span className="shrink-0 whitespace-nowrap tabular-nums">{fmtMoney(figures.purchase_total)}</span></p>
       <p className={row}>
         <span className="text-ink-soft">Marge sur les articles</span>
-        <span className={cn('tabular-nums font-semibold', figures.margin < 0 && 'text-error')}>
+        <span className={cn('shrink-0 whitespace-nowrap tabular-nums font-semibold', figures.margin < 0 && 'text-error')}>
           {fmtMoney(figures.margin)}{figures.margin_rate != null ? ` (${fmt(figures.margin_rate)} %)` : ''}
         </span>
       </p>
-      {deliveryFee > 0 && <p className={row}><span className="text-ink-soft">Frais de livraison payés</span><span className="tabular-nums">+ {fmtMoney(deliveryFee)}</span></p>}
+      {deliveryFee > 0 && <p className={row}><span className="text-ink-soft">Frais de livraison payés</span><span className="shrink-0 whitespace-nowrap tabular-nums">+ {fmtMoney(deliveryFee)}</span></p>}
       <p className={row}>
         <span className="text-ink-soft">Course estimée ({figures.stops} arrêt{figures.stops > 1 ? 's' : ''}, {fmt(figures.distance_km)} km)</span>
-        <span className="tabular-nums">− {fmtMoney(figures.route_cost)}</span>
+        <span className="shrink-0 whitespace-nowrap tabular-nums">− {fmtMoney(figures.route_cost)}</span>
       </p>
       <p className={cn(row, 'mt-1 border-t border-line pt-1.5 font-extrabold')}>
         <span>Bénéfice estimé</span>
-        <span className={cn('tabular-nums', figures.net_margin < 0 ? 'text-error' : 'text-primary')}>{fmtMoney(figures.net_margin)}</span>
+        <span className={cn('shrink-0 whitespace-nowrap tabular-nums', figures.net_margin < 0 ? 'text-error' : 'text-primary')}>{fmtMoney(figures.net_margin)}</span>
       </p>
     </div>
   );

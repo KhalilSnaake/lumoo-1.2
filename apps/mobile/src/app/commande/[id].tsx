@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { Truck } from "lucide-react-native";
-import { useOrders, type OrderStatus, type PaymentMethod } from "@lumoo/core";
+import { orderDeliveryFeeText, useOrders, type OrderStatus, type PaymentMethod } from "@lumoo/core";
 import { CopyButton } from "@/components/copy-button";
 import { OnlinePaymentBox } from "@/components/online-payment-box";
 
@@ -140,10 +140,10 @@ export default function OrderDetailScreen() {
               <Text className="font-display text-brand">{formatFCFA(it.price * it.quantity)}</Text>
             </View>
           ))}
-          {order.deliveryFee > 0 ? (
+          {orderDeliveryFeeText(order) ? (
             <View className="flex-row items-center justify-between border-t border-gray-100 px-4 py-3">
               <Text className="font-body text-gray-500">Livraison</Text>
-              <Text className="font-body-semibold text-gray-800">{formatFCFA(order.deliveryFee)}</Text>
+              <Text className="font-body-semibold text-gray-800">{order.deliveryFee > 0 ? formatFCFA(order.deliveryFee) : "Offerte"}</Text>
             </View>
           ) : null}
           <View className="flex-row items-center justify-between border-t border-gray-100 px-4 py-3">

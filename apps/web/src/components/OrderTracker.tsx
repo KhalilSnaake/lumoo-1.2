@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { apiTrackOrder, errorMessage, formatPhone } from '@lumoo/core';
+import { apiTrackOrder, errorMessage, formatPhone, orderDeliveryFeeText } from '@lumoo/core';
 import type { OrderStatus, PaymentMethod } from '@lumoo/core';
 import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo, OnlinePayLogo } from './PaymentLogos';
 import CopyButton from './CopyButton';
@@ -248,10 +248,10 @@ export default function OrderTracker({ onClose }: { onClose: () => void }) {
                   <span className="font-bold text-gray-800">{order.deliverySlot.label}</span>
                 </div>
               )}
-              {(order.deliveryFee ?? 0) > 0 && (
-                <div className="flex justify-between text-xs">
+              {orderDeliveryFeeText(order) && (
+                <div className="flex justify-between text-sm">
                   <span className="text-gray-600">Livraison</span>
-                  <span className="font-medium text-gray-700">{formatPrice(order.deliveryFee ?? 0)} F</span>
+                  <span className="font-medium text-gray-700">{orderDeliveryFeeText(order)}</span>
                 </div>
               )}
               <div className="border-t border-gray-200 pt-2 flex justify-between">

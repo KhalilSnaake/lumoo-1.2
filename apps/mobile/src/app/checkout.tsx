@@ -151,6 +151,7 @@ export default function CheckoutScreen() {
         addressLabel,
         ...delivery.orderFields,
       });
+      delivery.setSlot(''); // créneau utilisé : la prochaine commande en choisira un nouveau
       // Adresse peut-être ajoutée au carnet : le compte est rechargé (sans bloquer la suite).
       if (saveNewAddress) refreshUser().catch(() => undefined);
       setOrderId(order.id);

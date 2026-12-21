@@ -44,6 +44,9 @@ interface Props {
   onSaveChange: (save: boolean) => void;
   label: string;
   onLabelChange: (label: string) => void;
+  /** Sélection reprise (panier fermé puis rouvert) : rien n'est réappliqué, le quartier choisi reste. */
+  initialSelected?: string | 'new' | null;
+  onSelectedChange?: (selected: string | 'new' | null) => void;
 }
 
 const fieldClass = 'w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:bg-white focus:ring-2 focus:ring-green-600';
@@ -53,9 +56,12 @@ const fieldClass = 'w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-
  * ou une nouvelle adresse, que le client peut ajouter à son carnet.
  */
 export default function DeliveryAddressPicker({
-  idPrefix, addresses, address, city, onChange, save, onSaveChange, label, onLabelChange,
+  idPrefix, addresses, address, city, onChange, save, onSaveChange, label, onLabelChange, initialSelected = null, onSelectedChange,
 }: Props) {
-  const [selected, setSelected] = useState<string | 'new' | null>(null);
+  const [selected, setSelected] = useState<string | 'new' | null>(initialSelected);
+  const selectedChangeRef = useRef(onSelectedChange);
+  selectedChangeRef.current = onSelectedChange;
+  useEffect(() => { selectedChangeRef.current?.(selected); }, [selected]);
   const newAddressRef = useRef<HTMLTextAreaElement>(null);
   const hasSaved = addresses.length > 0;
 

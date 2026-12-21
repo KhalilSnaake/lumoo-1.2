@@ -16,6 +16,10 @@ export function isDeliveryError(err: unknown): boolean {
 /** Clé d'un créneau proposé. */
 export const slotKey = (s: Pick<DeliverySlotOption, 'slotId' | 'date'>): SlotKey => `${s.slotId}|${s.date}`;
 
+// Dernier choix de la visite : fermer puis rouvrir le panier (ou passer du panier au composeur)
+// ne fait pas tout re-choisir. En mémoire seulement : un rechargement de la page repart de zéro.
+const remembered: { districtId: number | null; slot: SlotKey } = { districtId: null, slot: '' };
+
 /**
  * Choix de livraison à la commande : quartier, créneau, frais affichés.
  * Les réglages viennent de la console (onglet Livraison) ; le serveur recalcule tout à la commande.
@@ -23,8 +27,12 @@ export const slotKey = (s: Pick<DeliverySlotOption, 'slotId' | 'date'>): SlotKey
 export function useDeliveryChoice(subtotal: number, enabled = true) {
   const [options, setOptions] = useState<DeliveryOptions | null>(null);
   const [loadError, setLoadError] = useState(false);
-  const [districtId, setDistrictId] = useState<number | null>(null);
-  const [slot, setSlot] = useState<SlotKey>('');
+  const [districtId, setDistrictId] = useState<number | null>(() => remembered.districtId);
+  const [slot, setSlot] = useState<SlotKey>(() => remembered.slot);
+  useEffect(() => {
+    remembered.districtId = districtId;
+    remembered.slot = slot;
+  }, [districtId, slot]);
   const abortRef = useRef<AbortController | null>(null);
 
   const reload = useCallback(() => {

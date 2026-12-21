@@ -23,6 +23,19 @@ const price = (n: number) => n.toLocaleString('fr-FR');
 type WhatsAppOrder = Pick<Order, 'id' | 'items' | 'totalPrice'>
   & Partial<Pick<Order, 'deliveryFee' | 'amountDue' | 'deliverySlot' | 'deliveryDistrict'>>;
 
+/**
+ * Frais de livraison d'une commande, à afficher : « 1 000 F », « Offerte » (quartier ou créneau
+ * choisi mais frais à 0 : offre de lancement, seuil atteint, quartier gratuit), ou null pour une
+ * commande passée sans le module de livraison (rien à afficher).
+ */
+export function orderDeliveryFeeText(
+  order: { deliveryFee?: number | null; deliveryDistrict?: string | null; deliverySlot?: object | null },
+): string | null {
+  const fee = order.deliveryFee ?? 0;
+  if (fee > 0) return `${price(fee)} F`;
+  return order.deliveryDistrict || order.deliverySlot ? 'Offerte' : null;
+}
+
 export function orderWhatsAppMessage(order: WhatsAppOrder): string {
   const lines = order.items.map((i) => `- ${i.name} x${i.quantity}`).join('\n');
   const delivery: string[] = [];
@@ -32,7 +45,9 @@ export function orderWhatsAppMessage(order: WhatsAppOrder): string {
   const due = order.amountDue ?? order.totalPrice + fee;
   const totals = fee > 0
     ? `Articles : ${price(order.totalPrice)} FCFA\nLivraison : ${price(fee)} FCFA\nTotal à payer : ${price(due)} FCFA`
-    : `Total : ${price(due)} FCFA`;
+    : orderDeliveryFeeText(order) === 'Offerte'
+      ? `Articles : ${price(order.totalPrice)} FCFA\nLivraison : offerte\nTotal à payer : ${price(due)} FCFA`
+      : `Total : ${price(due)} FCFA`;
   const deliveryBlock = delivery.length ? `${delivery.join('\n')}\n\n` : '';
   return `Bonjour Lumoo ! Voici ma commande n° ${order.id}\n\nArticles :\n${lines}\n\n${deliveryBlock}${totals}`;
 }

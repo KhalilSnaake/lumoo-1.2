@@ -65,6 +65,28 @@ class AuthTest extends TestCase
             ->assertJsonMissingPath('data.password');
     }
 
+    public function test_un_admin_ne_peut_pas_se_connecter_depuis_l_application(): void
+    {
+        $admin = User::factory()->create(['password' => 'Motdepasse1', 'role' => User::ROLE_ADMIN]);
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $admin->email, 'password' => 'Motdepasse1', 'device_name' => 'android',
+        ])->assertForbidden()
+            ->assertJsonPath('message', "Les administrateurs se connectent depuis la console d'administration, pas depuis l'application.")
+            ->assertJsonMissingPath('token');
+
+        $this->assertSame(0, $admin->tokens()->count());
+    }
+
+    public function test_un_livreur_peut_toujours_se_connecter_depuis_l_application(): void
+    {
+        $courier = User::factory()->create(['password' => 'Motdepasse1', 'role' => User::ROLE_COURIER]);
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $courier->email, 'password' => 'Motdepasse1', 'device_name' => 'android',
+        ])->assertOk()->assertJsonStructure(['token']);
+    }
+
     public function test_mauvais_mot_de_passe_meme_message_que_compte_inexistant(): void
     {
         $user = User::factory()->create(['password' => 'Motdepasse1']);

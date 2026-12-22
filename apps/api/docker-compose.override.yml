@@ -7,6 +7,11 @@
 # Sécurité : base, Redis (sans mot de passe) et Mailpit ne sont publiés que sur 127.0.0.1,
 # donc inaccessibles depuis le Wi-Fi (café, maison partagée…). Seule l'API reste ouverte.
 services:
+  # Plus de processus PHP en local (voir docker/php/fpm-local.conf).
+  php:
+    volumes:
+      - ./docker/php/fpm-local.conf:/usr/local/etc/php-fpm.d/zz-local.conf:ro
+
   nginx:
     ports:
       # Ouvert sur tout le réseau local EXPRÈS : le téléphone de test (Expo) appelle l'API par

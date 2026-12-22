@@ -31,7 +31,10 @@ export function useApiStatus(onRecover?: () => void): ApiStatus {
   const recoverRef = useRef(onRecover);
   recoverRef.current = onRecover;
 
+  const inFlight = useRef(false);
   const retry = useCallback(async () => {
+    if (inFlight.current) return; // une seule vérification à la fois (bouton + minuterie + retour du réseau)
+    inFlight.current = true;
     setChecking(true);
     try {
       // Requête publique et légère ; son résultat met à jour la joignabilité (lib/http).
@@ -39,6 +42,7 @@ export function useApiStatus(onRecover?: () => void): ApiStatus {
     } catch {
       // toujours injoignable : le message reste affiché
     } finally {
+      inFlight.current = false;
       setChecking(false);
     }
   }, []);

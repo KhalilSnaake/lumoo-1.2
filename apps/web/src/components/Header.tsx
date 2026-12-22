@@ -104,6 +104,13 @@ export default function Header({
       </span>
     );
 
+  const notifLabel = unreadCount > 0 ? `Notifications, ${unreadCount} non lue${unreadCount > 1 ? 's' : ''}` : 'Notifications';
+  const notifBadge = unreadCount > 0 && (
+    <span aria-hidden="true" className="absolute right-1 top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand-raspberry px-1 text-[11px] font-bold tabular-nums text-white ring-2 ring-white">
+      {unreadCount > 99 ? '99+' : unreadCount}
+    </span>
+  );
+
   const iconBtn =
     'relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[12px] text-ink transition-colors duration-200 hover:bg-cream';
 
@@ -120,6 +127,8 @@ export default function Header({
           <button type="button" onClick={() => setMenuOpen(true)} aria-label="Ouvrir le menu" aria-expanded={menuOpen} className={cn(iconBtn, 'lg:hidden')}>
             <Menu aria-hidden="true" className="h-6 w-6" />
           </button>
+          {/* Client connecté : cloche + panier à droite, on équilibre à gauche pour garder le logo centré */}
+          {isLoggedIn && isSimpleUser && <span aria-hidden="true" className="h-11 w-11 shrink-0 lg:hidden" />}
 
           {/* Logo : centré sur mobile */}
           <a
@@ -166,15 +175,11 @@ export default function Header({
               <button
                 type="button"
                 onClick={() => setShowNotifMenu(true)}
-                aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} non lue${unreadCount > 1 ? 's' : ''}` : 'Notifications'}
+                aria-label={notifLabel}
                 className={iconBtn}
               >
                 <Bell aria-hidden="true" className="h-5 w-5" />
-                {unreadCount > 0 && (
-                  <span aria-hidden="true" className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-raspberry px-1 text-[10px] font-bold text-white">
-                    {unreadCount}
-                  </span>
-                )}
+                {notifBadge}
               </button>
             )}
 
@@ -257,14 +262,20 @@ export default function Header({
             )}
           </nav>
 
+          {/* Notifications (mobile) : bien visibles à droite du logo, pas cachées dans le menu */}
+          {isLoggedIn && (
+            <button type="button" onClick={() => setShowNotifMenu(true)} aria-label={notifLabel} className={cn(iconBtn, 'lg:hidden')}>
+              <Bell aria-hidden="true" className="h-6 w-6" />
+              {notifBadge}
+            </button>
+          )}
+
           {/* Panier (mobile) */}
-          {isSimpleUser ? (
+          {isSimpleUser && (
             <button type="button" onClick={() => setIsCartOpen(true)} aria-label={cartLabel} className={cn(iconBtn, 'bg-primary text-white hover:bg-primary-hover lg:hidden')}>
               <ShoppingCart aria-hidden="true" className="h-6 w-6" />
               {countBadge('absolute -right-1.5 -top-1.5 ring-2 ring-white')}
             </button>
-          ) : (
-            <span aria-hidden="true" className="h-11 w-11 lg:hidden" />
           )}
         </div>
       </header>

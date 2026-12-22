@@ -112,7 +112,7 @@ export default function CheckoutScreen() {
   const [copied, setCopied] = useState<"id" | "code" | null>(null);
   const [pmConfig, setPmConfig] = useState<PaymentMethodConfig[]>([]);
   // Quartier, créneau et frais (réglés dans la console, onglet Livraison).
-  const delivery = useDeliveryChoice(totalPrice);
+  const delivery = useDeliveryChoice(totalPrice, true, user?.id ?? null);
   // Commande refusée pour la livraison (créneau complet entre-temps…) : message près du choix.
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
 

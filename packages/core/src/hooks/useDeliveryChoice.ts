@@ -18,21 +18,31 @@ export const slotKey = (s: Pick<DeliverySlotOption, 'slotId' | 'date'>): SlotKey
 
 // Dernier choix de la visite : fermer puis rouvrir le panier (ou passer du panier au composeur)
 // ne fait pas tout re-choisir. En mémoire seulement : un rechargement de la page repart de zéro.
-const remembered: { districtId: number | null; slot: SlotKey } = { districtId: null, slot: '' };
+// Lié au compte connecté (ownerId) : un autre compte sur le même appareil repart d'un choix vide.
+const remembered: { ownerId: string | null; districtId: number | null; slot: SlotKey } = { ownerId: null, districtId: null, slot: '' };
 
 /**
  * Choix de livraison à la commande : quartier, créneau, frais affichés.
  * Les réglages viennent de la console (onglet Livraison) ; le serveur recalcule tout à la commande.
  */
-export function useDeliveryChoice(subtotal: number, enabled = true) {
+export function useDeliveryChoice(subtotal: number, enabled = true, ownerId: string | null = null) {
   const [options, setOptions] = useState<DeliveryOptions | null>(null);
   const [loadError, setLoadError] = useState(false);
-  const [districtId, setDistrictId] = useState<number | null>(() => remembered.districtId);
-  const [slot, setSlot] = useState<SlotKey>(() => remembered.slot);
+  const sameOwner = remembered.ownerId === ownerId;
+  const [districtId, setDistrictId] = useState<number | null>(() => (sameOwner ? remembered.districtId : null));
+  const [slot, setSlot] = useState<SlotKey>(() => (sameOwner ? remembered.slot : ''));
+  // Changement de compte pendant que l'écran est ouvert : on repart d'un choix vide.
+  const ownerRef = useRef(ownerId);
   useEffect(() => {
-    remembered.districtId = districtId;
-    remembered.slot = slot;
-  }, [districtId, slot]);
+    if (ownerRef.current !== ownerId) {
+      ownerRef.current = ownerId;
+      setDistrictId(null);
+      setSlot('');
+      Object.assign(remembered, { ownerId, districtId: null, slot: '' });
+      return;
+    }
+    Object.assign(remembered, { ownerId, districtId, slot });
+  }, [ownerId, districtId, slot]);
   const abortRef = useRef<AbortController | null>(null);
 
   const reload = useCallback(() => {

@@ -157,7 +157,8 @@ async function send<T>(method: Method, path: string, opts: RequestOptions = {}, 
 
   for (let attempt = 0; ; attempt++) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), cfg.timeoutMs);
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, cfg.timeoutMs);
     const onAbort = () => controller.abort();
     opts.signal?.addEventListener('abort', onAbort);
 
@@ -174,7 +175,9 @@ async function send<T>(method: Method, path: string, opts: RequestOptions = {}, 
       clearTimeout(timer);
       opts.signal?.removeEventListener('abort', onAbort);
       if (opts.signal?.aborted) throw err; // annulation volontaire : on ne masque pas
-      if (attempt < maxRetries) { await sleep(500 * 3 ** attempt); continue; }
+      // Pas de nouvel essai après un délai dépassé : le serveur est déjà surchargé, renvoyer la même
+      // demande ne ferait qu'allonger sa file. On réessaie seulement une coupure réseau franche.
+      if (attempt < maxRetries && !timedOut) { await sleep(500 * 3 ** attempt); continue; }
       setApiReachable(false);
       throw new ApiError(0, defaultMessage(0));
     }

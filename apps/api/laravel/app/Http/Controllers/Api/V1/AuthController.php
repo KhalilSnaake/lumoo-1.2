@@ -542,8 +542,14 @@ class AuthController extends Controller
 
     private function startSession(Request $request, User $user, int $status = 200): JsonResponse
     {
+        // Application mobile (jeton : device_name) : réservée aux clients et aux livreurs.
+        // L'administration se fait uniquement dans la console, jamais depuis un téléphone.
+        if ($request->filled('device_name') && $user->isAdmin()) {
+            abort(403, "Les administrateurs se connectent depuis la console d'administration, pas depuis l'application.");
+        }
+
         // Navigateur : un administrateur n'ouvre de session que dans la console, et la console n'accepte
-        // que lui. (L'application mobile, elle, demande un jeton : device_name.)
+        // que lui.
         if (! $request->filled('device_name') && AdminConsole::enforced() && $user->isAdmin() !== AdminConsole::isRequest($request)) {
             abort(403, $user->isAdmin()
                 ? "Les administrateurs se connectent depuis la console d'administration."

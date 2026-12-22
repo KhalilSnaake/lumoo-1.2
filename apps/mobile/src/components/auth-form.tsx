@@ -39,8 +39,9 @@ const CARD_SHADOW = {
  * Connexion à Lumoo, comme sur le site :
  * - Clients : uniquement le numéro de téléphone et un code reçu sur WhatsApp. Un numéro nouveau
  *   crée le compte ; le nom est demandé juste après (ClientNameModal).
- * - Équipe (admins et livreurs) : identifiant + mot de passe, derrière le lien « Espace équipe ».
- *   L'API refuse la connexion par code à ces comptes.
+ * - Livreurs : identifiant + mot de passe, derrière le lien « Espace livreur ».
+ *   Les administrateurs n'utilisent pas l'appli : l'API leur refuse la connexion ici (console seulement).
+ *   L'API refuse aussi la connexion par code aux comptes livreur.
  */
 export function AuthForm() {
   const { login, loginWithPhoneCode } = useAuth();
@@ -194,7 +195,7 @@ export function AuthForm() {
             />
             <View className="items-center border-t border-gray-100 pt-3">
               <LinkButton
-                label="Espace équipe (admins et livreurs)"
+                label="Espace livreur"
                 icon={<UserCog size={18} color="#4B5563" />}
                 onPress={() => goTo("team")}
               />
@@ -205,8 +206,8 @@ export function AuthForm() {
         {mode === "team" ? (
           <View>
             <View className="mb-4">
-              <Text accessibilityRole="header" className="font-display text-xl text-gray-900">Espace équipe</Text>
-              <Text className="mt-1 font-body text-sm text-gray-600">Réservé aux administrateurs et aux livreurs.</Text>
+              <Text accessibilityRole="header" className="font-display text-xl text-gray-900">Espace livreur</Text>
+              <Text className="mt-1 font-body text-sm text-gray-600">Réservé aux livreurs Lumoo.</Text>
             </View>
             <Field
               label="E-mail ou numéro de téléphone"

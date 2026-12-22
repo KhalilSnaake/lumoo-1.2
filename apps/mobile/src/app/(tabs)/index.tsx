@@ -11,6 +11,7 @@ import {
 import { Search, X } from "lucide-react-native";
 import { ProductCard } from "@/components/product-card";
 import { HomeBanner } from "@/components/ad-banner";
+import { HomeHero } from "@/components/home-hero";
 import { OfflineNotice } from "@/components/offline-notice";
 import { ProductGridSkeleton } from "@/components/skeleton";
 import { useProductList } from "@/hooks/use-product-list";
@@ -83,9 +84,11 @@ export default function AccueilScreen() {
                 </View>
               ) : (
                 <View className="px-2 pt-4">
-                  <HomeBanner />
-                  <Text className="mt-4 font-display text-2xl text-gray-900">Bienvenue</Text>
-                  <Text className="mt-1 font-body text-gray-500">Découvrez tous nos produits</Text>
+                  <HomeHero />
+                  <View className="mt-4">
+                    <HomeBanner />
+                  </View>
+                  <Text className="mt-4 font-display text-2xl text-gray-900">Nos produits</Text>
                 </View>
               )}
             </>

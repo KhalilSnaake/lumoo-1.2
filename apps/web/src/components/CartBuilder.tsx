@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   useCart,
   useOrders,
@@ -53,6 +53,15 @@ export default function CartBuilder() {
   // Nouvelle adresse : l'ajouter au carnet du client (coché par défaut), avec un nom facultatif.
   const [saveNewAddress, setSaveNewAddress] = useState(true);
   const [addressLabel, setAddressLabel] = useState('');
+  // Adresse choisie (enregistrée ou « nouvelle ») : gardée quand on ferme puis rouvre le composeur,
+  // sinon l'adresse par défaut serait réappliquée et écraserait le quartier choisi.
+  const [picked, setPicked] = useState<string | 'new' | null>(null);
+  const pickedOwnerRef = useRef(user?.id ?? null);
+  useEffect(() => {
+    if (pickedOwnerRef.current === (user?.id ?? null)) return;
+    pickedOwnerRef.current = user?.id ?? null;
+    setPicked(null);
+  }, [user?.id]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>('');
   const [paymentStarted, setPaymentStarted] = useState(false);
   const [paymentPhone, setPaymentPhone] = useState('');
@@ -452,6 +461,8 @@ export default function CartBuilder() {
                 onSaveChange={setSaveNewAddress}
                 label={addressLabel}
                 onLabelChange={setAddressLabel}
+                initialSelected={picked}
+                onSelectedChange={setPicked}
               />
 
               <DeliveryChoiceSection idPrefix="checkout" choice={delivery} />

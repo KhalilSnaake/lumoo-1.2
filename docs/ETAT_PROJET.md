@@ -935,7 +935,7 @@ moins deux fois.)_
     - Une adresse enregistrée choisie pour la première fois applique son quartier (Kati) et son GPS.
     - « Composer mon panier » : quartier, frais (500 F en zone 1, 1 000 F en zone 2), créneau et commande OK.
     - Reste un point : le créneau passe d'un compte à l'autre (nouvelle entrée ci-dessous).
-- [ ] 2026-12-22 — site, panier latéral (mineur) — sur le même appareil, le client A choisit un créneau
+- [x] 2026-12-22 — site, panier latéral (mineur) — sur le même appareil, le client A choisit un créneau
   (ex. « Aujourd'hui, 17 h à 19 h »), ferme le panier, se déconnecte ; le client B se connecte et ouvre le
   formulaire de commande : le créneau du client A est déjà sélectionné (vu 3 fois, en 1366 et en 375).
   L'adresse, le quartier et le nom sont bien ceux du client B. On attendait un créneau vide pour un autre
@@ -944,6 +944,24 @@ moins deux fois.)_
   → **Corrigé par Khalil, à revérifier par Sarah** (2026-12-22) : le quartier et le créneau mémorisés sont
   liés au compte connecté (site : panier latéral et « Composer mon panier » ; appli : commande). Un autre
   compte, ou un changement de compte écran ouvert, repart d'un choix vide.
+  → **Confirmé corrigé** (contre-recette de Sarah, 2026-12-22, commit `a5be2f1`, en local, 1366 et 375 ;
+  vérifié sur le site seulement, pas sur l'appli).
+  - Panier latéral : A choisit Faladié et un créneau, puis se déconnecte. B se connecte : le quartier est celui
+    de son adresse par défaut (Lafiabougou) et aucun créneau n'est choisi.
+  - « Composer mon panier », même enchaînement : B arrive sans quartier ni créneau.
+  - Invité qui choisit Faladié et un créneau, puis se connecte : panier latéral et composeur repartent avec
+    le quartier de son adresse par défaut et sans créneau (voulu).
+  - Non-régression : même compte, fermer puis rouvrir garde le quartier et le créneau ; invité aussi
+    (nom, téléphone, adresse, quartier, créneau) ; après une commande le créneau est vidé ; F5 repart à zéro.
+  - Aucune erreur JavaScript.
+- [ ] 2026-12-22 — site, « Composer mon panier » (détail) — client avec une adresse enregistrée : choisir un
+  autre quartier que celui de l'adresse (ex. Faladié) et un créneau, fermer le composeur puis le rouvrir
+  jusqu'au formulaire. Le créneau est gardé, mais le quartier revient à celui de l'adresse par défaut
+  (Badalabougou), vu 2 fois (1366 et 375). On attendait le quartier choisi, comme dans le panier latéral
+  depuis `1a57f68`. Dans le code, le composeur ne passe pas `initialSelected` à `DeliveryAddressPicker`, qui
+  réapplique donc l'adresse par défaut à chaque ouverture. Pas une régression de `a5be2f1`.
+  → **Corrigé par Khalil, à revérifier par Sarah** (2026-12-22) : le composeur garde l'adresse choisie
+  (`initialSelected` / `onSelectedChange`), remise à zéro si le compte change.
 - [x] 2026-12-22 — site, panier de base (retest, 1366 et 375, invité) — **OK**. Ajout de 2 produits (pastille
   « 2 »), + et − sur les quantités (total de ligne, sous-total, « Total des articles » et bouton « Commander »
   justes : 28 000 → 76 000 → 52 000 F), panier gardé après F5. Récapitulatif du formulaire : « Livraison : selon

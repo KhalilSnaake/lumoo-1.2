@@ -28,14 +28,22 @@ interface Props {
   onSaveChange: (save: boolean) => void;
   label: string;
   onLabelChange: (label: string) => void;
+  /** Sélection reprise (retour sur l'écran de commande) : rien n'est réappliqué, le quartier choisi reste. */
+  initialSelected?: string | null;
+  onSelectedChange?: (selected: string | null) => void;
 }
 
 /**
  * Choix de l'adresse de livraison à la commande : une des adresses enregistrées (cartes radio),
  * ou une nouvelle adresse, que le client peut ajouter à son carnet. Même logique que le site.
  */
-export function DeliveryAddressPicker({ addresses, address, city, onChange, save, onSaveChange, label, onLabelChange }: Props) {
-  const [selected, setSelected] = useState<string | null>(null);
+export function DeliveryAddressPicker({
+  addresses, address, city, onChange, save, onSaveChange, label, onLabelChange, initialSelected = null, onSelectedChange,
+}: Props) {
+  const [selected, setSelected] = useState<string | null>(initialSelected);
+  const selectedChangeRef = useRef(onSelectedChange);
+  selectedChangeRef.current = onSelectedChange;
+  useEffect(() => { selectedChangeRef.current?.(selected); }, [selected]);
   const newAddressRef = useRef<TextInput>(null);
   const hasSaved = addresses.length > 0;
 

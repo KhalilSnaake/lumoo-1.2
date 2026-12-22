@@ -26,6 +26,7 @@ import {
 import { mobileStorage } from "../lib/storage";
 import { API_URL } from "../lib/env";
 import { WhatsAppButton } from "@/components/WhatsAppButton";
+import { ServerStatusBanner } from "@/components/server-status-banner";
 import { CreateAccountModal } from "@/components/create-account-modal";
 import { ClientNameModal } from "@/components/client-name-modal";
 import { ToastProvider } from "@/context/ToastContext";
@@ -191,6 +192,7 @@ export default function RootLayout() {
               </Stack>
               <PushRegistrar />
               <WhatsAppButton />
+              <ServerStatusBanner />
               <CreateAccountModal />
               <ClientNameModal />
               <StatusBar style="dark" />

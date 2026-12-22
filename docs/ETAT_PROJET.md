@@ -739,6 +739,9 @@ _(retest par Sarah des corrections ci-dessus, Edge en 1366 et 375 px, chaque poi
   paiement » reste grisé jusqu'à les ressaisir — on attendait le formulaire gardé, comme dans « Créer mon panier ».
   → **Corrigé, à revérifier** (Khalil, 2026-12-21, commit `1a57f68`, en ligne) : tout le formulaire du panier
   latéral est gardé pendant la visite. À revérifier par Sarah.
+  → Contre-recette du 2026-12-21 **pas faite** (2 tentatives, la 2e après le redémarrage de php et nginx) :
+  l'API locale devient injoignable dès qu'une page la charge dans le navigateur. Toujours
+  à revérifier (voir le retest du 2026-12-21 sur le panier latéral).
 - [ ] 2026-12-05 — site / API, commandes (mineur) — le numéro du client n'est pas enregistré au même format selon
   le parcours : « +223 70000011 » (avec espace) pour une commande passée par « Créer mon panier », « +22370000013 »
   pour une commande passée par le panier latéral (vu sur 2 commandes de chaque). L'affichage est correct grâce à
@@ -920,6 +923,14 @@ moins deux fois.)_
     fois). À trancher : on accepte le même comportement sur ordinateur, ou on garde le choix du client ?
   - L'adresse saisie à la main est toujours effacée à la réouverture : c'est le retour du 2026-12-05, encore
     ouvert.
+  - **Contre-recette du commit `1a57f68` : pas faite** (Sarah, 2026-12-21, en local). L'API locale ne
+    répondait plus au navigateur : connexion « Impossible de joindre Lumoo », requêtes abandonnées
+    au bout d'environ 20 s (499/504 dans nginx), 5 essais en 40 min. C'est un problème de l'environnement de
+    test, pas un bug du site. Ce retour et celui du 2026-12-05 restent **à revérifier**.
+    2e essai le même soir, après le redémarrage de php et nginx : l'API répondait en 0,3 s à vide. Dès le
+    chargement de l'accueil dans le navigateur, elle est remontée à 18–40 s : connexion abandonnée (499),
+    `/categories` et `/products` aussi. Essai arrêté au bout de 5 min. À regarder : l'API locale
+    s'effondre sous la charge d'une seule page (une dizaine d'appels en même temps).
 - [x] 2026-12-21 — retest, message WhatsApp avec livraison offerte — **corrigé**. Avec l'offre de lancement,
   le message finit par « Articles : 6 000 FCFA / Livraison : offerte / Total à payer : 6 000 FCFA » (375).
   Même chose en 1366 pour Kati (31 000 FCFA).

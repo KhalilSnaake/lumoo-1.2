@@ -64,23 +64,45 @@ async function runHostedPayment(payUrl: string, orderId: string, amount: number)
 const STEP_ORDER: Step[] = ["livraison", "paiement", "confirmation"];
 const TITLES: Record<Step, string> = { livraison: "Livraison", paiement: "Paiement", confirmation: "Confirmation" };
 
+/**
+ * Formulaire de commande en cours, gardé en mémoire tant que l'appli est ouverte : revenir au panier
+ * puis rouvrir la commande ne fait rien perdre (nom, téléphone, adresse choisie ou tapée, GPS,
+ * paiement). Lié au compte : un autre compte repart d'un formulaire vide. Rien n'est écrit sur le téléphone.
+ */
+interface CheckoutDraft {
+  userId: string | null;
+  name: string;
+  phone: string;
+  address: string;
+  city: string;
+  gps: { lat?: number; lng?: number };
+  saveNewAddress: boolean;
+  addressLabel: string;
+  paymentMethod: PaymentMethod | "";
+  paymentPhone: string;
+  picked: string | null;
+}
+let checkoutDraft: CheckoutDraft | null = null;
+
 export default function CheckoutScreen() {
   const insets = useSafeAreaInsets();
   const { items, totalPrice, clearCart } = useCart();
   const { createOrder } = useOrders();
   const { user, refreshUser } = useAuth();
 
+  const [draft] = useState(() => (checkoutDraft && checkoutDraft.userId === (user?.id ?? null) ? checkoutDraft : null));
   const [step, setStep] = useState<Step>("livraison");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [city, setCity] = useState("");
-  const [gps, setGps] = useState<{ lat?: number; lng?: number }>({});
+  const [name, setName] = useState(draft?.name ?? "");
+  const [phone, setPhone] = useState(draft?.phone ?? "");
+  const [address, setAddress] = useState(draft?.address ?? "");
+  const [city, setCity] = useState(draft?.city ?? "");
+  const [gps, setGps] = useState<{ lat?: number; lng?: number }>(draft?.gps ?? {});
   // Nouvelle adresse : l'ajouter au carnet du client (coché par défaut), avec un nom facultatif.
-  const [saveNewAddress, setSaveNewAddress] = useState(true);
-  const [addressLabel, setAddressLabel] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">("");
-  const [paymentPhone, setPaymentPhone] = useState("");
+  const [saveNewAddress, setSaveNewAddress] = useState(draft?.saveNewAddress ?? true);
+  const [addressLabel, setAddressLabel] = useState(draft?.addressLabel ?? "");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">(draft?.paymentMethod ?? "");
+  const [paymentPhone, setPaymentPhone] = useState(draft?.paymentPhone ?? "");
+  const [picked, setPicked] = useState<string | null>(draft?.picked ?? null);
   const [orderId, setOrderId] = useState("");
   const [deliveryCode, setDeliveryCode] = useState("");
   // Commande renvoyée par l'API (articles et total calculés par le serveur) : source du message WhatsApp.
@@ -95,14 +117,24 @@ export default function CheckoutScreen() {
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
 
   // Pré-remplir nom + téléphone depuis le profil quand l'utilisateur est connecté
+  // (l'adresse seulement au premier passage : un formulaire repris garde l'adresse du client).
   useEffect(() => {
     if (user) {
       setName((prev) => prev || user.name || "");
       setPhone((prev) => prev || user.phone || "");
-      setAddress((prev) => prev || user.address || "");
-      setCity((prev) => prev || ((CITIES as readonly string[]).includes(user.city ?? "") ? user.city ?? "" : ""));
+      if (!draft) {
+        setAddress((prev) => prev || user.address || "");
+        setCity((prev) => prev || ((CITIES as readonly string[]).includes(user.city ?? "") ? user.city ?? "" : ""));
+      }
     }
-  }, [user]);
+  }, [user, draft]);
+
+  // Formulaire gardé pour la prochaine ouverture de l'écran de commande.
+  useEffect(() => {
+    checkoutDraft = {
+      userId: user?.id ?? null, name, phone, address, city, gps, saveNewAddress, addressLabel, paymentMethod, paymentPhone, picked,
+    };
+  }, [user?.id, name, phone, address, city, gps, saveNewAddress, addressLabel, paymentMethod, paymentPhone, picked]);
 
   // Méthodes de paiement : config admin (n'affiche que les `enabled`), repli sur PM_DEFAULT.
   useEffect(() => {
@@ -251,6 +283,8 @@ export default function CheckoutScreen() {
               onSaveChange={setSaveNewAddress}
               label={addressLabel}
               onLabelChange={setAddressLabel}
+              initialSelected={draft?.picked ?? null}
+              onSelectedChange={setPicked}
             />
             <DeliveryChoiceSection choice={delivery} />
             <View>

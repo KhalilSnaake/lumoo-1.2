@@ -739,9 +739,8 @@ _(retest par Sarah des corrections ci-dessus, Edge en 1366 et 375 px, chaque poi
   paiement » reste grisé jusqu'à les ressaisir — on attendait le formulaire gardé, comme dans « Créer mon panier ».
   → **Corrigé, à revérifier** (Khalil, 2026-12-21, commit `1a57f68`, en ligne) : tout le formulaire du panier
   latéral est gardé pendant la visite. À revérifier par Sarah.
-  → Contre-recette du 2026-12-21 **pas faite** (2 tentatives, la 2e après le redémarrage de php et nginx) :
-  l'API locale devient injoignable dès qu'une page la charge dans le navigateur. Toujours
-  à revérifier (voir le retest du 2026-12-21 sur le panier latéral).
+  → **Confirmé corrigé** (contre-recette de Sarah, 2026-12-22, en local, 1366 et 375) : nouvelle adresse
+  tapée, ville, GPS et paiement « à la livraison » sont toujours là après fermeture et réouverture du panier.
 - [ ] 2026-12-05 — site / API, commandes (mineur) — le numéro du client n'est pas enregistré au même format selon
   le parcours : « +223 70000011 » (avec espace) pour une commande passée par « Créer mon panier », « +22370000013 »
   pour une commande passée par le panier latéral (vu sur 2 commandes de chaque). L'affichage est correct grâce à
@@ -910,7 +909,8 @@ moins deux fois.)_
 - [x] 2026-12-21 — retest, tableau de bord et suivi (gênant) — **corrigé**. Le tableau de bord affiche
   « Frais de livraison : 500 F » (375) et « Frais de livraison : Offerte » (1366). Le suivi affiche
   « Livraison : Offerte » quand la livraison est gratuite, et toujours le montant quand il y a des frais.
-- [x] 2026-12-21 — retest, panier latéral : quartier et créneau gardés (détail) — **en partie corrigé**.
+- [x] 2026-12-21 — retest, panier latéral : quartier et créneau gardés (détail) — **en partie corrigé**, puis
+  **confirmé corrigé** le 2026-12-22 (voir la fin de cette entrée).
   → **Corrigé ensuite par Khalil, à revérifier par Sarah** (2026-12-21, commit `1a57f68`, en ligne) : tout
   le formulaire du panier latéral est gardé pendant la visite (adresse choisie ou tapée, GPS, quartier,
   créneau, paiement). Cela règle aussi l'adresse effacée (retour du 2026-12-05) et la question
@@ -923,14 +923,35 @@ moins deux fois.)_
     fois). À trancher : on accepte le même comportement sur ordinateur, ou on garde le choix du client ?
   - L'adresse saisie à la main est toujours effacée à la réouverture : c'est le retour du 2026-12-05, encore
     ouvert.
-  - **Contre-recette du commit `1a57f68` : pas faite** (Sarah, 2026-12-21, en local). L'API locale ne
-    répondait plus au navigateur : connexion « Impossible de joindre Lumoo », requêtes abandonnées
-    au bout d'environ 20 s (499/504 dans nginx), 5 essais en 40 min. C'est un problème de l'environnement de
-    test, pas un bug du site. Ce retour et celui du 2026-12-05 restent **à revérifier**.
-    2e essai le même soir, après le redémarrage de php et nginx : l'API répondait en 0,3 s à vide. Dès le
-    chargement de l'accueil dans le navigateur, elle est remontée à 18–40 s : connexion abandonnée (499),
-    `/categories` et `/products` aussi. Essai arrêté au bout de 5 min. À regarder : l'API locale
-    s'effondre sous la charge d'une seule page (une dizaine d'appels en même temps).
+  - **Contre-recette du commit `1a57f68` : confirmé corrigé** (Sarah, 2026-12-22, en local, 1366 et 375,
+    API à 16 workers). Le 2026-12-21, elle n'avait pas pu être faite : l'API locale tombait dès qu'une page
+    se chargeait.
+    - Adresse enregistrée « Bureau » + autre quartier (Faladié) + créneau : les trois sont gardés à la
+      réouverture. Le quartier ne revient plus à celui de l'adresse, la question « 1366 / 375 » est réglée.
+    - Nouvelle adresse tapée, ville, GPS et moyen de paiement : gardés.
+    - Invité (nom, téléphone, adresse, ville, quartier, créneau) : gardés.
+    - F5 : le quartier repart de l'adresse par défaut et le créneau est vide (voulu).
+    - Après une commande : le créneau est vidé, le reste est gardé.
+    - Une adresse enregistrée choisie pour la première fois applique son quartier (Kati) et son GPS.
+    - « Composer mon panier » : quartier, frais (500 F en zone 1, 1 000 F en zone 2), créneau et commande OK.
+    - Reste un point : le créneau passe d'un compte à l'autre (nouvelle entrée ci-dessous).
+- [ ] 2026-12-22 — site, panier latéral (mineur) — sur le même appareil, le client A choisit un créneau
+  (ex. « Aujourd'hui, 17 h à 19 h »), ferme le panier, se déconnecte ; le client B se connecte et ouvre le
+  formulaire de commande : le créneau du client A est déjà sélectionné (vu 3 fois, en 1366 et en 375).
+  L'adresse, le quartier et le nom sont bien ceux du client B. On attendait un créneau vide pour un autre
+  compte. Le quartier et le créneau mémorisés dans `useDeliveryChoice` (`packages/core`) ne sont pas liés au
+  compte connecté, alors que le reste du formulaire l'est.
+  → **Corrigé par Khalil, à revérifier par Sarah** (2026-12-22) : le quartier et le créneau mémorisés sont
+  liés au compte connecté (site : panier latéral et « Composer mon panier » ; appli : commande). Un autre
+  compte, ou un changement de compte écran ouvert, repart d'un choix vide.
+- [x] 2026-12-22 — site, panier de base (retest, 1366 et 375, invité) — **OK**. Ajout de 2 produits (pastille
+  « 2 »), + et − sur les quantités (total de ligne, sous-total, « Total des articles » et bouton « Commander »
+  justes : 28 000 → 76 000 → 52 000 F), panier gardé après F5. Récapitulatif du formulaire : « Livraison : selon
+  le quartier », puis 500 F à Badalabougou (52 500 F), puis Faladié « Offerte » au-delà de 30 000 F (52 000 F).
+  Retrait d'un article, puis du dernier : panier vide (« Voir les produits »), toujours vide après F5. Pas de
+  bouton « Vider le panier » : on retire les articles un par un (constat, pas un bug). Un invité ne peut pas
+  passer au paiement sans le code WhatsApp de vérification du numéro : c'est voulu, et je n'ai pas demandé de
+  code. Pas d'erreur JavaScript ni de réponse HTTP en erreur (hors `/auth/me` en invité).
 - [x] 2026-12-21 — retest, message WhatsApp avec livraison offerte — **corrigé**. Avec l'offre de lancement,
   le message finit par « Articles : 6 000 FCFA / Livraison : offerte / Total à payer : 6 000 FCFA » (375).
   Même chose en 1366 pour Kati (31 000 FCFA).

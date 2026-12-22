@@ -65,7 +65,7 @@ export default function CartBuilder() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderError, setOrderError] = useState('');
   // Quartier, créneau et frais (réglés dans la console, onglet Livraison), chargés à l'ouverture.
-  const delivery = useDeliveryChoice(totalPrice, isCartBuilderOpen);
+  const delivery = useDeliveryChoice(totalPrice, isCartBuilderOpen, user?.id ?? null);
 
   // Pré-remplir nom + téléphone depuis le profil quand l'utilisateur est connecté
   useEffect(() => {

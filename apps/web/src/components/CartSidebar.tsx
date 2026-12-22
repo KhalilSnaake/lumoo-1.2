@@ -208,7 +208,7 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
   const [payError, setPayError] = useState('');
   const [pmConfig, setPmConfig] = useState<PaymentMethodConfig[]>([]);
   // Quartier, créneau et frais (réglés dans la console, onglet Livraison).
-  const delivery = useDeliveryChoice(totalPrice);
+  const delivery = useDeliveryChoice(totalPrice, true, user?.id ?? null);
 
   // Pré-remplir nom + téléphone depuis le profil quand l'utilisateur est connecté
   // (l'adresse seulement au premier passage : un formulaire repris garde l'adresse du client).

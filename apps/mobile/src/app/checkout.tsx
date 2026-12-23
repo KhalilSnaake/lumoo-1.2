@@ -95,7 +95,7 @@ export default function CheckoutScreen() {
   const [name, setName] = useState(draft?.name ?? "");
   const [phone, setPhone] = useState(draft?.phone ?? "");
   const [address, setAddress] = useState(draft?.address ?? "");
-  const [city, setCity] = useState(draft?.city ?? "");
+  const [typedCity, setCity] = useState(draft?.city ?? "");
   const [gps, setGps] = useState<{ lat?: number; lng?: number }>(draft?.gps ?? {});
   // Nouvelle adresse : l'ajouter au carnet du client (coché par défaut), avec un nom facultatif.
   const [saveNewAddress, setSaveNewAddress] = useState(draft?.saveNewAddress ?? true);
@@ -113,6 +113,7 @@ export default function CheckoutScreen() {
   const [pmConfig, setPmConfig] = useState<PaymentMethodConfig[]>([]);
   // Quartier, créneau et frais (réglés dans la console, onglet Livraison).
   const delivery = useDeliveryChoice(totalPrice, true, user?.id ?? null);
+  const city = delivery.districtCity ?? typedCity;
   // Commande refusée pour la livraison (créneau complet entre-temps…) : message près du choix.
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
 
@@ -132,9 +133,9 @@ export default function CheckoutScreen() {
   // Formulaire gardé pour la prochaine ouverture de l'écran de commande.
   useEffect(() => {
     checkoutDraft = {
-      userId: user?.id ?? null, name, phone, address, city, gps, saveNewAddress, addressLabel, paymentMethod, paymentPhone, picked,
+      userId: user?.id ?? null, name, phone, address, city: typedCity, gps, saveNewAddress, addressLabel, paymentMethod, paymentPhone, picked,
     };
-  }, [user?.id, name, phone, address, city, gps, saveNewAddress, addressLabel, paymentMethod, paymentPhone, picked]);
+  }, [user?.id, name, phone, address, typedCity, gps, saveNewAddress, addressLabel, paymentMethod, paymentPhone, picked]);
 
   // Méthodes de paiement : config admin (n'affiche que les `enabled`), repli sur PM_DEFAULT.
   useEffect(() => {
@@ -152,8 +153,8 @@ export default function CheckoutScreen() {
   const phoneVerification = usePhoneVerification(phone, { name });
   const phoneReady = isValidPhone(phone);
 
-  const contactReady = !!(name && phone && address && city) && phoneVerification.canOrder;
-  const canProceed = contactReady && delivery.ready;
+  const contactReady = !!(name && phone && address && (city || !delivery.needsCity)) && phoneVerification.canOrder;
+  const canProceed = contactReady && !!city && delivery.ready;
   const canPay = !!paymentMethod && (selected?.type !== "manual" || !!paymentPhone);
 
   const goBack = () => {
@@ -273,6 +274,7 @@ export default function CheckoutScreen() {
               addresses={user?.addresses ?? []}
               address={address}
               city={city}
+              showCity={delivery.needsCity}
               onChange={(p) => {
                 setAddress(p.address);
                 setCity(p.city);

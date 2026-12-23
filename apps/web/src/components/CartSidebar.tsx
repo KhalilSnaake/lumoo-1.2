@@ -16,7 +16,8 @@ import { scrollToProducts } from './SearchBar';
 import { useModalDialog } from '../hooks/useModalDialog';
 import CopyButton from './CopyButton';
 import DeliveryChoiceSection, { DeliveryTotals } from './DeliveryChoiceSection';
-import { isDeliveryError, useDeliveryChoice } from '@lumoo/core';
+import { apiGetDeliveryOptions, deliveryHint, formatDayMonth, isDeliveryError, useDeliveryChoice } from '@lumoo/core';
+import type { DeliveryOptions } from '@lumoo/core';
 import { formatPrice, formatUnit } from '../utils/product';
 
 const closeBtn =
@@ -34,6 +35,19 @@ export default function CartSidebar() {
   // Fenêtre modale : Échap ferme le panier à toutes les étapes, le focus reste dans le panier et
   // revient au bouton du panier à la fermeture. À l'ouverture, il va sur « Fermer ».
   const dialogRef = useModalDialog<HTMLDivElement>(isCartOpen, close, closeRef);
+
+  // Livraison annoncée dans le panier (offre en cours, prix) : réglages de la console, à l'ouverture.
+  const [deliveryOptions, setDeliveryOptions] = useState<DeliveryOptions | null>(null);
+  const showDelivery = isCartOpen && items.length > 0;
+  useEffect(() => {
+    if (!showDelivery) return;
+    const ctrl = new AbortController();
+    apiGetDeliveryOptions(ctrl.signal)
+      .then((o) => { if (!ctrl.signal.aborted) setDeliveryOptions(o); })
+      .catch(() => undefined); // le panier reste utilisable : les frais s'affichent à l'étape suivante
+    return () => ctrl.abort();
+  }, [showDelivery]);
+  const hint = deliveryHint(deliveryOptions, totalPrice);
 
   if (!isCartOpen) return null;
 
@@ -143,7 +157,12 @@ export default function CartSidebar() {
               </div>
               <div className="flex items-start justify-between gap-4 text-[0.9375rem] text-ink-soft">
                 <span>Livraison</span>
-                <span className="text-right">Frais éventuels confirmés par Lumoo</span>
+                <span className="text-right tabular-nums">
+                  {!hint ? 'Calculée à l\'étape suivante'
+                    : hint.kind === 'free' ? <strong className="text-primary">Offerte{hint.until ? ` jusqu'au ${formatDayMonth(hint.until)}` : ''}</strong>
+                    : hint.kind === 'fee' ? formatPrice(hint.fee)
+                    : `Selon le quartier${hint.from > 0 ? `, dès ${formatPrice(hint.from)}` : ''}`}
+                </span>
               </div>
               <div className="flex items-center justify-between border-t border-line pt-3">
                 <span className="text-base font-bold text-ink">Total des articles</span>
@@ -193,7 +212,7 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
   const [name, setName] = useState(draft?.name ?? '');
   const [phone, setPhone] = useState(draft?.phone ?? '');
   const [address, setAddress] = useState(draft?.address ?? '');
-  const [city, setCity] = useState(draft?.city ?? '');
+  const [typedCity, setCity] = useState(draft?.city ?? '');
   const [gps, setGps] = useState<{lat?: number, lng?: number}>(draft?.gps ?? {});
   // Nouvelle adresse : l'ajouter au carnet du client (coché par défaut), avec un nom facultatif.
   const [saveNewAddress, setSaveNewAddress] = useState(draft?.saveNewAddress ?? true);
@@ -209,6 +228,7 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
   const [pmConfig, setPmConfig] = useState<PaymentMethodConfig[]>([]);
   // Quartier, créneau et frais (réglés dans la console, onglet Livraison).
   const delivery = useDeliveryChoice(totalPrice, true, user?.id ?? null);
+  const city = delivery.districtCity ?? typedCity;
 
   // Pré-remplir nom + téléphone depuis le profil quand l'utilisateur est connecté
   // (l'adresse seulement au premier passage : un formulaire repris garde l'adresse du client).
@@ -226,9 +246,9 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
   // Formulaire gardé pour la prochaine ouverture du panier.
   useEffect(() => {
     checkoutDraft = {
-      userId: user?.id ?? null, name, phone, address, city, gps, saveNewAddress, addressLabel, paymentMethod, paymentPhone, picked,
+      userId: user?.id ?? null, name, phone, address, city: typedCity, gps, saveNewAddress, addressLabel, paymentMethod, paymentPhone, picked,
     };
-  }, [user?.id, name, phone, address, city, gps, saveNewAddress, addressLabel, paymentMethod, paymentPhone, picked]);
+  }, [user?.id, name, phone, address, typedCity, gps, saveNewAddress, addressLabel, paymentMethod, paymentPhone, picked]);
 
   // Méthodes de paiement configurables (admin) ; n'affiche que les activées, repli si vide.
   useEffect(() => { apiGetPaymentMethods().then(setPmConfig); }, []);
@@ -363,6 +383,7 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
                 addresses={user?.addresses ?? []}
                 address={address}
                 city={city}
+                showCity={delivery.needsCity}
                 onChange={p => applyPickedAddress(p, { address: setAddress, city: setCity, gps: setGps, district: delivery.setDistrictId })}
                 save={saveNewAddress}
                 onSaveChange={setSaveNewAddress}
@@ -389,7 +410,7 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
             </button>
             {!canProceedToPayment && (
               <p className="text-center text-sm text-ink-soft">
-                {name && phone && address && city && phoneVerification.canOrder && delivery.missing
+                {name && phone && address && (city || !delivery.needsCity) && phoneVerification.canOrder && delivery.missing
                   ? delivery.missing
                   : 'Renseignez les champs marqués * pour continuer.'}
               </p>

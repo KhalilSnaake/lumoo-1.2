@@ -38,6 +38,8 @@ interface Props {
   addresses: SavedAddress[];
   address: string;
   city: string;
+  /** false : la ville n'est pas demandée (déduite du quartier de livraison). */
+  showCity?: boolean;
   onChange: (picked: PickedAddress) => void;
   /** « Enregistrer cette adresse » : coché par défaut pour une nouvelle adresse. */
   save: boolean;
@@ -56,7 +58,7 @@ const fieldClass = 'w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-
  * ou une nouvelle adresse, que le client peut ajouter à son carnet.
  */
 export default function DeliveryAddressPicker({
-  idPrefix, addresses, address, city, onChange, save, onSaveChange, label, onLabelChange, initialSelected = null, onSelectedChange,
+  idPrefix, addresses, address, city, showCity = true, onChange, save, onSaveChange, label, onLabelChange, initialSelected = null, onSelectedChange,
 }: Props) {
   const [selected, setSelected] = useState<string | 'new' | null>(initialSelected);
   const selectedChangeRef = useRef(onSelectedChange);
@@ -165,7 +167,7 @@ export default function DeliveryAddressPicker({
               className={`${fieldClass} resize-none`}
             />
           </div>
-          <div>
+          {showCity && <div>
             <label htmlFor={`${idPrefix}-city`} className="mb-1.5 block text-sm font-semibold text-gray-700">Ville *</label>
             <select
               id={`${idPrefix}-city`}
@@ -177,7 +179,7 @@ export default function DeliveryAddressPicker({
               <option value="">-- Choisir la ville --</option>
               {DELIVERY_CITIES.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
-          </div>
+          </div>}
 
           <div className="rounded-xl bg-gray-50 p-3">
             <label className="flex min-h-11 cursor-pointer items-center gap-3">

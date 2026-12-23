@@ -22,6 +22,8 @@ interface Props {
   addresses: SavedAddress[];
   address: string;
   city: string;
+  /** false : la ville n'est pas demandée (déduite du quartier de livraison). */
+  showCity?: boolean;
   onChange: (picked: PickedAddress) => void;
   /** « Enregistrer cette adresse » : coché par défaut pour une nouvelle adresse. */
   save: boolean;
@@ -38,7 +40,7 @@ interface Props {
  * ou une nouvelle adresse, que le client peut ajouter à son carnet. Même logique que le site.
  */
 export function DeliveryAddressPicker({
-  addresses, address, city, onChange, save, onSaveChange, label, onLabelChange, initialSelected = null, onSelectedChange,
+  addresses, address, city, showCity = true, onChange, save, onSaveChange, label, onLabelChange, initialSelected = null, onSelectedChange,
 }: Props) {
   const [selected, setSelected] = useState<string | null>(initialSelected);
   const selectedChangeRef = useRef(onSelectedChange);
@@ -157,10 +159,12 @@ export function DeliveryAddressPicker({
               className="min-h-20 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 font-body text-base text-gray-900"
             />
           </View>
-          <View>
-            <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Ville *</Text>
-            <CityPicker value={city} onChange={(c) => onChange({ address, city: c })} />
-          </View>
+          {showCity ? (
+            <View>
+              <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Ville *</Text>
+              <CityPicker value={city} onChange={(c) => onChange({ address, city: c })} />
+            </View>
+          ) : null}
 
           <View className="rounded-2xl bg-gray-50 p-3">
             <Pressable

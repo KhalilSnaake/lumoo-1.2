@@ -4,7 +4,7 @@
 > Demandez-lui « où en est-on ? », « comment je démarre le projet ? » ou « mets à jour l'état ».
 > Jamais de secret ici (mots de passe, clés, contenu des `.env`).
 
-**Dernière mise à jour : 2026-12-21**
+**Dernière mise à jour : 2026-12-23**
 
 ---
 
@@ -25,7 +25,7 @@ qu'à cette API (via `packages/core`).
   Dernière mise en ligne : **2026-12-21**, fusions `0875bbf` (commit `8ab5ca5` : livraison, fournisseurs,
   son des notifications, page 404 et serveur injoignable) puis `b6612a7` (commit `1a57f68` : corrections
   des retours de Sarah) dans `main`. GitHub Actions entièrement vert (vérifié par l'équipe). La livraison
-  est **désactivée par défaut en production** : Khalil l'active dans la console (menu Livraison).
+  est **activée et réglée en production depuis le 2026-12-23** (voir le journal).
   Mise en ligne précédente : fusion `61e497f` (2026-12-16). Panne du VPS le 2026-12-16
   (redémarrage sur l'ISO SystemRescue), réglée le jour même, disque intact (voir Sprint 5).
 - **En cours** : branche `feat/api-laravel`, **poussée sur GitHub le 2026-12-03** (commits `622de0d`
@@ -122,8 +122,10 @@ Contrat de toutes les routes : [`docs/api/CONTRAT_API.md`](api/CONTRAT_API.md).
   maintenant les notifications sur le canal Android « lumoo ». Une ancienne version de l'appli n'a pas
   ce canal : elle n'affichera plus les notifications. **Il faut un nouveau build EAS avant de distribuer
   l'appli.** Le nouveau son ne marche aussi qu'avec ce build (pas dans Expo Go).
-- 🟠 **Activer la livraison en production** : elle est désactivée par défaut. Khalil la règle dans la
-  console (menu Livraison) : zones, quartiers, frais, créneaux.
+- 🟠 **Répartition des quartiers par axe à valider** par les livreurs (réglée le 2026-12-23) : Doumanzana,
+  Fadjiguila, Daoudabougou, Niamakoro, Banankabougou, Dogodouman et Mountougoula sont incertains.
+- 🟡 **Nouveau build mobile nécessaire** pour les corrections du 2026-12-23 (« Dès que possible » coché
+  d'avance, ville déduite du quartier) : vérifiées par les types seulement, pas sur un téléphone.
 - 🟡 **Pas encore testé** (nouveautés du 2026-12-21) : le mobile (Expo) pour la livraison et la page
   404 ; « Jours fermés », « Planning du jour » et « Dès que possible » ; la page « serveur injoignable »
   de la console dans un navigateur.
@@ -1309,3 +1311,10 @@ Revue de l'état réel du dépôt par rapport à ce fichier. Constats :
   `origin/main`, branche `feat/api-laravel` à jour avec GitHub. GitHub Actions vérifié vert pour les deux
   mises en ligne (tests de l'API, construction, mise en production) et 293 tests de l'API verts en local :
   vérifiés par la conversation principale le 2026-12-21.
+- **2026-12-23** — **Livraison réglée en production** (console) : 18 zones par axe routier (centre-ville 500,
+  proche 1 000, intermédiaire 1 500, éloigné 2 500 FCFA), 73 quartiers, offerte jusqu'au 2027-01-31 puis dès
+  50 000 FCFA, 3 créneaux par jour, 7 jours sur 7, sans limite de commandes, « Dès que possible » activé.
+  Corrections du parcours client : la ligne « Livraison » du panier latéral annonce l'offre ou le prix
+  (`deliveryHint`), « Dès que possible » est coché d'avance, la ville n'est plus demandée quand les quartiers
+  sont activés (`districtCity` : « Kati » pour Kati, « Bamako » pour les autres). 37 tests de `packages/core`
+  verts ; panier et formulaire vérifiés dans Chrome en 390 px avec une API simulée, sans aller au paiement.

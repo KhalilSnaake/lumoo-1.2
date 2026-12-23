@@ -48,7 +48,7 @@ export default function CartBuilder() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
-  const [city, setCity] = useState('');
+  const [typedCity, setCity] = useState('');
   const [gps, setGps] = useState<{lat?: number, lng?: number}>({});
   // Nouvelle adresse : l'ajouter au carnet du client (coché par défaut), avec un nom facultatif.
   const [saveNewAddress, setSaveNewAddress] = useState(true);
@@ -75,6 +75,7 @@ export default function CartBuilder() {
   const [orderError, setOrderError] = useState('');
   // Quartier, créneau et frais (réglés dans la console, onglet Livraison), chargés à l'ouverture.
   const delivery = useDeliveryChoice(totalPrice, isCartBuilderOpen, user?.id ?? null);
+  const city = delivery.districtCity ?? typedCity;
 
   // Pré-remplir nom + téléphone depuis le profil quand l'utilisateur est connecté
   useEffect(() => {
@@ -145,8 +146,8 @@ export default function CartBuilder() {
   // Sans compte : code WhatsApp obligatoire ; il connecte le client (commande rattachée à son compte).
   const phoneVerification = usePhoneVerification(phone, { name });
   const phoneReady = isValidPhone(phone);
-  const contactReady = name && phone && address && city && phoneVerification.canOrder;
-  const canProceedToPayment = contactReady && delivery.ready;
+  const contactReady = name && phone && address && (city || !delivery.needsCity) && phoneVerification.canOrder;
+  const canProceedToPayment = contactReady && !!city && delivery.ready;
 
   const handlePayment = async () => {
     if (!paymentMethod) return;
@@ -456,6 +457,7 @@ export default function CartBuilder() {
                 addresses={user?.addresses ?? []}
                 address={address}
                 city={city}
+                showCity={delivery.needsCity}
                 onChange={p => applyPickedAddress(p, { address: setAddress, city: setCity, gps: setGps, district: delivery.setDistrictId })}
                 save={saveNewAddress}
                 onSaveChange={setSaveNewAddress}

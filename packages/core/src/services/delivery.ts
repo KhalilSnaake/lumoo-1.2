@@ -64,6 +64,32 @@ export function quoteDelivery(options: DeliveryOptions | null, districtId: numbe
   };
 }
 
+/** Livraison annoncée dans le panier, avant le choix du quartier. */
+export type DeliveryHint =
+  /** Offerte partout pour ce panier (until : fin de l'offre de lancement, sinon null). */
+  | { kind: 'free'; until: string | null }
+  /** Même prix partout. */
+  | { kind: 'fee'; fee: number }
+  /** Prix différent selon le quartier (from : le moins cher). */
+  | { kind: 'district'; from: number };
+
+/** Ce qu'on peut annoncer dans le panier sans connaître le quartier (null : réglages pas chargés). */
+export function deliveryHint(options: DeliveryOptions | null, subtotal: number): DeliveryHint | null {
+  if (!options) return null;
+  const ids = options.zonesEnabled ? options.districts.map((d) => d.id) : [null];
+  if (ids.length === 0) return null;
+  const fees = ids.map((id) => quoteDelivery(options, id, subtotal).fee);
+  const min = Math.min(...fees);
+  const max = Math.max(...fees);
+  if (max === 0) return { kind: 'free', until: options.launchOffer?.endsOn ?? null };
+  return min === max ? { kind: 'fee', fee: max } : { kind: 'district', from: min };
+}
+
+/** Ville d'une commande d'après son quartier : « Kati » pour Kati, « Bamako » pour les autres. */
+export function districtCity(district: { name: string }): string {
+  return district.name.trim().toLowerCase() === 'kati' ? 'Kati' : 'Bamako';
+}
+
 /** « 31 mars » à partir de « 2027-03-31 » (sans décalage de fuseau). */
 export function formatDayMonth(isoDate: string): string {
   const months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];

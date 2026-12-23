@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../lib/http';
-import { apiGetDeliveryOptions, quoteDelivery } from '../services/delivery';
+import { apiGetDeliveryOptions, districtCity, quoteDelivery } from '../services/delivery';
 import type { DeliveryOptions, DeliverySlotOption } from '../types/delivery';
 
 /** Clé d'un créneau choisi : « id|AAAA-MM-JJ », ou « asap » (dès que possible). */
@@ -30,7 +30,9 @@ export function useDeliveryChoice(subtotal: number, enabled = true, ownerId: str
   const [loadError, setLoadError] = useState(false);
   const sameOwner = remembered.ownerId === ownerId;
   const [districtId, setDistrictId] = useState<number | null>(() => (sameOwner ? remembered.districtId : null));
-  const [slot, setSlot] = useState<SlotKey>(() => (sameOwner ? remembered.slot : ''));
+  const [pickedSlot, setSlot] = useState<SlotKey>(() => (sameOwner ? remembered.slot : ''));
+  // Rien de choisi : « Dès que possible » est coché d'avance quand la console le propose.
+  const slot: SlotKey = pickedSlot || (options?.slotsEnabled && options.asapEnabled ? ASAP : '');
   // Changement de compte pendant que l'écran est ouvert : on repart d'un choix vide.
   const ownerRef = useRef(ownerId);
   useEffect(() => {
@@ -41,8 +43,8 @@ export function useDeliveryChoice(subtotal: number, enabled = true, ownerId: str
       Object.assign(remembered, { ownerId, districtId: null, slot: '' });
       return;
     }
-    Object.assign(remembered, { ownerId, districtId, slot });
-  }, [ownerId, districtId, slot]);
+    Object.assign(remembered, { ownerId, districtId, slot: pickedSlot });
+  }, [ownerId, districtId, pickedSlot]);
   const abortRef = useRef<AbortController | null>(null);
 
   const reload = useCallback(() => {
@@ -67,14 +69,17 @@ export function useDeliveryChoice(subtotal: number, enabled = true, ownerId: str
   useEffect(() => {
     if (!options) return;
     if (districtId != null && !options.districts.some((d) => d.id === districtId)) setDistrictId(null);
-    if (slot === ASAP && !options.asapEnabled) setSlot('');
-    if (slot && slot !== ASAP && !options.slots.some((s) => s.open && slotKey(s) === slot)) setSlot('');
+    if (pickedSlot === ASAP && !options.asapEnabled) setSlot('');
+    if (pickedSlot && pickedSlot !== ASAP && !options.slots.some((s) => s.open && slotKey(s) === pickedSlot)) setSlot('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options]);
 
   const quote = useMemo(() => quoteDelivery(options, districtId, subtotal), [options, districtId, subtotal]);
 
   const needsDistrict = !!options?.zonesEnabled;
+  /** La ville se déduit du quartier : demandée seulement quand les quartiers sont éteints. */
+  const needsCity = !!options && !needsDistrict;
+  const district = needsDistrict ? options?.districts.find((d) => d.id === districtId) : undefined;
   const showSlots = !!options?.slotsEnabled;
   const needsSlot = showSlots && !options?.asapEnabled;
   const chosenSlot = slot && slot !== ASAP ? options?.slots.find((s) => slotKey(s) === slot) ?? null : null;
@@ -98,6 +103,9 @@ export function useDeliveryChoice(subtotal: number, enabled = true, ownerId: str
     chosenSlot,
     quote,
     needsDistrict,
+    needsCity,
+    /** Ville du quartier choisi (null : pas de quartier, la ville saisie compte). */
+    districtCity: district ? districtCity(district) : null,
     showSlots,
     needsSlot,
     missing,

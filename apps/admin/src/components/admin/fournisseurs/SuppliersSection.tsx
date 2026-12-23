@@ -1,6 +1,6 @@
 // Liste des fournisseurs (à gauche) et prix d'achat du fournisseur choisi (à droite).
 import { useMemo, useState } from 'react';
-import { MessageCircle, Pencil, Store, Trash2 } from 'lucide-react';
+import { Loader2, LocateFixed, MessageCircle, Pencil, Store, Trash2 } from 'lucide-react';
 import { apiDeleteSupplier, apiSaveSupplier, errorMessage } from '@lumoo/core';
 import type { DeliveryDistrict, Supplier, SupplierConfig } from '@lumoo/core';
 import { cn } from '../../../utils/cn';
@@ -150,6 +150,40 @@ export function SupplierForm({ supplier, districts, onClose, onSaved }: {
   const [active, setActive] = useState(supplier?.is_active ?? true);
   const [busy, setBusy] = useState(false);
 
+  const [locating, setLocating] = useState(false);
+  // Résultat de la capture, affiché sous le champ (précision, ou raison de l'échec).
+  const [gpsNote, setGpsNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  /** Remplit le champ avec la position de cet appareil : à utiliser sur place, chez le fournisseur. */
+  const captureGps = () => {
+    if (!navigator.geolocation) {
+      setGpsNote({ ok: false, text: 'Cet appareil ne donne pas sa position. Collez les chiffres depuis Google Maps.' });
+      return;
+    }
+    setLocating(true);
+    setGpsNote(null);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setGps(`${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}`);
+        const m = Math.round(coords.accuracy);
+        setGpsNote(m > 100
+          ? { ok: false, text: `Position peu précise (à ${m.toLocaleString('fr-FR')} m près). Réessayez dehors, avec le GPS du téléphone.` }
+          : { ok: true, text: `Position capturée, à ${m} m près.` });
+        setLocating(false);
+      },
+      (error) => {
+        setGpsNote({
+          ok: false,
+          text: error.code === error.PERMISSION_DENIED
+            ? 'Position refusée. Autorisez la localisation pour ce site dans le navigateur, puis réessayez.'
+            : 'Position introuvable. Activez la localisation de l’appareil, puis réessayez.',
+        });
+        setLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+    );
+  };
+
   const parsedGps = parseGps(gps);
   const gpsInvalid = gps.trim() !== '' && !parsedGps;
   const communes = useMemo(() => [...new Set(districts.map((d) => d.commune || 'Autres quartiers'))], [districts]);
@@ -227,9 +261,26 @@ export function SupplierForm({ supplier, districts, onClose, onSaved }: {
                 id="supplier-gps"
                 label="Position GPS (facultatif)"
                 className="sm:col-span-2"
-                hint="Plus précis que le quartier. Dans Google Maps : appui long sur le lieu, puis copiez les chiffres (ex. 12.6392, -8.0029)."
+                hint="Chez le fournisseur : touchez « Capturer ». À distance, dans Google Maps : appui long sur le lieu, puis copiez les chiffres (ex. 12.6392, -8.0029)."
               >
-                <Input value={gps} onChange={setGps} inputMode="decimal" placeholder="12.6392, -8.0029" check={gpsInvalid && 'Écrivez la latitude puis la longitude, séparées par une virgule.'} />
+                <div className="flex gap-2">
+                  <div className="min-w-0 flex-1">
+                    <Input value={gps} onChange={(v) => { setGps(v); setGpsNote(null); }} placeholder="12.6392, -8.0029" check={gpsInvalid && 'Écrivez la latitude puis la longitude, séparées par une virgule.'} />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={captureGps}
+                    disabled={locating}
+                    aria-label="Capturer ma position GPS actuelle"
+                    className="inline-flex min-h-12 shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-primary bg-white px-3.5 text-sm font-bold text-primary transition-colors duration-150 hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/25 disabled:cursor-wait disabled:opacity-60"
+                  >
+                    {locating
+                      ? <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin motion-reduce:animate-none" />
+                      : <LocateFixed aria-hidden="true" className="h-5 w-5" />}
+                    {locating ? 'Recherche…' : 'Capturer'}
+                  </button>
+                </div>
+                <p role="status" className={cn('text-sm font-semibold', gpsNote && 'mt-1.5', gpsNote?.ok ? 'text-primary' : 'text-error')}>{gpsNote?.text}</p>
               </Field>
             </div>
           ),

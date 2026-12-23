@@ -1329,3 +1329,8 @@ Revue de l'état réel du dépôt par rapport à ce fichier. Constats :
   (`OrderDetailsModal.tsx` : étapes, articles, montants, livraison, paiement, code tant que ce n'est pas
   livré ; jamais de code côté livreur). **Menu du compte** (site) : nom et numéro retirés, déjà sur le bouton.
   Vérifié dans Chrome (390 et 1280 px, API simulée) ; mobile vérifié par les types seulement.
+- **2026-12-23** — **En-tête de la boutique** : client connecté avec un panier vide, le bouton devient « Créer un
+  panier » (ouvre le composeur) ; « Mon panier » revient dès le premier article. Pour garder la place de la
+  recherche, connecté : « Suivi » en écran moyen, « Contact » en haut seulement à partir de 1536 px (reste en bas
+  de page). **Console, fournisseurs** : bouton « Capturer » à droite de « Position GPS » (position de l'appareil,
+  précision affichée, message si refusée ou imprécise). Vérifié dans Chrome avec une API et des positions simulées.

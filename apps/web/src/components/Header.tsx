@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth, useCart, useNotifications } from '@lumoo/core';
-import { Bell, ChevronDown, LogOut, Menu, ShoppingCart, Truck, User } from 'lucide-react';
+import { Bell, ChevronDown, ListChecks, LogOut, Menu, ShoppingCart, Truck, User } from 'lucide-react';
 import Logo from './Logo';
 import NotificationMenu from './NotificationMenu';
 import SearchBar, { scrollToProducts } from './SearchBar';
@@ -43,7 +43,7 @@ export default function Header({
   onOpenLegal,
   onNavigateHome,
 }: HeaderProps) {
-  const { totalItems, setIsCartOpen } = useCart();
+  const { totalItems, setIsCartOpen, setIsCartBuilderOpen } = useCart();
   const { user, isLoggedIn, logout, setShowAuth } = useAuth();
   const { unreadCount } = useNotifications();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -76,7 +76,12 @@ export default function Header({
   // Le panier n'existe que pour les visiteurs et les clients (pas pour l'admin ni le livreur).
   const isSimpleUser = !isLoggedIn || user?.role === 'client';
   const canTrack = user?.role !== 'livreur';
-  const cartLabel = totalItems > 0 ? `Mon panier, ${totalItems} article${totalItems > 1 ? 's' : ''}` : 'Mon panier, vide';
+  // Client connecté, panier vide : le bouton propose de composer un panier (liste des produits).
+  // Dès le premier article, il redevient « Mon panier » pour finir la commande.
+  const compose = isLoggedIn && totalItems === 0;
+  const CartIcon = compose ? ListChecks : ShoppingCart;
+  const openCart = () => (compose ? setIsCartBuilderOpen(true) : setIsCartOpen(true));
+  const cartLabel = compose ? 'Créer un panier' : totalItems > 0 ? `Mon panier, ${totalItems} article${totalItems > 1 ? 's' : ''}` : 'Mon panier, vide';
 
   const goHome = () => {
     if (onNavigateHome) onNavigateHome();
@@ -153,17 +158,19 @@ export default function Header({
               <button
                 type="button"
                 onClick={onOpenTracker}
-                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[12px] px-3 text-[0.9375rem] font-semibold text-ink transition-colors duration-200 hover:bg-cream hover:text-primary"
+                aria-label="Suivre ma commande"
+                className="inline-flex min-h-11 whitespace-nowrap cursor-pointer items-center gap-2 rounded-[12px] px-3 text-[0.9375rem] font-semibold text-ink transition-colors duration-200 hover:bg-cream hover:text-primary"
               >
                 <Truck aria-hidden="true" className="h-5 w-5 text-primary" />
-                Suivre ma commande
+                {/* Connecté, écran moyen : libellé court pour laisser de la place à la recherche. */}
+                {isLoggedIn ? <><span className="xl:hidden">Suivi</span><span className="hidden xl:inline">Suivre ma commande</span></> : 'Suivre ma commande'}
               </button>
             )}
             {onOpenContact && (
               <button
                 type="button"
                 onClick={onOpenContact}
-                className="hidden min-h-11 cursor-pointer items-center rounded-[12px] px-3 text-[0.9375rem] font-semibold text-ink-soft transition-colors duration-200 hover:bg-cream hover:text-primary xl:inline-flex"
+                className={cn('hidden min-h-11 cursor-pointer items-center rounded-[12px] px-3 text-[0.9375rem] font-semibold text-ink-soft transition-colors duration-200 hover:bg-cream hover:text-primary', isLoggedIn ? '2xl:inline-flex' : 'xl:inline-flex')}
               >
                 Contact
               </button>
@@ -245,12 +252,12 @@ export default function Header({
             {isSimpleUser && (
               <button
                 type="button"
-                onClick={() => setIsCartOpen(true)}
+                onClick={openCart}
                 aria-label={cartLabel}
-                className="relative ml-2 inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-[14px] bg-primary px-5 text-base font-bold text-white transition-colors duration-200 hover:bg-primary-hover active:scale-[0.98]"
+                className="relative ml-2 inline-flex min-h-12 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-[14px] bg-primary px-4 xl:px-5 text-base font-bold text-white transition-colors duration-200 hover:bg-primary-hover active:scale-[0.98]"
               >
-                <ShoppingCart aria-hidden="true" className="h-5 w-5" />
-                Mon panier
+                <CartIcon aria-hidden="true" className="h-5 w-5" />
+                {compose ? 'Créer un panier' : 'Mon panier'}
                 {countBadge('ml-0.5 bg-brand-lime text-ink')}
               </button>
             )}
@@ -266,8 +273,8 @@ export default function Header({
 
           {/* Panier (mobile) */}
           {isSimpleUser && (
-            <button type="button" onClick={() => setIsCartOpen(true)} aria-label={cartLabel} className={cn(iconBtn, 'bg-primary text-white hover:bg-primary-hover lg:hidden')}>
-              <ShoppingCart aria-hidden="true" className="h-6 w-6" />
+            <button type="button" onClick={openCart} aria-label={cartLabel} className={cn(iconBtn, 'bg-primary text-white hover:bg-primary-hover lg:hidden')}>
+              <CartIcon aria-hidden="true" className="h-6 w-6" />
               {countBadge('absolute -right-1.5 -top-1.5 ring-2 ring-white')}
             </button>
           )}

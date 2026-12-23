@@ -85,15 +85,15 @@ export default function SettingsSection({ config, onSaved }: { config: DeliveryC
           {zonesEnabled && deliverable === 0 && <Warning>Aucun quartier n'est encore livrable : rattachez des quartiers à une zone dans « Zones et quartiers ».</Warning>}
           {!zonesEnabled && (
             <Field id="dl-default-fee" label="Frais de livraison (partout)" hint="0 = livraison gratuite.">
-              <Input type="number" inputMode="numeric" min={0} step={50} value={defaultFee} onChange={setDefaultFee} suffix="FCFA" />
+              <Input type="number" inputMode="numeric" min={0} step={1} value={defaultFee} onChange={setDefaultFee} suffix="FCFA" />
             </Field>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="dl-threshold" label="Livraison offerte dès" hint="Total des articles. Vide = jamais. Une zone peut avoir son propre seuil.">
-              <Input type="number" inputMode="numeric" min={0} step={500} value={threshold} onChange={setThreshold} suffix="FCFA" placeholder="Jamais" />
+              <Input type="number" inputMode="numeric" min={0} step={1} value={threshold} onChange={setThreshold} suffix="FCFA" placeholder="Jamais" />
             </Field>
             <Field id="dl-minimum" label="Commande minimum" hint="Vide = pas de minimum.">
-              <Input type="number" inputMode="numeric" min={0} step={500} value={minimum} onChange={setMinimum} suffix="FCFA" placeholder="Aucun" />
+              <Input type="number" inputMode="numeric" min={0} step={1} value={minimum} onChange={setMinimum} suffix="FCFA" placeholder="Aucun" />
             </Field>
           </div>
           <Field

@@ -248,10 +248,10 @@ function ZoneForm({ zone, onClose, onSaved }: { zone: DeliveryZone | null; onClo
           <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
             <Field id="zone-name" label="Nom" required className="sm:col-span-2"><Input value={name} onChange={setName} minLength={2} maxLength={60} placeholder="Zone 1 : proche" /></Field>
             <Field id="zone-fee" label="Frais de livraison" required hint="0 = gratuite dans cette zone.">
-              <Input type="number" inputMode="numeric" min={0} step={50} value={fee} onChange={setFee} suffix="FCFA" />
+              <Input type="number" inputMode="numeric" min={0} step={1} value={fee} onChange={setFee} suffix="FCFA" />
             </Field>
             <Field id="zone-free" label="Offerte dès" hint="Vide = le seuil général.">
-              <Input type="number" inputMode="numeric" min={0} step={500} value={freeFrom} onChange={setFreeFrom} suffix="FCFA" placeholder="Seuil général" />
+              <Input type="number" inputMode="numeric" min={0} step={1} value={freeFrom} onChange={setFreeFrom} suffix="FCFA" placeholder="Seuil général" />
             </Field>
             <Field id="zone-order" label="Ordre d'affichage" hint="0 s'affiche en premier.">
               <Input type="number" inputMode="numeric" min={0} max={1000} step={1} value={sortOrder} onChange={setSortOrder} />

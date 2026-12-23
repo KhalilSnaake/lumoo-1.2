@@ -1334,3 +1334,7 @@ Revue de l'état réel du dépôt par rapport à ce fichier. Constats :
   recherche, connecté : « Suivi » en écran moyen, « Contact » en haut seulement à partir de 1536 px (reste en bas
   de page). **Console, fournisseurs** : bouton « Capturer » à droite de « Position GPS » (position de l'appareil,
   précision affichée, message si refusée ou imprécise). Vérifié dans Chrome avec une API et des positions simulées.
+- **2026-12-23** — **Console, montants en FCFA** : plus de palier imposé (25, 50 ou 500 selon le champ) pour les prix
+  d'achat, frais des zones, seuil offert, commande minimum, frais d'une commande et coût d'une course. Prix d'achat :
+  champ texte limité aux chiffres, bouton « Ajouter » séparé du champ. Page Fournisseurs vérifiée dans Chrome (390,
+  1214 et 1600 px, API simulée) ; les autres montants, par les types seulement.

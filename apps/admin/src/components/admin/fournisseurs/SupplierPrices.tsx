@@ -12,6 +12,9 @@ import { Button, fieldClass, fmtMoney, Panel, SearchField, tdClass, thClass } fr
 import { RowAction, Switch } from '../livraison/shared';
 import { marginLabel } from './shared';
 
+/** Prix en FCFA : chiffres seulement (« 21 500 » collé devient 21500), sans imposer de palier. */
+const digits = (value: string) => value.replace(/\D/g, '').slice(0, 9);
+
 export default function SupplierPrices({ supplier, onChanged }: { supplier: Supplier; onChanged: () => void }) {
   const { showToast } = useToast();
   const { products } = useProducts();
@@ -110,7 +113,7 @@ export default function SupplierPrices({ supplier, onChanged }: { supplier: Supp
         </div>
         <div>
           <label htmlFor="offer-price" className="mb-1.5 block text-sm font-bold text-ink">Prix d'achat (FCFA)</label>
-          <input id="offer-price" type="number" inputMode="numeric" min={0} step={25} value={newPrice} onChange={(e) => setNewPrice(e.target.value)} className={cn(fieldClass, 'min-h-11')} />
+          <input id="offer-price" type="text" inputMode="numeric" autoComplete="off" placeholder="Ex. 1310" value={newPrice} onChange={(e) => setNewPrice(digits(e.target.value))} className={cn(fieldClass, 'min-h-11 w-full min-w-0 tabular-nums')} />
         </div>
         <Button type="submit" variant="primary" icon={Plus} disabled={busy || !newProduct || newPrice.trim() === ''}>Ajouter</Button>
         {preview && (
@@ -153,12 +156,16 @@ export default function SupplierPrices({ supplier, onChanged }: { supplier: Supp
                         <input
                           id={`offer-${o.product_id}`}
                           key={o.purchase_price}
-                          type="number"
+                          type="text"
                           inputMode="numeric"
-                          min={0}
-                          step={25}
+                          autoComplete="off"
                           defaultValue={o.purchase_price}
-                          onBlur={(e) => void savePrice(o, e.currentTarget.value)}
+                          onInput={(e) => { const v = digits(e.currentTarget.value); if (v !== e.currentTarget.value) e.currentTarget.value = v; }}
+                          onBlur={(e) => {
+                            // Champ vidé : on remet le prix enregistré.
+                            if (e.currentTarget.value === '') e.currentTarget.value = String(o.purchase_price);
+                            void savePrice(o, e.currentTarget.value);
+                          }}
                           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
                           className={cn(fieldClass, 'min-h-11 w-32 tabular-nums')}
                         />

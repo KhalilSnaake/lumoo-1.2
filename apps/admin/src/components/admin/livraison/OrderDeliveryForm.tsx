@@ -69,7 +69,7 @@ export default function OrderDeliveryForm({ order, onClose, onSaved }: { order: 
         content: (
           <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
             <Field id="od-fee" label="Frais de livraison" required hint="Les frais ne sont jamais recalculés tout seuls : 0 pour offrir la livraison.">
-              <Input type="number" inputMode="numeric" min={0} step={50} value={fee} onChange={setFee} suffix="FCFA" />
+              <Input type="number" inputMode="numeric" min={0} step={1} value={fee} onChange={setFee} suffix="FCFA" />
             </Field>
             <Field id="od-district" label="Quartier">
               <Select value={district} onChange={setDistrict}>

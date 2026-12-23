@@ -40,10 +40,10 @@ export default function SourcingSettingsSection({ settings, onSaved }: { setting
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="sourcing-stop" label="Coût d'un arrêt de plus" hint="Temps du livreur et attente chez un fournisseur.">
-              <Input type="number" inputMode="numeric" min={0} step={50} value={stopCost} onChange={setStopCost} suffix="FCFA" />
+              <Input type="number" inputMode="numeric" min={0} step={1} value={stopCost} onChange={setStopCost} suffix="FCFA" />
             </Field>
             <Field id="sourcing-km" label="Coût d'un kilomètre" hint="Carburant et temps de route.">
-              <Input type="number" inputMode="numeric" min={0} step={25} value={kmCost} onChange={setKmCost} suffix="FCFA" />
+              <Input type="number" inputMode="numeric" min={0} step={1} value={kmCost} onChange={setKmCost} suffix="FCFA" />
             </Field>
           </div>
           <div className="flex justify-end">

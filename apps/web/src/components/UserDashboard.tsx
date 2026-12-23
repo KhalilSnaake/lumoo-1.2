@@ -5,6 +5,8 @@ import { useToast } from '../context/ToastContext';
 import Logo from './Logo';
 import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo, OnlinePayLogo } from './PaymentLogos';
 import OnlinePaymentBox from './OnlinePaymentBox';
+import OrderDetailsModal from './OrderDetailsModal';
+import { ChevronRight } from 'lucide-react';
 import PhoneInput from './PhoneInput';
 import OwnPhoneVerification from './OwnPhoneVerification';
 import LocationPicker from './LocationPicker';
@@ -88,6 +90,8 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<'profile' | 'orders'>('orders');
   const [editingProfile, setEditingProfile] = useState(false);
+  // Commande ouverte en détail (clic sur sa carte).
+  const [openOrderId, setOpenOrderId] = useState<string | null>(null);
   const [livreurOrders, setLivreurOrders] = useState<Order[]>([]);
   const [livreurLoading, setLivreurLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
@@ -147,6 +151,7 @@ const [isUploading, setIsUploading] = useState(false);
     : user.role === 'livreur'
     ? livreurOrders
     : [];
+  const openOrder = myOrders.find(o => o.id === openOrderId);
 
   // Premier chargement seulement : une actualisation garde la liste affichée.
   const ordersAreLoading = myOrders.length === 0
@@ -631,12 +636,12 @@ const [isUploading, setIsUploading] = useState(false);
               )}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {myOrders.map(order => (
-                  <div key={order.id} className="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm space-y-4">
+                  <div key={order.id} className="relative bg-white rounded-3xl p-5 border border-gray-100 shadow-sm space-y-4 transition-colors duration-200 hover:border-green-400 has-[.order-open:focus-visible]:ring-2 has-[.order-open:focus-visible]:ring-green-600">
                     <div className="flex justify-between items-start">
                       <div>
                         <div className="-my-2 -ml-1 flex items-center">
                           <p className="text-xs font-mono font-bold text-gray-600">{order.id}</p>
-                          <CopyButton value={order.id} label="numéro de commande" size={16} />
+                          <span className="relative z-10"><CopyButton value={order.id} label="numéro de commande" size={16} /></span>
                         </div>
                         <p className="text-[10px] text-gray-400">{fmtDate(order.createdAt)}</p>
                       </div>
@@ -657,7 +662,7 @@ const [isUploading, setIsUploading] = useState(false);
 
                     {/* Commande à payer en ligne, pas encore payée : le client peut (re)payer d'ici. */}
                     {user.role === 'client' && order.payOnline && !order.paidAt && order.status !== 'annulee' && (
-                      <OnlinePaymentBox order={order} onPaid={() => refreshOrders()} />
+                      <div className="relative z-10"><OnlinePaymentBox order={order} onPaid={() => refreshOrders()} /></div>
                     )}
 
                     {user.role !== 'livreur' && order.deliveryCode && (
@@ -666,7 +671,7 @@ const [isUploading, setIsUploading] = useState(false);
                           <span className="text-xs font-semibold text-green-700">Code de retrait</span>
                           <span className="-my-2 flex items-center">
                             <span className="font-mono text-base font-black tracking-widest text-green-800">{order.deliveryCode}</span>
-                            <CopyButton value={order.deliveryCode} label="code de livraison" size={16} className="text-green-800 hover:bg-green-100" />
+                            <span className="relative z-10"><CopyButton value={order.deliveryCode} label="code de livraison" size={16} className="text-green-800 hover:bg-green-100" /></span>
                           </span>
                         </div>
                         <p className="mt-1 text-[11px] text-amber-700">⚠️ À communiquer au livreur uniquement à la réception du colis.</p>
@@ -680,15 +685,30 @@ const [isUploading, setIsUploading] = useState(false);
                         {order.paidAt ? <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-800">Payé</span> : null}
                       </div>
                       
-                      {user.role === 'livreur' && order.status === 'en_livraison' && (
-                        <DeliveryValidationModal 
-                          order={order} 
-                          onValidate={(receivedBy: string) => {
-                            reloadLivreurOrders();
-                            showToast(`Commande livrée à ${receivedBy} ! 🎉`);
-                          }}
-                        />
-                      )}
+                      {/* Toute la carte ouvre les détails : la zone cliquable du bouton la recouvre (after:inset-0).
+                          « Valider » vient après, sans z-index : sa fenêtre reste au-dessus des autres cartes. */}
+                      <div className="flex flex-row-reverse items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setOpenOrderId(order.id)}
+                          aria-haspopup="dialog"
+                          aria-label={`Voir les détails de la commande ${order.id}`}
+                          className="order-open inline-flex min-h-11 cursor-pointer items-center gap-1 text-sm font-bold text-green-700 focus:outline-none after:absolute after:inset-0 after:rounded-3xl after:content-['']"
+                        >
+                          Détails <ChevronRight aria-hidden="true" className="h-4 w-4" />
+                        </button>
+                        {user.role === 'livreur' && order.status === 'en_livraison' && (
+                          <div className="relative">
+                            <DeliveryValidationModal
+                              order={order}
+                              onValidate={(receivedBy: string) => {
+                                reloadLivreurOrders();
+                                showToast(`Commande livrée à ${receivedBy} ! 🎉`);
+                              }}
+                            />
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -704,6 +724,15 @@ const [isUploading, setIsUploading] = useState(false);
           )}
         </div>
       </div>
+
+      {openOrder && (
+        <OrderDetailsModal
+          order={openOrder}
+          isCourier={user.role === 'livreur'}
+          onClose={() => setOpenOrderId(null)}
+          onPaid={() => refreshOrders()}
+        />
+      )}
     </div>
   );
 }

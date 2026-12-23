@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SavedAddress } from '@lumoo/core';
 
 export const DELIVERY_CITIES = ['Bamako', 'Kati'];
@@ -40,6 +40,8 @@ interface Props {
   city: string;
   /** false : la ville n'est pas demandée (déduite du quartier de livraison). */
   showCity?: boolean;
+  /** Choix du quartier, affiché sous l'adresse quand le client en saisit une nouvelle. */
+  districtField?: ReactNode;
   onChange: (picked: PickedAddress) => void;
   /** « Enregistrer cette adresse » : coché par défaut pour une nouvelle adresse. */
   save: boolean;
@@ -58,7 +60,7 @@ const fieldClass = 'w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-
  * ou une nouvelle adresse, que le client peut ajouter à son carnet.
  */
 export default function DeliveryAddressPicker({
-  idPrefix, addresses, address, city, showCity = true, onChange, save, onSaveChange, label, onLabelChange, initialSelected = null, onSelectedChange,
+  idPrefix, addresses, address, city, showCity = true, districtField, onChange, save, onSaveChange, label, onLabelChange, initialSelected = null, onSelectedChange,
 }: Props) {
   const [selected, setSelected] = useState<string | 'new' | null>(initialSelected);
   const selectedChangeRef = useRef(onSelectedChange);
@@ -159,7 +161,7 @@ export default function DeliveryAddressPicker({
               id={`${idPrefix}-address`}
               value={address}
               onChange={e => onChange({ address: e.target.value, city })}
-              placeholder="Ex : Badalabougou, près de la pharmacie"
+              placeholder={showCity ? 'Ex : Badalabougou, près de la pharmacie' : 'Ex : rue 12, près de la pharmacie'}
               autoComplete="street-address"
               maxLength={500}
               required
@@ -167,6 +169,7 @@ export default function DeliveryAddressPicker({
               className={`${fieldClass} resize-none`}
             />
           </div>
+          {districtField}
           {showCity && <div>
             <label htmlFor={`${idPrefix}-city`} className="mb-1.5 block text-sm font-semibold text-gray-700">Ville *</label>
             <select

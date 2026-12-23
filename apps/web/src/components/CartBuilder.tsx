@@ -23,7 +23,7 @@ import DeliveryAddressPicker, { applyPickedAddress, DELIVERY_CITIES } from './De
 import ProductImage from './ProductImage';
 import { SkeletonGroup, ProductRowSkeleton, repeat } from './Skeleton';
 import CopyButton from './CopyButton';
-import DeliveryChoiceSection, { DeliveryTotals } from './DeliveryChoiceSection';
+import DeliveryChoiceSection, { DeliveryTotals, DistrictField } from './DeliveryChoiceSection';
 import { isDeliveryError, useDeliveryChoice } from '@lumoo/core';
 
 type CategoryFilter = 'all' | number;
@@ -460,6 +460,7 @@ export default function CartBuilder() {
                 address={address}
                 city={city}
                 showCity={delivery.needsCity}
+                districtField={<DistrictField idPrefix="checkout" choice={delivery} />}
                 onChange={p => applyPickedAddress(p, { address: setAddress, city: setCity, gps: setGps, district: delivery.setDistrictId })}
                 save={saveNewAddress}
                 onSaveChange={setSaveNewAddress}
@@ -469,7 +470,7 @@ export default function CartBuilder() {
                 onSelectedChange={setPicked}
               />
 
-              <DeliveryChoiceSection idPrefix="checkout" choice={delivery} savedAddress={!!savedAddress} />
+              <DeliveryChoiceSection idPrefix="checkout" choice={delivery} savedAddress={!!savedAddress} districtInAddress={!savedAddress} />
 
               <div className="pt-1">
                 <p className="block text-xs font-bold text-gray-600 uppercase mb-1.5 ml-1">Partager ma localisation (GPS)</p>

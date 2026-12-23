@@ -1324,3 +1324,8 @@ Revue de l'état réel du dépôt par rapport à ce fichier. Constats :
   adresse sans quartier le demande une seule fois : l'API l'y ajoute à la commande (`AddressBook::remember`),
   sans jamais remplacer un quartier déjà enregistré. Trois cas vérifiés dans Chrome (390 px, API simulée) ;
   formulaire « Mes adresses de livraison » pas encore testé dans un navigateur.
+- **2026-12-23** — **Nouvelle adresse à la commande** : le quartier se choisit juste sous l'adresse
+  (`DistrictField`, site et mobile). **Historique de commandes** (site) : toute la carte ouvre les détails
+  (`OrderDetailsModal.tsx` : étapes, articles, montants, livraison, paiement, code tant que ce n'est pas
+  livré ; jamais de code côté livreur). **Menu du compte** (site) : nom et numéro retirés, déjà sur le bouton.
+  Vérifié dans Chrome (390 et 1280 px, API simulée) ; mobile vérifié par les types seulement.

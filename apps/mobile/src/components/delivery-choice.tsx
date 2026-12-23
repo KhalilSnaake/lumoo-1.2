@@ -21,12 +21,14 @@ const BRAND = "#16a34a";
  * et de minimum. Même logique que le site (hook partagé useDeliveryChoice). Tout éteint dans la
  * console : rien de plus ne s'affiche.
  */
-export function DeliveryChoiceSection({ choice, savedAddress = false }: {
+export function DeliveryChoiceSection({ choice, savedAddress = false, districtInAddress = false }: {
   choice: DeliveryChoice;
   /** Adresse enregistrée choisie : son quartier est repris, ou demandé une seule fois. */
   savedAddress?: boolean;
+  /** Nouvelle adresse : le quartier est demandé dans le bloc adresse (DistrictField). */
+  districtInAddress?: boolean;
 }) {
-  const { options, loadError, reload, districtId, setDistrictId, slot, setSlot, quote } = choice;
+  const { options, loadError, reload, slot, setSlot, quote } = choice;
 
   if (!options) {
     return loadError ? (
@@ -45,7 +47,6 @@ export function DeliveryChoiceSection({ choice, savedAddress = false }: {
   }
 
   const openSlots = options.slots.filter((s) => s.open);
-  const district = options.districts.find((d) => d.id === districtId);
 
   return (
     <View className="gap-4">
@@ -68,22 +69,7 @@ export function DeliveryChoiceSection({ choice, savedAddress = false }: {
         </View>
       ) : null}
 
-      {choice.needsDistrict && !choice.districtFromAddress ? (
-        <View>
-          <View className="mb-1 ml-1 flex-row items-center gap-1">
-            <MapPin size={14} color={BRAND} />
-            <Text className="font-body-semibold text-xs text-muted">Quartier de livraison *</Text>
-          </View>
-          <DistrictPicker districts={options.districts} value={district} onChange={setDistrictId} />
-          <Text className="ml-1 mt-1.5 font-body text-sm text-gray-600">
-            {!district
-              ? `${savedAddress ? "Demandé une seule fois : il sera gardé avec ton adresse. " : ""}Ton quartier n'est pas dans la liste ? Écris-nous sur WhatsApp.`
-              : quote.fee === 0
-                ? `Livraison offerte${quote.baseFee > 0 ? ` (au lieu de ${fcfa(quote.baseFee)})` : ""}`
-                : `Livraison : ${fcfa(quote.fee)}`}
-          </Text>
-        </View>
-      ) : null}
+      {!districtInAddress ? <DistrictField choice={choice} savedAddress={savedAddress} /> : null}
 
       {choice.showSlots ? (
         <View accessibilityRole="radiogroup" accessibilityLabel="Créneau de livraison">
@@ -144,6 +130,29 @@ export function DeliveryChoiceSection({ choice, savedAddress = false }: {
           </Text>
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** Choix du quartier, avec le prix. Rien si le quartier vient déjà de l'adresse enregistrée. */
+export function DistrictField({ choice, savedAddress = false }: { choice: DeliveryChoice; savedAddress?: boolean }) {
+  const { options, districtId, setDistrictId, quote } = choice;
+  if (!options || !choice.needsDistrict || choice.districtFromAddress) return null;
+  const district = options.districts.find((d) => d.id === districtId);
+  return (
+    <View>
+      <View className="mb-1 ml-1 flex-row items-center gap-1">
+        <MapPin size={14} color={BRAND} />
+        <Text className="font-body-semibold text-xs text-muted">Quartier de livraison *</Text>
+      </View>
+      <DistrictPicker districts={options.districts} value={district} onChange={setDistrictId} />
+      <Text className="ml-1 mt-1.5 font-body text-sm text-gray-600">
+        {!district
+          ? `${savedAddress ? "Demandé une seule fois : il sera gardé avec ton adresse. " : ""}Ton quartier n'est pas dans la liste ? Écris-nous sur WhatsApp.`
+          : quote.fee === 0
+            ? `Livraison offerte${quote.baseFee > 0 ? ` (au lieu de ${fcfa(quote.baseFee)})` : ""}`
+            : `Livraison : ${fcfa(quote.fee)}`}
+      </Text>
     </View>
   );
 }

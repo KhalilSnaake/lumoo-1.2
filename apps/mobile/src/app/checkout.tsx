@@ -13,7 +13,7 @@ import { OnlinePaymentBox } from "@/components/online-payment-box";
 import { PhoneVerificationBox } from "@/components/phone-verification";
 import { LocationPicker } from "@/components/LocationPicker";
 import { DeliveryAddressPicker } from "@/components/delivery-address-picker";
-import { DeliveryChoiceSection, DeliveryTotals } from "@/components/delivery-choice";
+import { DeliveryChoiceSection, DeliveryTotals, DistrictField } from "@/components/delivery-choice";
 import { CITIES } from "@/components/CityPicker";
 import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo } from "@/components/PaymentLogos";
 import { openOrder } from "@/lib/whatsapp";
@@ -277,6 +277,7 @@ export default function CheckoutScreen() {
               address={address}
               city={city}
               showCity={delivery.needsCity}
+              districtField={<DistrictField choice={delivery} />}
               onChange={(p) => {
                 setAddress(p.address);
                 setCity(p.city);
@@ -290,7 +291,7 @@ export default function CheckoutScreen() {
               initialSelected={draft?.picked ?? null}
               onSelectedChange={setPicked}
             />
-            <DeliveryChoiceSection choice={delivery} savedAddress={!!savedAddress} />
+            <DeliveryChoiceSection choice={delivery} savedAddress={!!savedAddress} districtInAddress={!savedAddress} />
             <View>
               <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Localisation (GPS) — optionnel</Text>
               <LocationPicker lat={gps.lat} lng={gps.lng} onChange={(la, ln) => setGps({ lat: la, lng: ln })} />

@@ -15,7 +15,7 @@ import CheckoutSteps from './CheckoutSteps';
 import { scrollToProducts } from './SearchBar';
 import { useModalDialog } from '../hooks/useModalDialog';
 import CopyButton from './CopyButton';
-import DeliveryChoiceSection, { DeliveryTotals } from './DeliveryChoiceSection';
+import DeliveryChoiceSection, { DeliveryTotals, DistrictField } from './DeliveryChoiceSection';
 import { apiGetDeliveryOptions, deliveryHint, formatDayMonth, isDeliveryError, useDeliveryChoice } from '@lumoo/core';
 import type { DeliveryOptions } from '@lumoo/core';
 import { formatPrice, formatUnit } from '../utils/product';
@@ -386,6 +386,7 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
                 address={address}
                 city={city}
                 showCity={delivery.needsCity}
+                districtField={<DistrictField idPrefix="sidebar-checkout" choice={delivery} />}
                 onChange={p => applyPickedAddress(p, { address: setAddress, city: setCity, gps: setGps, district: delivery.setDistrictId })}
                 save={saveNewAddress}
                 onSaveChange={setSaveNewAddress}
@@ -395,7 +396,7 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
                 onSelectedChange={setPicked}
               />
 
-            <DeliveryChoiceSection idPrefix="sidebar-checkout" choice={delivery} savedAddress={!!savedAddress} />
+            <DeliveryChoiceSection idPrefix="sidebar-checkout" choice={delivery} savedAddress={!!savedAddress} districtInAddress={!savedAddress} />
 
             <div className="pt-1">
               <p className={fieldLabel}>Localisation exacte (GPS)</p>

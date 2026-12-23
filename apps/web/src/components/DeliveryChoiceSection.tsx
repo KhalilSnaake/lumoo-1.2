@@ -10,13 +10,15 @@ const fieldClass =
  * Quartier et créneau de livraison, avec les messages d'offre, de livraison offerte et de minimum.
  * N'affiche que ce que la console a activé : tout éteint, il ne montre rien de plus qu'avant.
  */
-export default function DeliveryChoiceSection({ idPrefix, choice, savedAddress = false }: {
+export default function DeliveryChoiceSection({ idPrefix, choice, savedAddress = false, districtInAddress = false }: {
   idPrefix: string;
   choice: DeliveryChoice;
   /** Adresse enregistrée choisie : son quartier est repris, ou demandé une seule fois. */
   savedAddress?: boolean;
+  /** Nouvelle adresse : le quartier est demandé dans le bloc adresse (DistrictField). */
+  districtInAddress?: boolean;
 }) {
-  const { options, loadError, reload, districtId, setDistrictId, slot, setSlot, quote } = choice;
+  const { options, loadError, reload, slot, setSlot, quote } = choice;
 
   if (!options) {
     return loadError ? (
@@ -59,35 +61,7 @@ export default function DeliveryChoiceSection({ idPrefix, choice, savedAddress =
         </p>
       )}
 
-      {choice.needsDistrict && !choice.districtFromAddress && (
-        <div>
-          <label htmlFor={`${idPrefix}-district`} className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-ink">
-            <MapPin aria-hidden="true" className="h-4 w-4 text-primary" /> Quartier de livraison *
-          </label>
-          <select
-            id={`${idPrefix}-district`}
-            value={districtId ?? ''}
-            onChange={(e) => setDistrictId(e.target.value ? Number(e.target.value) : null)}
-            required
-            aria-describedby={`${idPrefix}-district-help`}
-            className={fieldClass}
-          >
-            <option value="">-- Choisir le quartier --</option>
-            {groupDistrictsByCommune(options.districts).map(([c, list]) => (
-              <optgroup key={c} label={c}>
-                {list.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-              </optgroup>
-            ))}
-          </select>
-          <p id={`${idPrefix}-district-help`} className="mt-1.5 text-sm text-ink-soft">
-            {districtId == null
-              ? `${savedAddress ? 'Demandé une seule fois : il sera gardé avec votre adresse. ' : ''}Votre quartier n'est pas dans la liste ? Écrivez-nous sur WhatsApp.`
-              : quote.fee === 0
-                ? <><strong className="text-primary">Livraison offerte</strong>{quote.baseFee > 0 ? ` (au lieu de ${formatPrice(quote.baseFee)})` : ''}</>
-                : <>Livraison : <strong className="tabular-nums text-ink">{formatPrice(quote.fee)}</strong></>}
-          </p>
-        </div>
-      )}
+      {!districtInAddress && <DistrictField idPrefix={idPrefix} choice={choice} savedAddress={savedAddress} />}
 
       {choice.showSlots && (
         <fieldset>
@@ -145,6 +119,41 @@ export default function DeliveryChoiceSection({ idPrefix, choice, savedAddress =
           </span>
         </p>
       )}
+    </div>
+  );
+}
+
+/** Liste des quartiers livrables, avec le prix. Rien si le quartier vient déjà de l'adresse enregistrée. */
+export function DistrictField({ idPrefix, choice, savedAddress = false }: { idPrefix: string; choice: DeliveryChoice; savedAddress?: boolean }) {
+  const { options, districtId, setDistrictId, quote } = choice;
+  if (!options || !choice.needsDistrict || choice.districtFromAddress) return null;
+  return (
+    <div>
+      <label htmlFor={`${idPrefix}-district`} className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-ink">
+        <MapPin aria-hidden="true" className="h-4 w-4 text-primary" /> Quartier de livraison *
+      </label>
+      <select
+        id={`${idPrefix}-district`}
+        value={districtId ?? ''}
+        onChange={(e) => setDistrictId(e.target.value ? Number(e.target.value) : null)}
+        required
+        aria-describedby={`${idPrefix}-district-help`}
+        className={fieldClass}
+      >
+        <option value="">-- Choisir le quartier --</option>
+        {groupDistrictsByCommune(options.districts).map(([c, list]) => (
+          <optgroup key={c} label={c}>
+            {list.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </optgroup>
+        ))}
+      </select>
+      <p id={`${idPrefix}-district-help`} className="mt-1.5 text-sm text-ink-soft">
+        {districtId == null
+          ? `${savedAddress ? 'Demandé une seule fois : il sera gardé avec votre adresse. ' : ''}Votre quartier n'est pas dans la liste ? Écrivez-nous sur WhatsApp.`
+          : quote.fee === 0
+            ? <><strong className="text-primary">Livraison offerte</strong>{quote.baseFee > 0 ? ` (au lieu de ${formatPrice(quote.baseFee)})` : ''}</>
+            : <>Livraison : <strong className="tabular-nums text-ink">{formatPrice(quote.fee)}</strong></>}
+      </p>
     </div>
   );
 }

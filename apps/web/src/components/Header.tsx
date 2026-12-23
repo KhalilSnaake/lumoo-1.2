@@ -204,14 +204,8 @@ export default function Header({
                   <ChevronDown aria-hidden="true" className={cn('h-4 w-4 text-ink-soft transition-transform duration-200', userMenuOpen && 'rotate-180')} />
                 </button>
                 {userMenuOpen && (
-                  <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-50 w-64 animate-fade-in overflow-hidden rounded-[16px] border border-line bg-white p-2 shadow-lift">
-                    <div className="flex items-center gap-3 border-b border-line px-3 pb-3 pt-2">
-                      <Avatar avatar={user.avatar} size="md" />
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-ink">{user.name}</p>
-                        <p className="truncate text-xs text-ink-soft">{user.email || user.phone}</p>
-                      </div>
-                    </div>
+                  <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-50 w-56 animate-fade-in overflow-hidden rounded-[16px] border border-line bg-white p-2 shadow-lift">
+                    {/* Pas de rappel du nom : le bouton juste au-dessus l'affiche déjà. */}
                     <button
                       role="menuitem"
                       type="button"
@@ -219,7 +213,7 @@ export default function Header({
                         setUserMenuOpen(false);
                         onOpenDashboard();
                       }}
-                      className="mt-1 flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-[12px] px-3 text-left text-[0.9375rem] font-semibold text-ink hover:bg-cream"
+                      className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-[12px] px-3 text-left text-[0.9375rem] font-semibold text-ink hover:bg-cream"
                     >
                       <User aria-hidden="true" className="h-5 w-5 text-primary" /> Mon compte
                     </button>

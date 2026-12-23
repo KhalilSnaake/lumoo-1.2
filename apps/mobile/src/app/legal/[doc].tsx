@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { ScrollView, Text, View } from "react-native";
-import { getLegalDoc } from "@lumoo/core";
+import { getLegalDoc, LEGAL_DOCS_DRAFT } from "@lumoo/core";
 
 export default function LegalScreen() {
   const { doc } = useLocalSearchParams<{ doc: string }>();
@@ -20,11 +20,13 @@ export default function LegalScreen() {
       <Stack.Screen options={{ title: data.title }} />
       <Text className="font-display text-2xl text-ink">{data.title}</Text>
 
-      <View className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-3">
-        <Text className="font-body text-xs leading-5 text-amber-800">
-          ⚖️ Modèle à faire valider par un juriste. Les éléments entre crochets […] sont à compléter.
-        </Text>
-      </View>
+      {LEGAL_DOCS_DRAFT ? (
+        <View className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-3">
+          <Text className="font-body text-xs leading-5 text-amber-800">
+            ⚖️ Modèle à faire valider par un juriste. Les éléments entre crochets […] sont à compléter.
+          </Text>
+        </View>
+      ) : null}
 
       {data.intro ? (
         <Text className="mt-4 font-body text-sm leading-6 text-gray-700">{data.intro}</Text>

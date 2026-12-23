@@ -3,6 +3,8 @@
 //
 // ⚠️ MODÈLE à faire valider par un juriste avant publication.
 // Les éléments entre crochets [...] sont à compléter avec les infos réelles de la société.
+// Tant qu'il en reste, ou que la relecture n'est pas confirmée, LEGAL_DOCS_DRAFT reste à true
+// (bandeau « Modèle à faire valider » affiché sur le site et l'appli).
 
 export type LegalSection = { heading: string; paragraphs: string[] };
 
@@ -12,6 +14,9 @@ export interface LegalDoc {
   intro?: string;
   sections: LegalSection[];
 }
+
+/** Vrai tant que les textes ne sont pas complétés et relus par un juriste. */
+export const LEGAL_DOCS_DRAFT = true;
 
 export const LEGAL_DOCS: Record<string, LegalDoc> = {
   apropos: {
@@ -38,11 +43,11 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       {
         heading: "Comment ça marche ?",
         paragraphs: [
-          "1. Parcourez nos produits sur l'application Lumoo",
-          "2. Préparez votre panier et passez votre commande via WhatsApp",
-          "3. Confirmez les détails de livraison et le paiement",
-          "4. Recevez votre commande livrée rapidement chez vous",
-          "Les paiements se font via Orange Money, Wave, ou à la livraison.",
+          "1. Parcourez nos produits sur le site lumoo.ml ou dans l'application Lumoo",
+          "2. Ajoutez-les à votre panier, puis indiquez votre adresse de livraison",
+          "3. Vérifiez votre numéro avec le code reçu sur WhatsApp, puis choisissez votre mode de paiement",
+          "4. Recevez votre commande chez vous et donnez votre code de livraison au livreur",
+          "Paiement par mobile money (Orange Money, Moov Money, Wave) ou en espèces à la livraison, selon les moyens proposés au moment de la commande.",
         ],
       },
       {
@@ -88,27 +93,27 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       {
         heading: "1. Objet",
         paragraphs: [
-          "Les présentes Conditions Générales d'Utilisation (CGU) encadrent l'accès et l'utilisation de l'application Lumoo, plateforme de mise en relation pour l'achat de produits au Mali. En créant un compte, tu acceptes ces conditions.",
+          "Les présentes Conditions Générales d'Utilisation (CGU) encadrent l'accès et l'utilisation du site lumoo.ml et de l'application Lumoo, plateforme de mise en relation pour l'achat de produits au Mali. En créant un compte, vous acceptez ces conditions.",
         ],
       },
       {
         heading: "2. Compte",
         paragraphs: [
-          "Tu t'engages à fournir des informations exactes (nom, téléphone, email) et à les tenir à jour.",
-          "Tu es responsable de la confidentialité de ton mot de passe et de toute activité réalisée depuis ton compte.",
+          "Vous vous engagez à fournir des informations exactes (nom, téléphone, email) et à les tenir à jour.",
+          "Vous êtes responsable de la confidentialité de votre mot de passe et de toute activité réalisée depuis votre compte.",
         ],
       },
       {
-        heading: "3. Commandes via WhatsApp",
+        heading: "3. Commandes",
         paragraphs: [
-          "Lumoo te permet de parcourir les produits et de préparer ta commande ; celle-ci est ensuite confirmée et finalisée avec le vendeur via WhatsApp.",
+          "Vous parcourez les produits et passez votre commande directement sur le site ou dans l'application. Avant la commande, votre numéro de téléphone est vérifié par un code envoyé sur WhatsApp ; vous choisissez ensuite votre mode de paiement.",
           "Les prix sont affichés en francs CFA (FCFA).",
         ],
       },
       {
         heading: "4. Utilisation acceptable",
         paragraphs: [
-          "Tu t'engages à utiliser l'application de manière licite, sans fraude, usurpation d'identité, ni atteinte aux droits d'autrui.",
+          "Vous vous engagez à utiliser le service de manière licite, sans fraude, usurpation d'identité, ni atteinte aux droits d'autrui.",
         ],
       },
       {
@@ -120,7 +125,7 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       {
         heading: "6. Modification des CGU",
         paragraphs: [
-          "Lumoo peut faire évoluer ces CGU. Les modifications s'appliquent dès leur publication dans l'application.",
+          "Lumoo peut faire évoluer ces CGU. Les modifications s'appliquent dès leur publication sur le site et dans l'application.",
         ],
       },
       {
@@ -145,37 +150,37 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       {
         heading: "2. Produits et prix",
         paragraphs: [
-          "Les produits sont décrits dans l'application. Les prix sont indiqués en FCFA, toutes taxes comprises, et peuvent évoluer. Le prix applicable est celui affiché au moment de la commande.",
+          "Les produits sont décrits sur le site et dans l'application. Les prix sont indiqués en FCFA, toutes taxes comprises, et peuvent évoluer. Le prix applicable est celui affiché au moment de la commande.",
         ],
       },
       {
         heading: "3. Commande",
         paragraphs: [
-          "La commande est préparée dans l'application puis confirmée via WhatsApp. Elle devient ferme après confirmation par le vendeur.",
+          "La commande est passée sur le site ou dans l'application : vous validez votre panier et votre adresse de livraison, votre numéro de téléphone est vérifié par un code envoyé sur WhatsApp, puis vous choisissez votre mode de paiement. La commande est alors enregistrée avec un numéro de commande. Elle devient ferme après confirmation par le vendeur.",
         ],
       },
       {
         heading: "4. Paiement",
         paragraphs: [
-          "Moyens de paiement acceptés selon disponibilité : Orange Money, Moov Money, Wave, et espèces à la livraison.",
+          "Moyens de paiement acceptés selon disponibilité : Orange Money, Moov Money, Wave, et espèces à la livraison. Les moyens proposés sont ceux affichés au moment de la commande.",
         ],
       },
       {
         heading: "5. Livraison",
         paragraphs: [
           "La livraison est assurée dans les zones desservies ([Bamako] et environs). Les délais et frais de livraison sont communiqués avant la validation de la commande.",
-          "Un code de retrait t'est remis : il sert au suivi de la commande et à la remise au livreur.",
+          "Votre numéro de commande vous permet de suivre la commande. Un code de livraison vous est remis : il est à donner au livreur à la réception.",
         ],
       },
       {
         heading: "6. Retour et remboursement",
         paragraphs: [
-          "En cas de produit non conforme ou endommagé, contacte-nous sous [48] heures après réception. Les modalités de retour et de remboursement éventuel sont convenues avec le vendeur.",
+          "En cas de produit non conforme ou endommagé, contactez-nous sous [48] heures après réception. Les modalités de retour et de remboursement éventuel sont convenues avec le vendeur.",
         ],
       },
       {
         heading: "7. Réclamations",
-        paragraphs: ["Pour toute réclamation : [email] — [téléphone / WhatsApp]."],
+        paragraphs: ["Pour toute réclamation : contact@lumoo.ml — Téléphone / WhatsApp : +223 84 00 72 00."],
       },
       {
         heading: "8. Droit applicable",
@@ -190,13 +195,13 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
     slug: "confidentialite",
     title: "Politique de confidentialité",
     intro:
-      "Dernière mise à jour : 7 décembre 2026. Cette politique explique quelles données Lumoo collecte quand tu utilises le site lumoo.ml ou l'application mobile, pourquoi, avec qui elles sont partagées, combien de temps elles sont gardées et comment exercer tes droits. Lumoo protège tes données conformément à la loi n°2013-015 du 21 mai 2013 portant protection des données à caractère personnel en République du Mali, sous le contrôle de l'APDP (Autorité de Protection des Données à caractère Personnel).",
+      "Dernière mise à jour : 7 décembre 2026. Cette politique explique quelles données Lumoo collecte quand vous utilisez le site lumoo.ml ou l'application mobile, pourquoi, avec qui elles sont partagées, combien de temps elles sont gardées et comment exercer vos droits. Lumoo protège vos données conformément à la loi n°2013-015 du 21 mai 2013 portant protection des données à caractère personnel en République du Mali, sous le contrôle de l'APDP (Autorité de Protection des Données à caractère Personnel).",
     sections: [
       {
-        heading: "1. Qui est responsable de tes données ?",
+        heading: "1. Qui est responsable de vos données ?",
         paragraphs: [
           "Le responsable du traitement est [Raison sociale], [adresse], Bamako, Mali.",
-          "Pour toute question sur tes données : contact@lumoo.ml ou WhatsApp au +223 84 00 72 00.",
+          "Pour toute question sur vos données : contact@lumoo.ml ou WhatsApp au +223 84 00 72 00.",
         ],
       },
       {
@@ -208,22 +213,22 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       {
         heading: "3. Les données que nous collectons",
         paragraphs: [
-          "Ton compte : ton numéro de téléphone (vérifié par un code WhatsApp) et ton nom. Si tu choisis de les ajouter dans « Mon compte » : ton e-mail, ton adresse et ta ville, ta photo de profil et un mot de passe. Le mot de passe est enregistré chiffré : personne chez Lumoo ne peut le lire.",
-          "Tes commandes : le nom et le téléphone du destinataire, l'adresse et la ville de livraison, ta position GPS si tu l'autorises (pour que le livreur te trouve), les produits commandés, le montant, le moyen de paiement choisi et le numéro utilisé pour le paiement mobile, la preuve de paiement si tu en envoies une, le code de livraison à 4 chiffres et le nom de la personne qui a reçu la commande.",
-          "Le formulaire de contact : ton nom, ton e-mail, ton téléphone si tu le donnes, le sujet, ton message et notre réponse.",
+          "Votre compte : votre numéro de téléphone (vérifié par un code WhatsApp) et votre nom. Si vous choisissez de les ajouter dans « Mon compte » : votre e-mail, votre adresse et votre ville, votre photo de profil et un mot de passe. Le mot de passe est enregistré chiffré : personne chez Lumoo ne peut le lire.",
+          "Vos commandes : le nom et le téléphone du destinataire, l'adresse et la ville de livraison, votre position GPS si vous l'autorisez (pour que le livreur vous trouve), les produits commandés, le montant, le moyen de paiement choisi et le numéro utilisé pour le paiement mobile, la preuve de paiement si vous en envoyez une, le code de livraison à 4 chiffres et le nom de la personne qui a reçu la commande.",
+          "Le formulaire de contact : votre nom, votre e-mail, votre téléphone si vous le donnez, le sujet, votre message et notre réponse.",
           "Les livreurs : en plus de leur compte, leur pièce d'identité et les informations de leur garant (nom, téléphone, adresse, pièce d'identité et accord du garant).",
-          "Les données techniques : un identifiant anonyme de ton appareil (pour retrouver tes commandes et t'envoyer leurs notifications), le jeton de notification de ton téléphone si tu acceptes les notifications, un cookie de connexion sur le site, ton adresse IP et ton type de navigateur (pour la sécurité et pour limiter les tentatives de connexion), et ton panier, gardé uniquement sur ton appareil.",
+          "Les données techniques : un identifiant anonyme de votre appareil (pour retrouver vos commandes et vous envoyer leurs notifications), le jeton de notification de votre téléphone si vous acceptez les notifications, un cookie de connexion sur le site, votre adresse IP et votre type de navigateur (pour la sécurité et pour limiter les tentatives de connexion), et votre panier, gardé uniquement sur votre appareil.",
           "Lumoo n'utilise ni cookie publicitaire ni outil de mesure d'audience.",
         ],
       },
       {
         heading: "4. Pourquoi nous les utilisons",
         paragraphs: [
-          "Créer ton compte et te connecter : sur la base de ton consentement et du contrat qui nous lie.",
-          "Préparer, livrer et suivre tes commandes, et te prévenir de leur avancement : pour exécuter la vente.",
-          "Vérifier ton numéro de téléphone et protéger les comptes (codes, limites de tentatives, blocage des fraudes) : pour notre intérêt légitime à sécuriser le service.",
-          "Répondre à tes messages : pour traiter ta demande.",
-          "T'envoyer des promotions par notification : seulement si tu les acceptes. Tu peux les couper à tout moment dans tes préférences de notification.",
+          "Créer votre compte et vous connecter : sur la base de votre consentement et du contrat qui nous lie.",
+          "Préparer, livrer et suivre vos commandes, et vous prévenir de leur avancement : pour exécuter la vente.",
+          "Vérifier votre numéro de téléphone et protéger les comptes (codes, limites de tentatives, blocage des fraudes) : pour notre intérêt légitime à sécuriser le service.",
+          "Répondre à vos messages : pour traiter votre demande.",
+          "Vous envoyer des promotions par notification : seulement si vous les acceptez. Vous pouvez les couper à tout moment dans vos préférences de notification.",
           "Tenir notre comptabilité et répondre aux autorités : pour respecter nos obligations légales.",
           "Vérifier l'identité des livreurs et de leurs garants : pour la sécurité des clients et des livraisons.",
         ],
@@ -231,26 +236,26 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       {
         heading: "5. Le code de connexion WhatsApp",
         paragraphs: [
-          "Pour te connecter ou passer commande, nous t'envoyons un code à 6 chiffres sur WhatsApp. Il est valable 10 minutes, ne sert qu'une fois, et le nombre d'essais et d'envois est limité.",
-          "Le code est envoyé par le service WhatsApp Business de Meta : Meta reçoit ton numéro et le message qui contient le code. Lumoo garde seulement une version chiffrée du code, jusqu'à son expiration.",
-          "Ne communique jamais ce code à personne, même à quelqu'un qui dit travailler pour Lumoo.",
+          "Pour vous connecter ou passer commande, nous vous envoyons un code à 6 chiffres sur WhatsApp. Il est valable 10 minutes, ne sert qu'une fois, et le nombre d'essais et d'envois est limité.",
+          "Le code est envoyé par le service WhatsApp Business de Meta : Meta reçoit votre numéro et le message qui contient le code. Lumoo garde seulement une version chiffrée du code, jusqu'à son expiration.",
+          "Ne communiquez jamais ce code à personne, même à quelqu'un qui dit travailler pour Lumoo.",
         ],
       },
       {
-        heading: "6. Qui voit tes données ?",
+        heading: "6. Qui voit vos données ?",
         paragraphs: [
           "L'équipe Lumoo : les administrateurs, pour gérer les commandes, les comptes et le service client.",
-          "Le livreur chargé de ta commande : il voit seulement ce qu'il faut pour livrer (nom, téléphone, adresse, position, produits et montant à encaisser).",
-          "Nos prestataires techniques, uniquement pour faire fonctionner le service : Meta (envoi du code WhatsApp), Expo (envoi des notifications sur ton téléphone), Vercel (hébergement du site), [hébergeur du serveur et de la base de données, à compléter] et [service d'envoi des e-mails, à compléter].",
-          "Les opérateurs de paiement mobile (Orange Money, Moov Money, Wave) : c'est toi qui paies directement chez l'opérateur. Lumoo ne reçoit que le numéro utilisé et la preuve de paiement que tu envoies.",
+          "Le livreur chargé de votre commande : il voit seulement ce qu'il faut pour livrer (nom, téléphone, adresse, position, produits et montant à encaisser).",
+          "Nos prestataires techniques, uniquement pour faire fonctionner le service : Meta (envoi du code WhatsApp), Expo (envoi des notifications sur votre téléphone), [hébergeur du site, du serveur et de la base de données, à compléter] et [service d'envoi des e-mails, à compléter].",
+          "Les opérateurs de paiement mobile (Orange Money, Moov Money, Wave) : c'est vous qui payez directement chez l'opérateur. Lumoo ne reçoit que le numéro utilisé et la preuve de paiement que vous envoyez.",
           "Les autorités, seulement si la loi nous y oblige.",
-          "Tes données ne sont jamais vendues ni louées.",
+          "Vos données ne sont jamais vendues ni louées.",
         ],
       },
       {
         heading: "7. Transferts hors du Mali",
         paragraphs: [
-          "Certains prestataires sont situés hors du Mali, notamment aux États-Unis (Meta, Expo, Vercel). Ces transferts sont limités à ce qui est nécessaire au service et sont encadrés conformément à la loi n°2013-015 [garanties et autorisation APDP à préciser].",
+          "Certains prestataires sont situés hors du Mali, notamment aux États-Unis (Meta, Expo). Ces transferts sont limités à ce qui est nécessaire au service et sont encadrés conformément à la loi n°2013-015 [garanties et autorisation APDP à préciser].",
         ],
       },
       {
@@ -264,15 +269,15 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
         ],
       },
       {
-        heading: "9. Supprimer ton compte",
+        heading: "9. Supprimer votre compte",
         paragraphs: [
-          "Tu peux supprimer ton compte à tout moment, dans « Mon compte » ou sur la page publique lumoo.ml/?delete-account.",
-          "Tes informations de compte sont alors effacées. Tes commandes passées sont gardées pour la durée comptable, sans lien avec ton compte.",
+          "Vous pouvez supprimer votre compte à tout moment, dans « Mon compte » ou sur la page publique lumoo.ml/?delete-account.",
+          "Vos informations de compte sont alors effacées. Vos commandes passées sont gardées pour la durée comptable, sans lien avec votre compte.",
           "Un compte livreur ou administrateur se supprime en contactant Lumoo.",
         ],
       },
       {
-        heading: "10. Comment nous protégeons tes données",
+        heading: "10. Comment nous protégeons vos données",
         paragraphs: [
           "Échanges chiffrés (HTTPS), mots de passe et codes enregistrés chiffrés, nombre de tentatives de connexion limité.",
           "Les preuves de paiement et les pièces d'identité sont rangées dans un espace privé, jamais accessible par une adresse publique, et consultables seulement par les personnes autorisées.",
@@ -280,10 +285,10 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
         ],
       },
       {
-        heading: "11. Tes droits",
+        heading: "11. Vos droits",
         paragraphs: [
-          "Tu as le droit d'accéder à tes données, de les corriger, de les faire supprimer et de t'opposer à leur utilisation, en particulier pour les promotions.",
-          "Tu peux corriger la plupart de tes informations toi-même dans « Mon compte ». Pour le reste, écris-nous à contact@lumoo.ml ou sur WhatsApp au +223 84 00 72 00. Nous te répondons dans un délai de [délai à fixer, par exemple 1 mois].",
+          "Vous avez le droit d'accéder à vos données, de les corriger, de les faire supprimer et de vous opposer à leur utilisation, en particulier pour les promotions.",
+          "Vous pouvez corriger la plupart de vos informations vous-même dans « Mon compte ». Pour le reste, écrivez-nous à contact@lumoo.ml ou sur WhatsApp au +223 84 00 72 00. Nous vous répondons dans un délai de [délai à fixer, par exemple 1 mois].",
         ],
       },
       {
@@ -295,13 +300,13 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       {
         heading: "13. Modifications",
         paragraphs: [
-          "Cette politique peut évoluer, par exemple si nous ajoutons un service. La date de mise à jour est indiquée en haut. En cas de changement important, nous te prévenons dans l'application.",
+          "Cette politique peut évoluer, par exemple si nous ajoutons un service. La date de mise à jour est indiquée en haut. En cas de changement important, nous vous prévenons sur le site et dans l'application.",
         ],
       },
       {
         heading: "14. Réclamation auprès de l'APDP",
         paragraphs: [
-          "Si tu estimes que tes droits ne sont pas respectés, tu peux saisir l'APDP (Autorité de Protection des Données à caractère Personnel du Mali) : apdp.ml.",
+          "Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir l'APDP (Autorité de Protection des Données à caractère Personnel du Mali) : apdp.ml.",
         ],
       },
     ],
@@ -328,11 +333,11 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       },
       {
         heading: "Contact",
-        paragraphs: ["Email : [email] — Téléphone / WhatsApp : [+223 ...]."],
+        paragraphs: ["Email : contact@lumoo.ml — Téléphone / WhatsApp : +223 84 00 72 00."],
       },
       {
         heading: "Hébergement",
-        paragraphs: ["Application et données hébergées par [hébergeur], [pays]."],
+        paragraphs: ["Site, application et données hébergés par Groupe LWS SARL (LWS), France — [adresse de l'hébergeur]."],
       },
     ],
   },

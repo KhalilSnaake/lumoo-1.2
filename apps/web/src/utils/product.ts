@@ -32,10 +32,11 @@ export function productPricing(product: Pick<Product, 'price' | 'promo_price'>):
 
 /**
  * Conditionnement tel que saisi par l'admin (« Sac », « boite », « Boîte  »…) : espaces superflus
- * retirés, première lettre en majuscule (« Sachet »). Rien d'inventé : vide si absent.
+ * retirés, première lettre en majuscule (« Sachet »), « boite » toujours écrit « Boîte ».
+ * Rien d'inventé : vide si absent.
  */
 export function formatUnit(unit: string | null | undefined): string {
-  const u = (unit ?? '').replace(/\s+/g, ' ').trim();
+  const u = (unit ?? '').replace(/\s+/g, ' ').trim().replace(/(^|[^a-zà-ÿ])bo[iî]te(s?)(?![a-zà-ÿ])/gi, '$1boîte$2');
   if (!u) return '';
   return u.charAt(0).toLocaleUpperCase('fr-FR') + u.slice(1);
 }
@@ -108,13 +109,79 @@ export function productLabels(product: Pick<Product, 'labels'>): string[] {
     .filter(Boolean);
 }
 
+/** Texte de recherche d'un produit (nom, catégorie, unité, étiquettes, description), normalisé. */
+const haystacks = new WeakMap<Product, string>();
+function searchText(product: Product): string {
+  let text = haystacks.get(product);
+  if (text === undefined) {
+    text = normalizeSearch(
+      [product.name, categoryName(product), product.unit, product.labels ?? '', plainDescription(product.description)].join(' '),
+    );
+    haystacks.set(product, text);
+  }
+  return text;
+}
+
+/** Tous les mots de la recherche se trouvent dans le produit (sans accents ni majuscules). */
 export function productMatches(product: Product, query: string): boolean {
   const q = normalizeSearch(query);
   if (!q) return true;
-  const haystack = normalizeSearch(
-    [product.name, categoryName(product), product.unit, product.labels ?? '', plainDescription(product.description)].join(' '),
-  );
+  const haystack = searchText(product);
   return q.split(/\s+/).every((word) => haystack.includes(word));
+}
+
+/**
+ * Distance d'édition (insertion, suppression, remplacement, inversion de deux lettres voisines),
+ * arrêtée dès qu'elle dépasse `max`.
+ */
+function editDistance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev2: number[] = [];
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let d = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d = Math.min(d, prev2[j - 2] + 1);
+      row.push(d);
+      rowMin = Math.min(rowMin, d);
+    }
+    if (rowMin > max) return max + 1;
+    prev2 = prev;
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+/** Tolérance aux fautes de frappe : seulement pour les mots de 5 lettres ou plus. */
+const FUZZY_MIN_LENGTH = 5;
+const fuzzyMax = (word: string) => (word.length >= 8 ? 2 : 1);
+
+function wordMatchesFuzzy(word: string, haystack: string, tokens: string[]): boolean {
+  if (haystack.includes(word)) return true;
+  if (word.length < FUZZY_MIN_LENGTH) return false;
+  const max = fuzzyMax(word);
+  // Mot entier (« oignion » → « oignon ») ou début d'un mot plus long (« oignio » → « oignons »).
+  return tokens.some((t) => editDistance(word, t, max) <= max || (t.length > word.length && editDistance(word, t.slice(0, word.length), max) <= max));
+}
+
+/**
+ * Recherche de la boutique (suggestions et grille : mêmes résultats). Recherche exacte d'abord ;
+ * si elle ne trouve rien, une tolérance légère aux fautes de frappe (« oignion » trouve « Oignon »).
+ */
+export function searchProducts<T extends Product>(products: T[], query: string): T[] {
+  const q = normalizeSearch(query);
+  if (!q) return products;
+  const exact = products.filter((p) => productMatches(p, q));
+  if (exact.length > 0) return exact;
+  const words = q.split(/\s+/);
+  return products.filter((p) => {
+    const haystack = searchText(p);
+    const tokens = haystack.split(/[^a-z0-9]+/).filter(Boolean);
+    return words.every((w) => wordMatchesFuzzy(w, haystack, tokens));
+  });
 }
 
 /**

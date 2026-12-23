@@ -3,6 +3,7 @@ import { useAuth, useCart, useNotifications } from '@lumoo/core';
 import { Bell, ChevronDown, ListChecks, LogOut, Menu, ShoppingCart, Truck, User } from 'lucide-react';
 import Logo from './Logo';
 import NotificationMenu from './NotificationMenu';
+import NotificationToast from './NotificationToast';
 import SearchBar, { scrollToProducts } from './SearchBar';
 import MobileMenu from './MobileMenu';
 import { cn } from '../utils/cn';
@@ -45,7 +46,7 @@ export default function Header({
 }: HeaderProps) {
   const { totalItems, setIsCartOpen, setIsCartBuilderOpen } = useCart();
   const { user, isLoggedIn, logout, setShowAuth } = useAuth();
-  const { unreadCount } = useNotifications();
+  const { unreadCount, markAsRead } = useNotifications();
   const [menuOpen, setMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
@@ -109,9 +110,11 @@ export default function Header({
       </span>
     );
 
-  const notifLabel = unreadCount > 0 ? `Notifications, ${unreadCount} non lue${unreadCount > 1 ? 's' : ''}` : 'Notifications';
+  const notifLabel = !isLoggedIn ? 'Notifications : connectez-vous pour les recevoir' : unreadCount > 0 ? `Notifications, ${unreadCount} non lue${unreadCount > 1 ? 's' : ''}` : 'Notifications';
+  // Visiteur : la cloche reste visible et ouvre la connexion (les notifications suivent les commandes du compte).
+  const openNotifications = () => (isLoggedIn ? setShowNotifMenu(true) : setShowAuth(true));
   const notifBadge = unreadCount > 0 && (
-    <span aria-hidden="true" className="absolute right-1 top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand-raspberry px-1 text-[11px] font-bold tabular-nums text-white ring-2 ring-white">
+    <span key={unreadCount} aria-hidden="true" className="absolute right-1 top-1 flex h-[18px] min-w-[18px] animate-count-pop items-center justify-center rounded-full bg-brand-raspberry px-1 text-[11px] font-bold tabular-nums text-white ring-2 ring-white motion-reduce:animate-none">
       {unreadCount > 99 ? '99+' : unreadCount}
     </span>
   );
@@ -132,8 +135,8 @@ export default function Header({
           <button type="button" onClick={() => setMenuOpen(true)} aria-label="Ouvrir le menu" aria-expanded={menuOpen} className={cn(iconBtn, 'lg:hidden')}>
             <Menu aria-hidden="true" className="h-6 w-6" />
           </button>
-          {/* Client connecté : cloche + panier à droite, on équilibre à gauche pour garder le logo centré */}
-          {isLoggedIn && isSimpleUser && <span aria-hidden="true" className="h-11 w-11 shrink-0 lg:hidden" />}
+          {/* Cloche + panier à droite, on équilibre à gauche pour garder le logo centré */}
+          {isSimpleUser && <span aria-hidden="true" className="h-11 w-11 shrink-0 lg:hidden" />}
 
           {/* Logo : centré sur mobile */}
           <a
@@ -178,17 +181,15 @@ export default function Header({
 
             <span aria-hidden="true" className="mx-1 h-7 w-px bg-line" />
 
-            {isLoggedIn && (
-              <button
-                type="button"
-                onClick={() => setShowNotifMenu(true)}
-                aria-label={notifLabel}
-                className={iconBtn}
-              >
-                <Bell aria-hidden="true" className="h-5 w-5" />
-                {notifBadge}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={openNotifications}
+              aria-label={notifLabel}
+              className={iconBtn}
+            >
+              <Bell aria-hidden="true" className="h-5 w-5" />
+              {notifBadge}
+            </button>
 
             {isLoggedIn && user ? (
               <div className="relative" ref={userMenuRef}>
@@ -264,12 +265,10 @@ export default function Header({
           </nav>
 
           {/* Notifications (mobile) : bien visibles à droite du logo, pas cachées dans le menu */}
-          {isLoggedIn && (
-            <button type="button" onClick={() => setShowNotifMenu(true)} aria-label={notifLabel} className={cn(iconBtn, 'lg:hidden')}>
-              <Bell aria-hidden="true" className="h-6 w-6" />
-              {notifBadge}
-            </button>
-          )}
+          <button type="button" onClick={openNotifications} aria-label={notifLabel} className={cn(iconBtn, 'lg:hidden')}>
+            <Bell aria-hidden="true" className="h-6 w-6" />
+            {notifBadge}
+          </button>
 
           {/* Panier (mobile) */}
           {isSimpleUser && (
@@ -280,6 +279,20 @@ export default function Header({
           )}
         </div>
       </header>
+
+      {/* Titre de chaque nouvelle notification, par-dessus tout ; un appui ouvre la commande ou la liste. */}
+      {isLoggedIn && (
+        <NotificationToast
+          onOpen={(n) => {
+            if (n.orderId && onOpenOrder) {
+              void markAsRead(n.id);
+              onOpenOrder(n.orderId);
+            } else {
+              setShowNotifMenu(true);
+            }
+          }}
+        />
+      )}
 
       {showNotifMenu && (
         <NotificationMenu

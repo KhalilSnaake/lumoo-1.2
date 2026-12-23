@@ -22,6 +22,8 @@ const isScreenVisible = () => typeof document === 'undefined' || document.visibi
 export function NotificationProvider({ children, pollWhenHidden = false }: { children: ReactNode; pollWhenHidden?: boolean }) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [soundEnabled, setSoundEnabledState] = useState(isNotificationSoundEnabled);
+  // Dernière notification arrivée pendant la visite : affichée en bandeau (titre) par chaque appli.
+  const [incoming, setIncoming] = useState<Notification | null>(null);
   const { user } = useAuth();
   const knownIds = useRef<Set<string> | null>(null);
 
@@ -29,9 +31,11 @@ export function NotificationProvider({ children, pollWhenHidden = false }: { chi
     if (!user) return;
     try {
       const list = await apiGetNotifications();
-      // Son uniquement pour les nouvelles notifications non lues (pas au premier chargement).
-      if (knownIds.current && list.some((n) => !n.read && !knownIds.current!.has(n.id))) {
+      // Son et bandeau uniquement pour les nouvelles notifications non lues (pas au premier chargement).
+      const fresh = knownIds.current ? list.filter((n) => !n.read && !knownIds.current!.has(n.id)) : [];
+      if (fresh.length > 0) {
         playNotificationSound();
+        setIncoming(fresh[0]);
       }
       knownIds.current = new Set(list.map((n) => n.id));
       setNotifications(list);
@@ -42,6 +46,7 @@ export function NotificationProvider({ children, pollWhenHidden = false }: { chi
 
   useEffect(() => {
     knownIds.current = null;
+    setIncoming(null);
     if (!user) { setNotifications([]); return; }
     void fetchNotifications();
     const timer = setInterval(() => { if (pollWhenHidden || isScreenVisible()) void fetchNotifications(); }, POLL_INTERVAL_MS);
@@ -78,11 +83,12 @@ export function NotificationProvider({ children, pollWhenHidden = false }: { chi
   }, []);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const dismissIncoming = useCallback(() => setIncoming(null), []);
 
   return (
     <NotificationContext.Provider value={{
       notifications, unreadCount, fetchNotifications, markAsRead, markAllAsRead, deleteNotification,
-      soundEnabled, setSoundEnabled,
+      soundEnabled, setSoundEnabled, incoming, dismissIncoming,
     }}>
       {children}
     </NotificationContext.Provider>

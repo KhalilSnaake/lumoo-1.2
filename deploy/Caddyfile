@@ -49,11 +49,41 @@ www.{$LUMOO_DOMAIN} {
 		}
 	}
 
-	handle {
-		try_files {path} /index.html
-		# La console est dans la même livraison (_console) mais n'est jamais servie par la boutique.
+	# Page d'accueil (avec ses paramètres : ?legal=, ?delete-account, ?reset_token=…) et fichiers
+	# réels (assets, images, robots.txt…). La console est dans la même livraison (_console) mais
+	# n'est jamais servie par la boutique.
+	@app path / /index.html
+	@fichier {
+		file {path}
+		not path /_console /_console/*
+	}
+	handle @app {
 		file_server {
 			hide _console
+		}
+	}
+	handle @fichier {
+		file_server {
+			hide _console
+		}
+	}
+
+	# Toute autre adresse : vraie erreur 404 (Google ne l'indexe pas), avec la page « introuvable »
+	# de la boutique (index.html, que l'application affiche en page 404 pour une adresse inconnue).
+	handle {
+		error 404
+	}
+	handle_errors {
+		@introuvable expression {err.status_code} == 404
+		handle @introuvable {
+			# Les en-têtes de sécurité ne suivent pas une erreur : on les remet sur cette page.
+			import securite
+			header X-Frame-Options "DENY"
+			header Cache-Control "no-cache"
+			rewrite * /index.html
+			file_server {
+				hide _console
+			}
 		}
 	}
 }

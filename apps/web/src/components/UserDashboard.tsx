@@ -1,12 +1,17 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
+import {
+  ArrowLeft, BadgeCheck, CalendarDays, CheckCircle2, ChevronRight, CircleAlert, CircleCheckBig, Clock, Eye, EyeOff, KeyRound,
+  LocateFixed, LogOut, Mail, MapPin, Package, PackageOpen, Pencil, Phone, ShieldAlert, ShoppingBag, Trash2,
+  Truck, UserRound, XCircle, type LucideIcon,
+} from 'lucide-react';
 import { useAuth, useOrders, orderDeliveryFeeText, apiGetLivreurOrders, apiConfirmDelivery, apiDeleteOwnAccount, apiUploadImage, errorMessage, formatPhone, ApiError, isValidPhone } from '@lumoo/core';
 import type { Order, OrderStatus } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
+import { useModalDialog } from '../hooks/useModalDialog';
 import Logo from './Logo';
 import { OrangeMoneyLogo, MoovMoneyLogo, WaveLogo, CashLogo, OnlinePayLogo } from './PaymentLogos';
 import OnlinePaymentBox from './OnlinePaymentBox';
 import OrderDetailsModal from './OrderDetailsModal';
-import { ChevronRight } from 'lucide-react';
 import PhoneInput from './PhoneInput';
 import OwnPhoneVerification from './OwnPhoneVerification';
 import LocationPicker from './LocationPicker';
@@ -14,22 +19,31 @@ import AddressBookSection from './AddressBookSection';
 import { SkeletonGroup, OrderCardSkeleton, repeat } from './Skeleton';
 import CopyButton from './CopyButton';
 
-const statusLabels: Record<OrderStatus, { label: string; color: string; bg: string; emoji: string }> = {
-  en_attente: { label: 'En attente', color: 'text-yellow-700', bg: 'bg-yellow-100', emoji: '⏳' },
-  confirmee: { label: 'Confirmée', color: 'text-blue-700', bg: 'bg-blue-100', emoji: '✅' },
-  en_preparation: { label: 'En préparation', color: 'text-purple-700', bg: 'bg-purple-100', emoji: '📦' },
-  en_livraison: { label: 'En livraison', color: 'text-orange-700', bg: 'bg-orange-100', emoji: '🚚' },
-  livree: { label: 'Livrée', color: 'text-green-700', bg: 'bg-green-100', emoji: '🎉' },
-  annulee: { label: 'Annulée', color: 'text-red-700', bg: 'bg-red-100', emoji: '❌' },
+/** Statut d'une commande : libellé, icône (jamais la couleur seule) et teinte lisible (≥ 4.5:1). */
+const statusLabels: Record<OrderStatus, { label: string; tone: string; icon: LucideIcon }> = {
+  en_attente: { label: 'En attente', tone: 'bg-amber-100 text-amber-900', icon: Clock },
+  confirmee: { label: 'Confirmée', tone: 'bg-primary-soft text-primary', icon: CheckCircle2 },
+  en_preparation: { label: 'En préparation', tone: 'bg-violet-100 text-violet-900', icon: Package },
+  en_livraison: { label: 'En livraison', tone: 'bg-orange-100 text-orange-900', icon: Truck },
+  livree: { label: 'Livrée', tone: 'bg-green-100 text-green-900', icon: CircleCheckBig },
+  annulee: { label: 'Annulée', tone: 'bg-red-50 text-red-800', icon: XCircle },
 };
 
 const paymentLogos = {
-  orange_money: <OrangeMoneyLogo className="w-4 h-4" />,
-  moov_money: <MoovMoneyLogo className="w-4 h-4" />,
-  wave: <WaveLogo className="w-4 h-4" />,
-  livraison: <CashLogo className="w-4 h-4" />,
-  ngpay: <OnlinePayLogo className="w-4 h-4" />,
+  orange_money: <OrangeMoneyLogo className="w-5 h-5" />,
+  moov_money: <MoovMoneyLogo className="w-5 h-5" />,
+  wave: <WaveLogo className="w-5 h-5" />,
+  livraison: <CashLogo className="w-5 h-5" />,
+  ngpay: <OnlinePayLogo className="w-5 h-5" />,
 };
+
+const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2';
+const card = 'rounded-[24px] border border-line bg-white p-5 shadow-soft sm:p-6';
+const fieldBase = 'w-full rounded-[12px] border bg-white px-4 py-3 text-base text-ink outline-none transition-colors duration-200 placeholder:text-ink-soft/80 focus:border-primary focus:ring-4 focus:ring-primary/10';
+const fieldClass = (invalid?: string) => `${fieldBase} min-h-12 ${invalid ? 'border-error' : 'border-line'}`;
+const readOnlyField = 'min-h-12 w-full rounded-[12px] border border-line bg-cream px-4 py-3 text-base text-ink-soft';
+const labelClass = 'mb-1.5 block text-sm font-bold text-ink';
+const helpClass = 'mt-1.5 text-sm leading-6 text-ink-soft';
 
 // Formulaire « Modifier mon profil » : une erreur par champ, affichée SOUS le champ (persistante),
 // liée par aria-describedby, champ marqué aria-invalid, et focus ramené sur le premier champ en erreur.
@@ -70,9 +84,8 @@ function profileErrorsFrom(err: unknown, fallback: string): ProfileErrors {
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
   return (
-    <p id={id} className="mt-1.5 flex items-start gap-1.5 text-sm font-semibold text-red-700">
-      {/* Icône Lucide « circle-alert » */}
-      <svg aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line x1="12" x2="12.01" y1="16" y2="16" /></svg>
+    <p id={id} className="mt-1.5 flex items-start gap-1.5 text-sm font-semibold text-error">
+      <CircleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
       <span>{message}</span>
     </p>
   );
@@ -82,6 +95,56 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 function describedBy(...ids: (string | false | undefined)[]): string | undefined {
   const list = ids.filter(Boolean).join(' ');
   return list || undefined;
+}
+
+/** Photo, sinon emoji choisi, sinon les initiales du nom (jamais un rond vide). */
+function Avatar({ value, size, uploading, name }: { value: string; size: 'md' | 'lg'; uploading?: boolean; name?: string }) {
+  const initials = (name ?? '').trim().split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() ?? '').join('');
+  const box = size === 'lg' ? 'h-20 w-20 text-3xl sm:h-24 sm:w-24' : 'h-16 w-16 text-2xl';
+  return (
+    <div className={`${box} flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white font-bold text-primary ring-4 ring-white/40 shadow-lift`}>
+      {uploading ? (
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent motion-reduce:animate-none" aria-label="Envoi de la photo…" />
+      ) : value.startsWith('http') ? (
+        <img src={value} alt="" className="h-full w-full object-cover" />
+      ) : value.trim() ? (
+        value
+      ) : initials ? (
+        <span aria-hidden="true" className="font-black">{initials}</span>
+      ) : (
+        <UserRound aria-hidden="true" className="h-1/2 w-1/2" />
+      )}
+    </div>
+  );
+}
+
+/** Une ligne « icône + libellé + valeur » de la fiche profil. */
+function InfoRow({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-3 py-3">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
+        <Icon aria-hidden="true" className="h-5 w-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <dt className="text-sm font-semibold text-ink-soft">{label}</dt>
+        <dd className="mt-0.5 break-words text-base font-semibold text-ink">{children}</dd>
+      </div>
+    </div>
+  );
+}
+
+function SectionTitle({ id, icon: Icon, title, subtitle }: { id: string; icon: LucideIcon; title: string; subtitle?: string }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary-soft text-primary">
+        <Icon aria-hidden="true" className="h-6 w-6" />
+      </span>
+      <div>
+        <h2 id={id} tabIndex={-1} className="text-lg font-black text-ink focus:outline-none">{title}</h2>
+        {subtitle ? <p className="mt-0.5 text-sm leading-6 text-ink-soft">{subtitle}</p> : null}
+      </div>
+    </div>
+  );
 }
 
 export default function UserDashboard({ onClose, initialOrderId }: { onClose: () => void; initialOrderId?: string }) {
@@ -95,7 +158,11 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
   const [livreurOrders, setLivreurOrders] = useState<Order[]>([]);
   const [livreurLoading, setLivreurLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
-  
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  // À l'ouverture, le focus va sur le titre (lu par les lecteurs d'écran), pas sur le bouton retour.
+  const dialogRef = useModalDialog<HTMLDivElement>(true, onClose, titleRef);
+
   // Profile edit form state
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
@@ -109,7 +176,7 @@ export default function UserDashboard({ onClose, initialOrderId }: { onClose: ()
   const [showPassword, setShowPassword] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [profileErrors, setProfileErrors] = useState<ProfileErrors>({});
-const [isUploading, setIsUploading] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -146,19 +213,22 @@ const [isUploading, setIsUploading] = useState(false);
 
   if (!user) return null;
 
+  const isLivreur = user.role === 'livreur';
   const myOrders = user.role === 'client'
     ? orders.filter(o => o.userId === user.id)
-    : user.role === 'livreur'
+    : isLivreur
     ? livreurOrders
     : [];
   const openOrder = myOrders.find(o => o.id === openOrderId);
 
   // Premier chargement seulement : une actualisation garde la liste affichée.
   const ordersAreLoading = myOrders.length === 0
-    && (user.role === 'livreur' ? livreurLoading : user.role === 'client' && ordersLoading);
+    && (isLivreur ? livreurLoading : user.role === 'client' && ordersLoading);
+
+  const inProgressCount = myOrders.filter(o => o.status !== 'livree' && o.status !== 'annulee').length;
+  const deliveredCount = myOrders.filter(o => o.status === 'livree').length;
 
   const handleDeleteAccount = async () => {
-    if (!window.confirm("Supprimer définitivement votre compte ? Votre profil et votre compte de connexion seront supprimés. Vos commandes passées seront dissociées de votre compte.")) return;
     setDeleting(true);
     try {
       await apiDeleteOwnAccount();
@@ -186,7 +256,7 @@ const [isUploading, setIsUploading] = useState(false);
       const url = await apiUploadImage('avatar', file, file.name);
       setEditAvatar(url);
       await updateUser(user.id, { avatar: url });
-      showToast('Photo de profil mise à jour ✅');
+      showToast('Photo de profil mise à jour');
     } catch (err) {
       showToast(errorMessage(err, "La photo n'a pas pu être envoyée."), 'error');
     } finally {
@@ -256,7 +326,7 @@ const [isUploading, setIsUploading] = useState(false);
       }
       showToast(newPendingEmail
         ? `Profil mis à jour. Ouvrez le lien envoyé à ${newPendingEmail} pour confirmer l'adresse.`
-        : 'Profil mis à jour ✅');
+        : 'Profil mis à jour');
       setEditingProfile(false);
       setEditPassword('');
       setEditCurrentPassword('');
@@ -267,457 +337,634 @@ const [isUploading, setIsUploading] = useState(false);
     }
   };
 
+  const tabs = [
+    { id: 'orders' as const, label: isLivreur ? 'Mes livraisons' : 'Mes commandes', icon: isLivreur ? Truck : ShoppingBag },
+    { id: 'profile' as const, label: 'Mon profil', icon: UserRound },
+  ];
+  const selectTab = (id: 'orders' | 'profile') => {
+    setActiveTab(id);
+    if (id === 'orders') setEditingProfile(false);
+  };
+  // Onglets au clavier : flèches gauche/droite, Début/Fin ; le focus suit l'onglet choisi.
+  const onTabKey = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+    e.preventDefault();
+    const next = activeTab === 'orders' ? 'profile' : 'orders';
+    const target = e.key === 'Home' ? 'orders' : e.key === 'End' ? 'profile' : next;
+    selectTab(target);
+    requestAnimationFrame(() => document.getElementById(`account-tab-${target}`)?.focus());
+  };
+
+  const stats = isLivreur
+    ? [{ label: 'Livraisons', value: myOrders.length }, { label: 'À livrer', value: inProgressCount }, { label: 'Livrées', value: deliveredCount }]
+    : [{ label: 'Commandes', value: myOrders.length }, { label: 'En cours', value: inProgressCount }, { label: 'Livrées', value: deliveredCount }];
+
   return (
-    <div className="fixed inset-0 z-50 bg-gray-50 flex flex-col">
-      {/* Header */}
-      <div className="flex-shrink-0 bg-white border-b border-gray-200 shadow-sm">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
-          <a 
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="account-title"
+      tabIndex={-1}
+      className="fixed inset-0 z-50 flex flex-col bg-cream focus:outline-none"
+    >
+      {/* En-tête */}
+      <header className="flex-shrink-0 border-b border-line bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 sm:px-6">
+          <button
+            type="button"
+            onClick={onClose}
+            className={`inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-full px-2 text-sm font-bold text-ink transition-colors duration-200 hover:bg-primary-soft active:scale-95 sm:px-4 ${focusRing}`}
+          >
+            <ArrowLeft aria-hidden="true" className="h-5 w-5" />
+            <span className="sr-only sm:not-sr-only">Retour à la boutique</span>
+          </button>
+          <h1 id="account-title" ref={titleRef} tabIndex={-1} className="flex-1 outline-none focus:outline-none focus-visible:outline-none text-center text-lg font-black text-ink sm:text-xl">Mon compte</h1>
+          <a
             href="/"
             onClick={(e) => { e.preventDefault(); onClose(); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            className="flex items-center gap-3 hover:opacity-80 transition-opacity group"
+            aria-label="Lumoo, accueil de la boutique"
+            className={`flex min-h-11 items-center rounded-xl transition-opacity duration-200 hover:opacity-80 ${focusRing}`}
           >
-            <Logo size={200} />
-            <div>
-              <h1 className="text-lg font-extrabold text-gray-800 group-hover:text-green-600 transition-colors">Mon compte</h1>
-              <p className="text-xs text-gray-400 capitalize">{user.role} Lumoo</p>
-            </div>
+            <Logo size={96} height={36} />
           </a>
-          <button onClick={onClose} aria-label="Fermer" className="relative after:absolute after:-inset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors">
-            <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-          </button>
         </div>
-        <div className="max-w-5xl mx-auto px-4 sm:px-6">
-          <div className="flex gap-6 -mb-px">
-            <button onClick={() => { setActiveTab('orders'); setEditingProfile(false); }} className={`py-3 text-sm font-bold border-b-2 transition-all ${activeTab === 'orders' ? 'border-green-500 text-green-600' : 'border-transparent text-gray-400'}`}>
-              {user.role === 'livreur' ? '📦 Mes Livraisons' : '🛍 Mes Commandes'}
-            </button>
-            <button onClick={() => setActiveTab('profile')} className={`py-3 text-sm font-bold border-b-2 transition-all ${activeTab === 'profile' ? 'border-green-500 text-green-600' : 'border-transparent text-gray-400'}`}>
-              👤 Mon Profil
-            </button>
-          </div>
-        </div>
-      </div>
+      </header>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6">
-          {activeTab === 'profile' ? (
-            <div className="space-y-6 animate-slide-up">
-              {!editingProfile ? (
-                <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-6">
-                  <div className="flex items-center gap-6">
-                    <div className="w-20 h-20 rounded-full border-4 border-gray-50 overflow-hidden bg-gray-100 flex items-center justify-center text-3xl shadow-md shrink-0 text-gray-400 font-bold">
-                      {user.avatar.startsWith('http') ? (
-                        <img src={user.avatar} alt="" className="w-full h-full object-cover" />
-                      ) : (
-                        user.avatar
-                      )}
-                    </div>
-                    <div>
-                      <h2 className="text-2xl font-black text-gray-800">{user.name}</h2>
-                      {user.email ? <p className="mt-1 break-all text-sm font-medium text-gray-700">{user.email}</p> : null}
-                      {!user.email && user.pendingEmail ? (
-                        <p className="mt-1 break-all text-sm font-medium text-amber-800">{user.pendingEmail} · en attente de confirmation</p>
-                      ) : null}
-                      <p className="mt-1 text-sm font-medium text-gray-700">
-                        {formatPhone(user.phone)}{user.phoneVerified ? <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-900">vérifié</span> : null}
-                      </p>
-                      <div className="mt-2 flex gap-2">
-                        <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-900">{user.role === 'livreur' ? 'Livreur' : 'Client'}</span>
-                        <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-gray-700">Inscrit le {new Date(user.createdAt).toLocaleDateString('fr-FR')}</span>
-                      </div>
-                    </div>
+        <div className="mx-auto max-w-5xl space-y-5 px-4 py-5 sm:px-6 sm:py-8">
+          {/* Carte d'identité */}
+          <section aria-label="Votre compte" className="relative overflow-hidden rounded-[24px] bg-gradient-to-br from-primary via-[#1d6332] to-emerald-700 p-5 text-white shadow-lift sm:p-7">
+            <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/10" />
+            <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center gap-4">
+                <Avatar value={user.avatar} size="lg" name={user.name} />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-white/85">Bonjour,</p>
+                  <p className="truncate text-2xl font-black leading-tight sm:text-3xl">{user.name}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
+                      {isLivreur ? <Truck aria-hidden="true" className="h-3.5 w-3.5" /> : <UserRound aria-hidden="true" className="h-3.5 w-3.5" />}
+                      {isLivreur ? 'Livreur' : 'Client'}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
+                      <CalendarDays aria-hidden="true" className="h-3.5 w-3.5" />
+                      Membre depuis le {new Date(user.createdAt).toLocaleDateString('fr-FR')}
+                    </span>
                   </div>
-
-                  <AddressBookSection />
-
-                  <OwnPhoneVerification />
-
-                  <button
-                    type="button"
-                    onClick={() => setEditingProfile(true)}
-                    className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-green-700 py-3 text-base font-bold text-white shadow-lg transition-colors hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-green-700 focus:ring-offset-2"
-                  >
-                    <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="m16.862 4.487 2.651 2.651M8 16l8.862-8.862a1.875 1.875 0 112.652 2.652L10.652 18.65a4 4 0 01-1.697 1.01L5 21l1.34-3.955A4 4 0 017.35 15.35z" />
-                    </svg>
-                    Modifier mes informations
-                  </button>
                 </div>
-              ) : (
-                <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-6">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h2 className="text-xl font-black text-gray-900">Modifier mon profil</h2>
-                      <p className="mt-1 text-sm text-gray-700">Mettez à jour vos coordonnées et votre adresse de livraison.</p>
-                    </div>
-                    <button type="button" onClick={() => setEditingProfile(false)} className="min-h-11 rounded-lg px-3 text-sm font-bold text-gray-700 transition-colors hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-500">Annuler</button>
-                  </div>
-                  
-                  <form onSubmit={handleUpdateProfile} noValidate className="space-y-4">
-                    <div>
-                      <label className="mb-2 ml-1 block text-sm font-bold text-gray-800">Photo de profil</label>
-                      <div className="flex items-center gap-4">
-                        <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-gray-100 flex items-center justify-center bg-gray-50 text-2xl shrink-0 text-gray-300 font-bold">
-                          {isUploading ? (
-                            <div className="animate-spin w-6 h-6 border-2 border-green-500 border-t-transparent rounded-full" />
-                          ) : editAvatar.startsWith('http') ? (
-                            <img src={editAvatar} alt="" className="w-full h-full object-cover" />
-                          ) : (
-                            editAvatar
-                          )}
-                        </div>
-                        <input type="file" ref={fileInputRef} onChange={handleAvatarUpload} accept="image/*" className="hidden" />
-                        <button 
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          className="min-h-11 rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm font-bold text-gray-800 shadow-sm transition-colors hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-green-700"
-                        >
-                          {editAvatar.startsWith('http') ? 'Changer la photo' : 'Ajouter une photo'}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label htmlFor="profile-name" className="mb-1 block text-sm font-semibold text-gray-800">Nom complet</label>
-                      <input 
-                        id="profile-name"
-                        type="text" 
-                        value={editName} 
-                        onChange={e => { setEditName(e.target.value); clearProfileError('name'); }}
-                        maxLength={120}
-                        autoComplete="name"
-                        aria-invalid={profileErrors.name ? true : undefined}
-                        aria-describedby={describedBy(profileErrors.name && 'profile-name-error')}
-                        className={`min-h-11 w-full rounded-xl border ${profileErrors.name ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
-                        required
-                      />
-                      <FieldError id="profile-name-error" message={profileErrors.name} />
-                    </div>
-                    <div>
-                      {user.email ? (
-                        <>
-                          <label htmlFor="profile-email" className="mb-1 block text-sm font-semibold text-gray-800">Adresse e-mail (non modifiable)</label>
-                          <input
-                            id="profile-email"
-                            type="email"
-                            value={user.email}
-                            readOnly
-                            autoComplete="email"
-                            aria-invalid={profileErrors.email ? true : undefined}
-                            aria-describedby={describedBy(profileErrors.email && 'profile-email-error')}
-                            className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-100 px-4 py-3 text-base text-gray-700"
-                          />
-                          <FieldError id="profile-email-error" message={profileErrors.email} />
-                        </>
-                      ) : (
-                        <>
-                          <label htmlFor="profile-email" className="mb-1 block text-sm font-semibold text-gray-800">Adresse e-mail (facultatif)</label>
-                          <input
-                            id="profile-email"
-                            type="email"
-                            value={editEmail}
-                            onChange={e => { setEditEmail(e.target.value); clearProfileError('email'); }}
-                            autoComplete="email"
-                            maxLength={254}
-                            aria-invalid={profileErrors.email ? true : undefined}
-                            aria-describedby={describedBy(profileErrors.email && 'profile-email-error', 'profile-email-help')}
-                            className={`min-h-11 w-full rounded-xl border ${profileErrors.email ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
-                          />
-                          <FieldError id="profile-email-error" message={profileErrors.email} />
-                          <p id="profile-email-help" className="mt-1 text-sm text-gray-600">
-                            {user.pendingEmail
-                              ? `En attente de confirmation : ouvrez le lien envoyé à ${user.pendingEmail} (valable 60 minutes). Pour une autre adresse, modifiez-la puis enregistrez.`
-                              : 'Utile pour vous connecter par e-mail et recevoir un lien si vous oubliez votre mot de passe. Un lien de confirmation vous sera envoyé.'}
-                          </p>
-                        </>
-                      )}
-                    </div>
-                    <div>
-                      <label htmlFor="profile-phone" className="mb-1 block text-sm font-semibold text-gray-800">Téléphone</label>
-                      {user.phoneVerified ? (
-                        <>
-                          <input
-                            id="profile-phone"
-                            type="tel"
-                            value={user.phone}
-                            readOnly
-                            aria-invalid={profileErrors.phone ? true : undefined}
-                            aria-describedby={describedBy(profileErrors.phone && 'profile-phone-error', 'profile-phone-help')}
-                            className="min-h-11 w-full rounded-xl border border-gray-300 bg-gray-100 px-4 py-3 text-base text-gray-700"
-                          />
-                          <FieldError id="profile-phone-error" message={profileErrors.phone} />
-                          <p id="profile-phone-help" className="mt-1 text-sm text-gray-600">Numéro vérifié : pour en changer, utilisez « Changer de numéro » sur votre profil.</p>
-                        </>
-                      ) : (
-                        <>
-                          <PhoneInput
-                            id="profile-phone"
-                            value={editPhone}
-                            onChange={(value) => { setEditPhone(value); clearProfileError('phone'); }}
-                            required
-                            invalid={!!profileErrors.phone}
-                            describedBy={describedBy(profileErrors.phone && 'profile-phone-error')}
-                          />
-                          <FieldError id="profile-phone-error" message={profileErrors.phone} />
-                        </>
-                      )}
-                    </div>
-
-                    <div>
-                      <label htmlFor="profile-address" className="mb-1 block text-sm font-semibold text-gray-800">Adresse de livraison par défaut</label>
-                      <p className="mb-1.5 text-sm text-gray-600">Les autres adresses se gèrent dans « Mes adresses de livraison ».</p>
-                      <textarea
-                        id="profile-address"
-                        value={editAddress}
-                        onChange={e => { setEditAddress(e.target.value); clearProfileError('address'); }}
-                        autoComplete="street-address"
-                        maxLength={500}
-                        minLength={5}
-                        rows={2}
-                        placeholder="Ex: Badalabougou, près de la pharmacie..."
-                        aria-invalid={profileErrors.address ? true : undefined}
-                        aria-describedby={describedBy(profileErrors.address && 'profile-address-error')}
-                        className={`w-full resize-y rounded-xl border ${profileErrors.address ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
-                      />
-                      <FieldError id="profile-address-error" message={profileErrors.address} />
-                    </div>
-                    <div>
-                      <label htmlFor="profile-city" className="mb-1 block text-sm font-semibold text-gray-800">Ville</label>
-                      <select
-                        id="profile-city"
-                        value={editCity}
-                        onChange={e => { setEditCity(e.target.value); clearProfileError('city'); }}
-                        aria-invalid={profileErrors.city ? true : undefined}
-                        aria-describedby={describedBy(profileErrors.city && 'profile-city-error')}
-                        className={`min-h-11 w-full rounded-xl border ${profileErrors.city ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
-                      >
-                        <option value="">Sélectionner une ville</option>
-                        {['Bamako', 'Kati'].map(c => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                      <FieldError id="profile-city-error" message={profileErrors.city} />
-                    </div>
-
-                    <section className="space-y-3 rounded-2xl border border-green-100 bg-green-50/60 p-4" aria-labelledby="profile-gps-title">
-                      <div>
-                        <h3 id="profile-gps-title" tabIndex={-1} className="text-base font-bold text-gray-900 focus:outline-none">Localisation GPS (facultatif)</h3>
-                        <p className="mt-1 text-sm leading-6 text-gray-700">
-                          Partagez votre position pour aider le livreur à trouver votre adresse. Votre navigateur vous demandera l’autorisation ; la position ne sera enregistrée qu’après avoir sauvegardé le profil.
-                        </p>
-                      </div>
-                      <LocationPicker
-                        currentLat={editGps.lat ?? undefined}
-                        currentLng={editGps.lng ?? undefined}
-                        onLocationSelect={(lat, lng) => { setEditGps({ lat, lng }); clearProfileError('gps'); }}
-                      />
-                      <FieldError id="profile-gps-error" message={profileErrors.gps} />
-                      {editGps.lat != null && editGps.lng != null && (
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-sm font-medium text-gray-800">
-                            Position sélectionnée : {editGps.lat.toFixed(5)}, {editGps.lng.toFixed(5)}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => setEditGps({ lat: null, lng: null })}
-                            className="min-h-11 rounded-lg px-3 text-sm font-bold text-red-800 transition-colors hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-700"
-                          >
-                            Retirer la position
-                          </button>
-                        </div>
-                      )}
-                    </section>
-
-                    <div className="pt-2">
-                      <label htmlFor="profile-password" className="mb-1 block text-sm font-semibold text-gray-800">{user.hasPassword ? 'Nouveau mot de passe (facultatif)' : 'Définir un mot de passe (facultatif)'}</label>
-                      <div className="relative">
-                        <input 
-                          id="profile-password"
-                          type={showPassword ? "text" : "password"} 
-                          value={editPassword} 
-                          onChange={e => { setEditPassword(e.target.value); clearProfileError('password'); }}
-                          placeholder={user.hasPassword ? "Laisser vide pour garder l'actuel" : '8 caractères, lettres et chiffres'}
-                          autoComplete="new-password"
-                          minLength={8}
-                          maxLength={128}
-                          aria-invalid={profileErrors.password ? true : undefined}
-                          aria-describedby={describedBy(profileErrors.password && 'profile-password-error')}
-                          className={`min-h-11 w-full rounded-xl border ${profileErrors.password ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 pr-12 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
-                        />
-                        <button 
-                          type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                          className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-gray-600 transition-colors hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-green-700"
-                        >
-                          {showPassword ? (
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.005 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.076m1.406-1.406A10.05 10.005 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21m-4.225-4.225L3 3" /></svg>
-                          ) : (
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-                          )}
-                        </button>
-                      </div>
-                      <FieldError id="profile-password-error" message={profileErrors.password} />
-                    </div>
-
-                    {editPassword && user.hasPassword && (
-                      <div>
-                        <label htmlFor="profile-current-password" className="mb-1 block text-sm font-semibold text-gray-800">Mot de passe actuel</label>
-                        <input
-                          id="profile-current-password"
-                          type={showPassword ? "text" : "password"}
-                          value={editCurrentPassword}
-                          onChange={e => { setEditCurrentPassword(e.target.value); clearProfileError('current_password'); }}
-                          autoComplete="current-password"
-                          required
-                          aria-invalid={profileErrors.current_password ? true : undefined}
-                          aria-describedby={describedBy(profileErrors.current_password && 'profile-current-password-error')}
-                          className={`min-h-11 w-full rounded-xl border ${profileErrors.current_password ? 'border-red-600' : 'border-gray-300'} bg-gray-50 px-4 py-3 text-base text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100`}
-                        />
-                        <FieldError id="profile-current-password-error" message={profileErrors.current_password} />
-                      </div>
-                    )}
-                    
-                    {profileErrors.form && (
-                      <div id="profile-form-error" role="alert" tabIndex={-1} className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800 focus:outline-none">
-                        <svg aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line x1="12" x2="12.01" y1="16" y2="16" /></svg>
-                        <span>{profileErrors.form}</span>
-                      </div>
-                    )}
-
-                    <button
-                      type="submit"
-                      disabled={isSaving}
-                      className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-green-700 py-4 text-base font-bold text-white shadow-lg transition-colors hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-green-700 focus:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
-                    >
-                      {isSaving ? 'Enregistrement…' : 'Enregistrer les modifications'}
-                    </button>
-                  </form>
-                </div>
-              )}
-
-              <button 
-                onClick={() => { logout(); onClose(); }}
-                className="w-full py-4 bg-red-50 text-red-600 font-bold rounded-2xl hover:bg-red-100 transition-all flex items-center justify-center gap-2"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
-                Déconnexion
-              </button>
-
-              {/* Compte livreur : l'API refuse la suppression (dossier d'identité conservé par Lumoo). */}
-              {user.role === 'livreur' && (
-                <p className="text-center text-sm text-gray-600">
-                  Pour supprimer un compte livreur, contactez Lumoo :{' '}
-                  <a href="mailto:contact@lumoo.ml" className="font-semibold text-green-700 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 rounded">contact@lumoo.ml</a>
-                </p>
-              )}
-              {user.role === 'client' && (
-                <button
-                  onClick={handleDeleteAccount}
-                  disabled={deleting}
-                  className="w-full py-3 text-gray-600 text-sm font-semibold hover:text-red-600 transition-colors disabled:opacity-50 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
-                >
-                  {deleting ? 'Suppression…' : 'Supprimer mon compte'}
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-4 animate-slide-up">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold text-gray-800">
-                  {user.role === 'livreur' ? '📦 Livraisons assignées' : '🛍 Historique de commandes'}
-                </h2>
-                <span className="bg-gray-200 text-gray-600 text-xs font-bold px-2 py-1 rounded-lg">{myOrders.length}</span>
               </div>
+              <dl className="grid shrink-0 grid-cols-3 gap-2 sm:w-80">
+                {stats.map(s => (
+                  <div key={s.label} className="flex flex-col-reverse rounded-2xl bg-white/10 px-3 py-3 text-center ring-1 ring-white/15">
+                    <dt className="text-xs font-semibold text-white/85">{s.label}</dt>
+                    <dd className="text-2xl font-black tabular-nums">{s.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </section>
 
-              {ordersAreLoading && (
-                <SkeletonGroup label="Chargement des commandes…" className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {repeat(4, (i) => <OrderCardSkeleton key={i} />)}
-                </SkeletonGroup>
-              )}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {myOrders.map(order => (
-                  <div key={order.id} className="relative bg-white rounded-3xl p-5 border border-gray-100 shadow-sm space-y-4 transition-colors duration-200 hover:border-green-400 has-[.order-open:focus-visible]:ring-2 has-[.order-open:focus-visible]:ring-green-600">
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <div className="-my-2 -ml-1 flex items-center">
-                          <p className="text-xs font-mono font-bold text-gray-600">{order.id}</p>
-                          <span className="relative z-10"><CopyButton value={order.id} label="numéro de commande" size={16} /></span>
-                        </div>
-                        <p className="text-[10px] text-gray-400">{fmtDate(order.createdAt)}</p>
-                      </div>
-                      <span className={`px-3 py-1 rounded-full text-[10px] font-extrabold uppercase ${statusLabels[order.status].bg} ${statusLabels[order.status].color}`}>
-                        {statusLabels[order.status].label}
-                      </span>
+          {/* Onglets */}
+          <div role="tablist" aria-label="Sections du compte" onKeyDown={onTabKey} className="grid grid-cols-2 gap-1 rounded-full border border-line bg-white p-1 shadow-soft sm:inline-grid">
+            {tabs.map(t => {
+              const selected = activeTab === t.id;
+              const Icon = t.icon;
+              return (
+                <button
+                  key={t.id}
+                  id={`account-tab-${t.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={`account-panel-${t.id}`}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => selectTab(t.id)}
+                  className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-bold sm:gap-2 sm:px-5 transition-colors duration-200 ${focusRing} ${selected ? 'bg-primary text-white shadow-md shadow-primary/20' : 'text-ink-soft hover:bg-primary-soft hover:text-primary'}`}
+                >
+                  <Icon aria-hidden="true" className="h-5 w-5" />
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {activeTab === 'profile' ? (
+            <div id="account-panel-profile" role="tabpanel" aria-labelledby="account-tab-profile" className="grid gap-5 lg:grid-cols-5 animate-slide-up motion-reduce:animate-none">
+              <div className="min-w-0 space-y-5 lg:col-span-3">
+                {!editingProfile ? (
+                  <section aria-labelledby="profile-info-title" className={card}>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <SectionTitle id="profile-info-title" icon={UserRound} title="Mes informations" subtitle="Utilisées pour vos commandes et la livraison." />
+                      <button
+                        type="button"
+                        onClick={() => setEditingProfile(true)}
+                        className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line bg-white px-4 text-sm font-bold text-primary transition-colors duration-200 hover:bg-primary-soft active:scale-95 ${focusRing}`}
+                      >
+                        <Pencil aria-hidden="true" className="h-4 w-4" />
+                        Modifier
+                      </button>
                     </div>
-
-                    <div className="space-y-1">
-                      <p className="text-sm font-bold text-gray-800">{order.customerName}</p>
-                      {/* Livraison terminée : l'API ne renvoie plus l'adresse au livreur. */}
-                      <p className="text-xs text-gray-500 italic">{[order.address, order.deliveryDistrict, order.city].filter(Boolean).join(', ')}</p>
-                      {order.deliverySlot?.label ? <p className="text-sm font-semibold text-gray-800">Livraison prévue : {order.deliverySlot.label}</p> : null}
-                      {orderDeliveryFeeText(order) ? (
-                        <p className="text-sm text-gray-700">Frais de livraison : <span className="font-semibold">{orderDeliveryFeeText(order)}</span></p>
-                      ) : null}
-                    </div>
-
-                    {/* Commande à payer en ligne, pas encore payée : le client peut (re)payer d'ici. */}
-                    {user.role === 'client' && order.payOnline && !order.paidAt && order.status !== 'annulee' && (
-                      <div className="relative z-10"><OnlinePaymentBox order={order} onPaid={() => refreshOrders()} /></div>
-                    )}
-
-                    {user.role !== 'livreur' && order.deliveryCode && (
-                      <div className="rounded-2xl bg-green-50 px-3 py-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-green-700">Code de retrait</span>
-                          <span className="-my-2 flex items-center">
-                            <span className="font-mono text-base font-black tracking-widest text-green-800">{order.deliveryCode}</span>
-                            <span className="relative z-10"><CopyButton value={order.deliveryCode} label="code de livraison" size={16} className="text-green-800 hover:bg-green-100" /></span>
+                    <dl className="mt-4 divide-y divide-line">
+                      <InfoRow icon={UserRound} label="Nom complet">{user.name}</InfoRow>
+                      <InfoRow icon={Mail} label="Adresse e-mail">
+                        {user.email ? user.email : user.pendingEmail ? (
+                          <>
+                            {user.pendingEmail}{' '}
+                            <span className="ml-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">en attente de confirmation</span>
+                          </>
+                        ) : <span className="font-medium text-ink-soft">Non renseignée</span>}
+                      </InfoRow>
+                      <InfoRow icon={Phone} label="Téléphone">
+                        {formatPhone(user.phone)}
+                        {user.phoneVerified ? (
+                          <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-900">
+                            <BadgeCheck aria-hidden="true" className="h-3.5 w-3.5" /> vérifié
                           </span>
-                        </div>
-                        <p className="mt-1 text-[11px] text-amber-700">⚠️ À communiquer au livreur uniquement à la réception du colis.</p>
-                      </div>
-                    )}
+                        ) : null}
+                      </InfoRow>
+                      <InfoRow icon={MapPin} label="Adresse de livraison par défaut">
+                        {user.address ? [user.address, user.city].filter(Boolean).join(', ') : <span className="font-medium text-ink-soft">Non renseignée</span>}
+                      </InfoRow>
+                      <InfoRow icon={LocateFixed} label="Position GPS">
+                        {user.gps_lat != null && user.gps_lng != null ? 'Enregistrée' : <span className="font-medium text-ink-soft">Non partagée</span>}
+                      </InfoRow>
+                      <InfoRow icon={KeyRound} label="Mot de passe">
+                        {user.hasPassword ? 'Défini' : <span className="font-medium text-ink-soft">Pas encore défini (connexion par code WhatsApp)</span>}
+                      </InfoRow>
+                    </dl>
+                  </section>
+                ) : (
+                  <section aria-labelledby="profile-edit-title" className={card}>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <SectionTitle id="profile-edit-title" icon={Pencil} title="Modifier mon profil" subtitle="Mettez à jour vos coordonnées et votre adresse de livraison." />
+                      <button type="button" onClick={() => setEditingProfile(false)} className={`min-h-11 cursor-pointer rounded-full px-4 text-sm font-bold text-ink transition-colors duration-200 hover:bg-cream ${focusRing}`}>Annuler</button>
+                    </div>
 
-                    <div className="flex items-center justify-between pt-3 border-t border-gray-50">
-                      <div className="flex items-center gap-2">
-                        {paymentLogos[order.paymentMethod as keyof typeof paymentLogos]}
-                        <span className="text-lg font-black text-green-600">{fmt(order.amountDue ?? order.totalPrice)} F</span>
-                        {order.paidAt ? <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-800">Payé</span> : null}
+                    <form onSubmit={handleUpdateProfile} noValidate className="mt-5 space-y-5">
+                      <div>
+                        <span className={labelClass}>Photo de profil</span>
+                        <div className="flex items-center gap-4 rounded-2xl bg-cream p-3">
+                          <Avatar value={editAvatar} size="md" uploading={isUploading} name={editName} />
+                          <input type="file" ref={fileInputRef} onChange={handleAvatarUpload} accept="image/*" className="hidden" aria-label="Choisir une photo de profil" />
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => fileInputRef.current?.click()}
+                              disabled={isUploading}
+                              className={`min-h-11 cursor-pointer rounded-full border border-line bg-white px-4 text-sm font-bold text-ink shadow-sm transition-colors duration-200 hover:bg-primary-soft disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
+                            >
+                              {editAvatar.startsWith('http') ? 'Changer la photo' : 'Ajouter une photo'}
+                            </button>
+                            <p className="mt-1 text-sm text-ink-soft">2 Mo maximum.</p>
+                          </div>
+                        </div>
                       </div>
-                      
-                      {/* Toute la carte ouvre les détails : la zone cliquable du bouton la recouvre (after:inset-0).
-                          « Valider » vient après, sans z-index : sa fenêtre reste au-dessus des autres cartes. */}
-                      <div className="flex flex-row-reverse items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => setOpenOrderId(order.id)}
-                          aria-haspopup="dialog"
-                          aria-label={`Voir les détails de la commande ${order.id}`}
-                          className="order-open inline-flex min-h-11 cursor-pointer items-center gap-1 text-sm font-bold text-green-700 focus:outline-none after:absolute after:inset-0 after:rounded-3xl after:content-['']"
-                        >
-                          Détails <ChevronRight aria-hidden="true" className="h-4 w-4" />
-                        </button>
-                        {user.role === 'livreur' && order.status === 'en_livraison' && (
-                          <div className="relative">
-                            <DeliveryValidationModal
-                              order={order}
-                              onValidate={(receivedBy: string) => {
-                                reloadLivreurOrders();
-                                showToast(`Commande livrée à ${receivedBy} ! 🎉`);
-                              }}
+
+                      <div>
+                        <label htmlFor="profile-name" className={labelClass}>Nom complet</label>
+                        <input
+                          id="profile-name"
+                          type="text"
+                          value={editName}
+                          onChange={e => { setEditName(e.target.value); clearProfileError('name'); }}
+                          maxLength={120}
+                          autoComplete="name"
+                          aria-invalid={profileErrors.name ? true : undefined}
+                          aria-describedby={describedBy(profileErrors.name && 'profile-name-error')}
+                          className={fieldClass(profileErrors.name)}
+                          required
+                        />
+                        <FieldError id="profile-name-error" message={profileErrors.name} />
+                      </div>
+
+                      <div>
+                        {user.email ? (
+                          <>
+                            <label htmlFor="profile-email" className={labelClass}>Adresse e-mail (non modifiable)</label>
+                            <input
+                              id="profile-email"
+                              type="email"
+                              value={user.email}
+                              readOnly
+                              autoComplete="email"
+                              aria-invalid={profileErrors.email ? true : undefined}
+                              aria-describedby={describedBy(profileErrors.email && 'profile-email-error')}
+                              className={readOnlyField}
                             />
+                            <FieldError id="profile-email-error" message={profileErrors.email} />
+                          </>
+                        ) : (
+                          <>
+                            <label htmlFor="profile-email" className={labelClass}>Adresse e-mail (facultatif)</label>
+                            <input
+                              id="profile-email"
+                              type="email"
+                              value={editEmail}
+                              onChange={e => { setEditEmail(e.target.value); clearProfileError('email'); }}
+                              autoComplete="email"
+                              maxLength={254}
+                              aria-invalid={profileErrors.email ? true : undefined}
+                              aria-describedby={describedBy(profileErrors.email && 'profile-email-error', 'profile-email-help')}
+                              className={fieldClass(profileErrors.email)}
+                            />
+                            <FieldError id="profile-email-error" message={profileErrors.email} />
+                            <p id="profile-email-help" className={helpClass}>
+                              {user.pendingEmail
+                                ? `En attente de confirmation : ouvrez le lien envoyé à ${user.pendingEmail} (valable 60 minutes). Pour une autre adresse, modifiez-la puis enregistrez.`
+                                : 'Utile pour vous connecter par e-mail et recevoir un lien si vous oubliez votre mot de passe. Un lien de confirmation vous sera envoyé.'}
+                            </p>
+                          </>
+                        )}
+                      </div>
+
+                      <div>
+                        <label htmlFor="profile-phone" className={labelClass}>Téléphone</label>
+                        {user.phoneVerified ? (
+                          <>
+                            <input
+                              id="profile-phone"
+                              type="tel"
+                              value={user.phone}
+                              readOnly
+                              aria-invalid={profileErrors.phone ? true : undefined}
+                              aria-describedby={describedBy(profileErrors.phone && 'profile-phone-error', 'profile-phone-help')}
+                              className={readOnlyField}
+                            />
+                            <FieldError id="profile-phone-error" message={profileErrors.phone} />
+                            <p id="profile-phone-help" className={helpClass}>Numéro vérifié : pour en changer, utilisez « Changer de numéro » sur votre profil.</p>
+                          </>
+                        ) : (
+                          <>
+                            <PhoneInput
+                              id="profile-phone"
+                              value={editPhone}
+                              onChange={(value) => { setEditPhone(value); clearProfileError('phone'); }}
+                              required
+                              invalid={!!profileErrors.phone}
+                              describedBy={describedBy(profileErrors.phone && 'profile-phone-error')}
+                            />
+                            <FieldError id="profile-phone-error" message={profileErrors.phone} />
+                          </>
+                        )}
+                      </div>
+
+                      <div className="grid gap-5 sm:grid-cols-3">
+                        <div className="sm:col-span-2">
+                          <label htmlFor="profile-address" className={labelClass}>Adresse de livraison par défaut</label>
+                          <textarea
+                            id="profile-address"
+                            value={editAddress}
+                            onChange={e => { setEditAddress(e.target.value); clearProfileError('address'); }}
+                            autoComplete="street-address"
+                            maxLength={500}
+                            minLength={5}
+                            rows={2}
+                            placeholder="Ex : Badalabougou, près de la pharmacie…"
+                            aria-invalid={profileErrors.address ? true : undefined}
+                            aria-describedby={describedBy(profileErrors.address && 'profile-address-error', 'profile-address-help')}
+                            className={`${fieldBase} resize-y ${profileErrors.address ? 'border-error' : 'border-line'}`}
+                          />
+                          <FieldError id="profile-address-error" message={profileErrors.address} />
+                          <p id="profile-address-help" className={helpClass}>Les autres adresses se gèrent dans « Mes adresses de livraison ».</p>
+                        </div>
+                        <div>
+                          <label htmlFor="profile-city" className={labelClass}>Ville</label>
+                          <select
+                            id="profile-city"
+                            value={editCity}
+                            onChange={e => { setEditCity(e.target.value); clearProfileError('city'); }}
+                            aria-invalid={profileErrors.city ? true : undefined}
+                            aria-describedby={describedBy(profileErrors.city && 'profile-city-error')}
+                            className={`${fieldClass(profileErrors.city)} cursor-pointer`}
+                          >
+                            <option value="">Sélectionner une ville</option>
+                            {['Bamako', 'Kati'].map(c => <option key={c} value={c}>{c}</option>)}
+                          </select>
+                          <FieldError id="profile-city-error" message={profileErrors.city} />
+                        </div>
+                      </div>
+
+                      <section className="space-y-3 rounded-2xl border border-line bg-primary-soft/60 p-4" aria-labelledby="profile-gps-title">
+                        <div className="flex items-start gap-3">
+                          <LocateFixed aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                          <div>
+                            <h3 id="profile-gps-title" tabIndex={-1} className="text-base font-bold text-ink focus:outline-none">Localisation GPS (facultatif)</h3>
+                            <p className="mt-1 text-sm leading-6 text-ink-soft">
+                              Partagez votre position pour aider le livreur à trouver votre adresse. Votre navigateur vous demandera l’autorisation ; la position ne sera enregistrée qu’après avoir sauvegardé le profil.
+                            </p>
+                          </div>
+                        </div>
+                        <LocationPicker
+                          currentLat={editGps.lat ?? undefined}
+                          currentLng={editGps.lng ?? undefined}
+                          onLocationSelect={(lat, lng) => { setEditGps({ lat, lng }); clearProfileError('gps'); }}
+                        />
+                        <FieldError id="profile-gps-error" message={profileErrors.gps} />
+                        {editGps.lat != null && editGps.lng != null && (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-sm font-semibold text-ink">
+                              Position sélectionnée : {editGps.lat.toFixed(5)}, {editGps.lng.toFixed(5)}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setEditGps({ lat: null, lng: null })}
+                              className="min-h-11 cursor-pointer rounded-full px-3 text-sm font-bold text-red-800 transition-colors duration-200 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
+                            >
+                              Retirer la position
+                            </button>
+                          </div>
+                        )}
+                      </section>
+
+                      <div className="space-y-5 rounded-2xl border border-line p-4">
+                        <div className="flex items-center gap-2">
+                          <KeyRound aria-hidden="true" className="h-5 w-5 text-primary" />
+                          <h3 className="text-base font-bold text-ink">Mot de passe</h3>
+                        </div>
+                        <div>
+                          <label htmlFor="profile-password" className={labelClass}>{user.hasPassword ? 'Nouveau mot de passe (facultatif)' : 'Définir un mot de passe (facultatif)'}</label>
+                          <div className="relative">
+                            <input
+                              id="profile-password"
+                              type={showPassword ? 'text' : 'password'}
+                              value={editPassword}
+                              onChange={e => { setEditPassword(e.target.value); clearProfileError('password'); }}
+                              placeholder={user.hasPassword ? "Laisser vide pour garder l'actuel" : '8 caractères, lettres et chiffres'}
+                              autoComplete="new-password"
+                              minLength={8}
+                              maxLength={128}
+                              aria-invalid={profileErrors.password ? true : undefined}
+                              aria-describedby={describedBy(profileErrors.password && 'profile-password-error')}
+                              className={`${fieldClass(profileErrors.password)} pr-12`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPassword(!showPassword)}
+                              aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                              className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[10px] text-ink-soft transition-colors duration-200 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            >
+                              {showPassword ? <EyeOff aria-hidden="true" className="h-5 w-5" /> : <Eye aria-hidden="true" className="h-5 w-5" />}
+                            </button>
+                          </div>
+                          <FieldError id="profile-password-error" message={profileErrors.password} />
+                        </div>
+
+                        {editPassword && user.hasPassword && (
+                          <div>
+                            <label htmlFor="profile-current-password" className={labelClass}>Mot de passe actuel</label>
+                            <input
+                              id="profile-current-password"
+                              type={showPassword ? 'text' : 'password'}
+                              value={editCurrentPassword}
+                              onChange={e => { setEditCurrentPassword(e.target.value); clearProfileError('current_password'); }}
+                              autoComplete="current-password"
+                              required
+                              aria-invalid={profileErrors.current_password ? true : undefined}
+                              aria-describedby={describedBy(profileErrors.current_password && 'profile-current-password-error')}
+                              className={fieldClass(profileErrors.current_password)}
+                            />
+                            <FieldError id="profile-current-password-error" message={profileErrors.current_password} />
                           </div>
                         )}
                       </div>
-                    </div>
-                  </div>
-                ))}
+
+                      {profileErrors.form && (
+                        <div id="profile-form-error" role="alert" tabIndex={-1} className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800 focus:outline-none">
+                          <CircleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />
+                          <span>{profileErrors.form}</span>
+                        </div>
+                      )}
+
+                      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setEditingProfile(false)}
+                          className={`min-h-12 cursor-pointer rounded-full border border-line bg-white px-6 text-base font-bold text-ink transition-colors duration-200 hover:bg-cream ${focusRing}`}
+                        >
+                          Annuler
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={isSaving}
+                          className={`inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-6 text-base font-bold text-white shadow-lg shadow-primary/20 transition-colors duration-200 hover:bg-primary-hover active:scale-95 disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
+                        >
+                          <CheckCircle2 aria-hidden="true" className="h-5 w-5" />
+                          {isSaving ? 'Enregistrement…' : 'Enregistrer les modifications'}
+                        </button>
+                      </div>
+                    </form>
+                  </section>
+                )}
+
+                <div className={card}>
+                  <AddressBookSection />
+                </div>
               </div>
 
+              <div className="min-w-0 space-y-5 lg:col-span-2">
+                <div className={card}>
+                  <OwnPhoneVerification />
+                </div>
+
+                <section aria-labelledby="account-security-title" className={card}>
+                  <SectionTitle id="account-security-title" icon={ShieldAlert} title="Session et compte" />
+                  <div className="mt-4 space-y-3">
+                    <button
+                      type="button"
+                      onClick={() => { logout(); onClose(); }}
+                      className={`flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-line bg-white px-4 text-base font-bold text-ink transition-colors duration-200 hover:bg-cream active:scale-95 ${focusRing}`}
+                    >
+                      <LogOut aria-hidden="true" className="h-5 w-5" />
+                      Se déconnecter
+                    </button>
+
+                    {/* Compte livreur : l'API refuse la suppression (dossier d'identité conservé par Lumoo). */}
+                    {isLivreur && (
+                      <p className="text-sm leading-6 text-ink-soft">
+                        Pour supprimer un compte livreur, contactez Lumoo :{' '}
+                        <a href="mailto:contact@lumoo.ml" className="rounded font-bold text-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">contact@lumoo.ml</a>
+                      </p>
+                    )}
+                    {user.role === 'client' && !confirmingDelete && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingDelete(true)}
+                        className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-bold text-red-800 transition-colors duration-200 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
+                      >
+                        <Trash2 aria-hidden="true" className="h-4 w-4" />
+                        Supprimer mon compte
+                      </button>
+                    )}
+                    {user.role === 'client' && confirmingDelete && (
+                      <div role="group" aria-labelledby="delete-confirm-title" className="space-y-3 rounded-2xl border border-red-200 bg-red-50 p-4">
+                        <p id="delete-confirm-title" className="text-base font-bold text-red-900">Supprimer définitivement votre compte ?</p>
+                        <p className="text-sm leading-6 text-red-900">
+                          Votre profil et votre compte de connexion seront supprimés. Vos commandes passées seront dissociées de votre compte.
+                        </p>
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <button
+                            type="button"
+                            onClick={handleDeleteAccount}
+                            disabled={deleting}
+                            className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-red-700 px-4 text-sm font-bold text-white transition-colors duration-200 hover:bg-red-800 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2"
+                          >
+                            <Trash2 aria-hidden="true" className="h-4 w-4" />
+                            {deleting ? 'Suppression…' : 'Oui, supprimer'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmingDelete(false)}
+                            disabled={deleting}
+                            className={`min-h-11 flex-1 cursor-pointer rounded-full border border-line bg-white px-4 text-sm font-bold text-ink transition-colors duration-200 hover:bg-cream ${focusRing}`}
+                          >
+                            Annuler
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              </div>
+            </div>
+          ) : (
+            <div id="account-panel-orders" role="tabpanel" aria-labelledby="account-tab-orders" className="space-y-4 animate-slide-up motion-reduce:animate-none">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-lg font-black text-ink sm:text-xl">
+                  {isLivreur ? 'Vos livraisons' : 'Vos commandes'}
+                </h2>
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-white px-3 py-1 text-sm font-bold text-ink ring-1 ring-line">
+                  {myOrders.length} {isLivreur ? (myOrders.length > 1 ? 'livraisons' : 'livraison') : (myOrders.length > 1 ? 'commandes' : 'commande')}
+                </span>
+              </div>
+
+              {ordersAreLoading && (
+                <SkeletonGroup label="Chargement des commandes…" className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {repeat(4, (i) => <OrderCardSkeleton key={i} />)}
+                </SkeletonGroup>
+              )}
+              <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {myOrders.map(order => {
+                  const status = statusLabels[order.status];
+                  const StatusIcon = status.icon;
+                  const highlighted = initialOrderId === order.id;
+                  const where = [order.address, order.deliveryDistrict, order.city].filter(Boolean).join(', ');
+                  return (
+                    <li key={order.id} className={`relative flex min-w-0 flex-col gap-4 rounded-[24px] border bg-white p-5 shadow-soft transition-colors duration-200 hover:border-primary/50 has-[.order-open:focus-visible]:ring-2 has-[.order-open:focus-visible]:ring-primary ${highlighted ? 'border-primary ring-2 ring-primary/20' : 'border-line'}`}>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="-my-2 -ml-1 flex items-center">
+                            <p className="truncate font-mono text-sm font-bold text-ink">{order.id}</p>
+                            <span className="relative z-10"><CopyButton value={order.id} label="numéro de commande" size={16} /></span>
+                          </div>
+                          <p className="text-sm text-ink-soft">{fmtDate(order.createdAt)}</p>
+                        </div>
+                        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${status.tone}`}>
+                          <StatusIcon aria-hidden="true" className="h-4 w-4" />
+                          {status.label}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5 rounded-2xl bg-cream p-3">
+                        <p className="text-base font-bold text-ink">{order.customerName}</p>
+                        {/* Livraison terminée : l'API ne renvoie plus l'adresse au livreur. */}
+                        {where ? (
+                          <p className="flex items-start gap-1.5 text-sm text-ink-soft">
+                            <MapPin aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                            <span>{where}</span>
+                          </p>
+                        ) : null}
+                        {order.deliverySlot?.label ? (
+                          <p className="flex items-start gap-1.5 text-sm font-semibold text-ink">
+                            <Clock aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                            <span>Livraison prévue : {order.deliverySlot.label}</span>
+                          </p>
+                        ) : null}
+                        {orderDeliveryFeeText(order) ? (
+                          <p className="flex items-start gap-1.5 text-sm text-ink">
+                            <Truck aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                            <span>Frais de livraison : <span className="font-semibold">{orderDeliveryFeeText(order)}</span></span>
+                          </p>
+                        ) : null}
+                      </div>
+
+                      {/* Commande à payer en ligne, pas encore payée : le client peut (re)payer d'ici. */}
+                      {user.role === 'client' && order.payOnline && !order.paidAt && order.status !== 'annulee' && (
+                        <div className="relative z-10"><OnlinePaymentBox order={order} onPaid={() => refreshOrders()} /></div>
+                      )}
+
+                      {!isLivreur && order.deliveryCode && (
+                        <div className="rounded-2xl border border-green-200 bg-green-50 px-3 py-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-bold text-green-900">Code de retrait</span>
+                            <span className="-my-2 flex items-center">
+                              <span className="font-mono text-lg font-black tracking-widest text-green-900">{order.deliveryCode}</span>
+                              <span className="relative z-10"><CopyButton value={order.deliveryCode} label="code de livraison" size={16} className="text-green-900 hover:bg-green-100" /></span>
+                            </span>
+                          </div>
+                          <p className="mt-1 flex items-start gap-1.5 text-sm text-amber-900">
+                            <ShieldAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                            À communiquer au livreur uniquement à la réception du colis.
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                        <div className="flex items-center gap-2">
+                          {paymentLogos[order.paymentMethod as keyof typeof paymentLogos]}
+                          <span className="text-xl font-black text-primary tabular-nums">{fmt(order.amountDue ?? order.totalPrice)} F</span>
+                          {order.paidAt ? <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-900">Payé</span> : null}
+                        </div>
+
+                        {/* Toute la carte ouvre les détails : la zone cliquable du bouton la recouvre (after:inset-0).
+                            « Valider » vient après, sans z-index : sa fenêtre reste au-dessus des autres cartes. */}
+                        <div className="flex flex-row-reverse items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setOpenOrderId(order.id)}
+                            aria-haspopup="dialog"
+                            aria-label={`Voir les détails de la commande ${order.id}`}
+                            className="order-open inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full px-2 text-sm font-bold text-primary focus:outline-none after:absolute after:inset-0 after:rounded-[24px] after:content-['']"
+                          >
+                            Détails <ChevronRight aria-hidden="true" className="h-4 w-4" />
+                          </button>
+                          {isLivreur && order.status === 'en_livraison' && (
+                            <div className="relative">
+                              <DeliveryValidationModal
+                                order={order}
+                                onValidate={(receivedBy: string) => {
+                                  reloadLivreurOrders();
+                                  showToast(`Commande livrée à ${receivedBy}.`);
+                                }}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+
               {!ordersAreLoading && myOrders.length === 0 && (
-                <div className="text-center py-20 bg-white rounded-3xl border border-dashed border-gray-200">
-                  <span className="text-5xl block mb-3">📭</span>
-                  <p className="text-gray-400 font-medium">Aucune commande trouvée</p>
+                <div className="flex flex-col items-center rounded-[24px] border-2 border-dashed border-line bg-white px-6 py-14 text-center">
+                  <span className="flex h-16 w-16 items-center justify-center rounded-full bg-primary-soft text-primary">
+                    <PackageOpen aria-hidden="true" className="h-8 w-8" />
+                  </span>
+                  <p className="mt-4 text-lg font-black text-ink">{isLivreur ? 'Aucune livraison pour le moment' : 'Aucune commande pour le moment'}</p>
+                  <p className="mt-1 max-w-sm text-sm leading-6 text-ink-soft">
+                    {isLivreur ? 'Les livraisons qui vous sont confiées apparaîtront ici.' : 'Vos commandes et leur suivi apparaîtront ici.'}
+                  </p>
+                  {!isLivreur && (
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className={`mt-5 inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-full bg-primary px-6 text-base font-bold text-white shadow-lg shadow-primary/20 transition-colors duration-200 hover:bg-primary-hover active:scale-95 ${focusRing}`}
+                    >
+                      <ShoppingBag aria-hidden="true" className="h-5 w-5" />
+                      Découvrir les produits
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -728,7 +975,7 @@ const [isUploading, setIsUploading] = useState(false);
       {openOrder && (
         <OrderDetailsModal
           order={openOrder}
-          isCourier={user.role === 'livreur'}
+          isCourier={isLivreur}
           onClose={() => setOpenOrderId(null)}
           onPaid={() => refreshOrders()}
         />
@@ -737,11 +984,15 @@ const [isUploading, setIsUploading] = useState(false);
   );
 }
 
-function DeliveryValidationModal({ order, onValidate }: { order: any; onValidate: (name: string) => void }) {
+function DeliveryValidationModal({ order, onValidate }: { order: Order; onValidate: (name: string) => void }) {
   const [isOpen, setIsOpen] = useState(false);
   const [code, setCode] = useState('');
   const [receivedBy, setReceivedBy] = useState('');
   const [error, setError] = useState('');
+  const close = () => { setIsOpen(false); setError(''); };
+  const dialogRef = useModalDialog<HTMLDivElement>(isOpen, close);
+  const titleId = `delivery-validate-title-${order.id}`;
+
   const handleValidate = async () => {
     if (code.length < 4) {
       setError('Saisissez le code à 4 chiffres du client.');
@@ -771,64 +1022,83 @@ function DeliveryValidationModal({ order, onValidate }: { order: any; onValidate
 
   return (
     <>
-      <button 
+      <button
+        type="button"
         onClick={() => setIsOpen(true)}
-        className="px-4 py-2 bg-green-700 text-white text-xs font-bold rounded-xl shadow-lg shadow-green-200 hover:bg-green-600 transition-all"
+        className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-primary px-4 text-sm font-bold text-white shadow-md shadow-primary/20 transition-colors duration-200 hover:bg-primary-hover active:scale-95 ${focusRing}`}
       >
-        ✅ Valider Livraison
+        <CheckCircle2 aria-hidden="true" className="h-5 w-5" />
+        Valider la livraison
       </button>
 
       {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl w-full max-w-sm p-6 shadow-2xl animate-slide-up space-y-4">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onClick={close}>
+          <div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            tabIndex={-1}
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-sm space-y-4 rounded-[24px] bg-white p-6 shadow-2xl animate-slide-up motion-reduce:animate-none focus:outline-none"
+          >
             <div className="text-center">
-              <span className="text-4xl">🔐</span>
-              <h3 className="text-lg font-black text-gray-800 mt-2">Validation de livraison</h3>
-              <p className="text-xs text-gray-400 mt-1">Demandez au client le code de sécurité affiché dans son suivi de commande.</p>
+              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary-soft text-primary">
+                <KeyRound aria-hidden="true" className="h-7 w-7" />
+              </span>
+              <h3 id={titleId} className="mt-3 text-lg font-black text-ink">Validation de livraison</h3>
+              <p className="mt-1 text-sm leading-6 text-ink-soft">Demandez au client le code de sécurité affiché dans son suivi de commande.</p>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-4">
               <div>
-                <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1 ml-1">Code de livraison (4 chiffres)</label>
-                <input 
-                  type="text" 
+                <label htmlFor={`delivery-code-${order.id}`} className={labelClass}>Code de livraison (4 chiffres)</label>
+                <input
+                  id={`delivery-code-${order.id}`}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={4}
                   value={code}
-                  onChange={e => setCode(e.target.value.replace(/\D/g, ''))}
-                  placeholder="Ex: 1234"
-                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-center text-2xl font-black tracking-[1em] focus:ring-2 focus:ring-green-500 outline-none"
+                  onChange={e => { setCode(e.target.value.replace(/\D/g, '')); setError(''); }}
+                  placeholder="1234"
+                  className={`${fieldBase} min-h-14 border-line text-center text-2xl font-black tracking-[0.6em]`}
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1 ml-1">Nom du réceptionnaire</label>
-                <input 
-                  type="text" 
+                <label htmlFor={`delivery-receiver-${order.id}`} className={labelClass}>Nom du réceptionnaire</label>
+                <input
+                  id={`delivery-receiver-${order.id}`}
+                  type="text"
                   value={receivedBy}
-                  onChange={e => setReceivedBy(e.target.value)}
-                  placeholder="Ex: Mme Diallo"
-                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-green-500 outline-none"
+                  onChange={e => { setReceivedBy(e.target.value); setError(''); }}
+                  placeholder="Ex : Mme Diallo"
+                  className={fieldClass()}
                 />
               </div>
 
               {error && (
-                <div className="p-3 bg-red-50 border border-red-100 rounded-xl text-[10px] text-red-600 font-bold leading-tight">
-                  ⚠️ {error}
+                <div role="alert" className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800">
+                  <CircleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{error}</span>
                 </div>
               )}
             </div>
 
-            <div className="flex gap-3 pt-2">
-              <button 
-                onClick={() => { setIsOpen(false); setError(''); }}
-                className="flex-1 py-3 bg-gray-100 text-gray-700 font-bold rounded-xl text-sm"
+            <div className="flex gap-3 pt-1">
+              <button
+                type="button"
+                onClick={close}
+                className={`min-h-12 flex-1 cursor-pointer rounded-full border border-line bg-white text-sm font-bold text-ink transition-colors duration-200 hover:bg-cream ${focusRing}`}
               >
                 Annuler
               </button>
-              <button 
+              <button
+                type="button"
                 onClick={handleValidate}
                 disabled={code.length < 4 || !receivedBy.trim()}
-                className="flex-1 py-3 bg-green-600 text-white font-bold rounded-xl text-sm shadow-lg shadow-green-200 disabled:opacity-50"
+                className={`min-h-12 flex-1 cursor-pointer rounded-full bg-primary text-sm font-bold text-white shadow-md shadow-primary/20 transition-colors duration-200 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`}
               >
                 Confirmer
               </button>

@@ -972,6 +972,25 @@ moins deux fois.)_
   bouton « Vider le panier » : on retire les articles un par un (constat, pas un bug). Un invité ne peut pas
   passer au paiement sans le code WhatsApp de vérification du numéro : c'est voulu, et je n'ai pas demandé de
   code. Pas d'erreur JavaScript ni de réponse HTTP en erreur (hors `/auth/me` en invité).
+- [x] 2026-12-23 — site, cloche en visiteur (375, 768, 1280) — **OK**. La cloche fait 44 × 44 px et
+  l'appui ouvre la fenêtre de connexion. En 375 et 768, elle est entre le logo et le panier, et le logo reste
+  centré (centre du logo = centre de l'écran). En 1280, elle est dans la barre de droite. Aucune erreur
+  JavaScript.
+- [x] 2026-12-23 — site, page « Mon compte » refaite et cloche une fois connecté — **OK** (vérifié par
+  Claude après le retour de l'API locale, compte cli-sar, 375, 768 et 1280). En-tête, carte verte et compteurs,
+  onglets, carte de commande, profil (erreur « Saisissez votre nom complet. » sous le champ avec le focus,
+  Annuler), adresses, suppression → Annuler, Échap. Aucun bouton < 44 px, pas de défilement horizontal, aucune
+  erreur JavaScript. Corrigé pendant la vérification : initiales à la place du rond vide, onglets sur une ligne,
+  pas de cadre de focus sur le titre. Non testé : compte livreur (« Valider la livraison »).
+  Essai précédent de Sarah :
+  2026-12-23 — site, page « Mon compte » refaite et cloche une fois connecté — pas vérifié (Sarah, en
+  local, branche `fix/retours-test-2312`). Connexion impossible pendant toute la session : l'API locale ne
+  répondait plus à temps (« Impossible de joindre Lumoo »). Même les vérifications que le navigateur envoie
+  avant `/phone/send-code` et `/auth/login` étaient abandonnées (499 dans nginx). Testé par code WhatsApp
+  (2 fois) et par « Espace livreur » (2 fois). Entre deux essais, `curl` mesurait de 0,2 à plus de 40 s. À refaire
+  quand l'API locale tiendra : en-tête, carte verte et compteurs, onglets et clavier, cartes de commande,
+  profil (erreur sous le nom, Annuler), adresses, suppression → Annuler, Échap et Tab, compte livreur
+  (« Valider la livraison »).
 - [x] 2026-12-21 — retest, message WhatsApp avec livraison offerte — **corrigé**. Avec l'offre de lancement,
   le message finit par « Articles : 6 000 FCFA / Livraison : offerte / Total à payer : 6 000 FCFA » (375).
   Même chose en 1366 pour Kati (31 000 FCFA).

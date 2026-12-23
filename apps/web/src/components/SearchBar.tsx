@@ -3,7 +3,7 @@ import { ArrowRight, Loader2, Search, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import ProductImage from './ProductImage';
 import ProductModal from './ProductModal';
-import { formatPrice, productMatches, productPricing } from '../utils/product';
+import { formatPrice, productPricing, searchProducts } from '../utils/product';
 import { cn } from '../utils/cn';
 
 const MAX_SUGGESTIONS = 6;
@@ -30,7 +30,7 @@ export default function SearchBar({ className, inputClassName }: { className?: s
 
   const query = search.trim();
   const matches = useMemo(
-    () => (query ? products.filter((p) => p.published !== false && productMatches(p, query)) : []),
+    () => (query ? searchProducts(products.filter((p) => p.published !== false), query) : []),
     [products, query],
   );
   const suggestions = matches.slice(0, MAX_SUGGESTIONS);
@@ -191,7 +191,7 @@ export default function SearchBar({ className, inputClassName }: { className?: s
                   active === suggestions.length ? 'bg-primary-soft' : 'hover:bg-cream',
                 )}
               >
-                Voir les {matches.length} résultat{matches.length > 1 ? 's' : ''}
+                {matches.length > 1 ? `Voir les ${matches.length} résultats` : 'Voir le résultat'}
                 <ArrowRight aria-hidden="true" className="h-5 w-5" />
               </div>
             </>

@@ -5,7 +5,7 @@ import ProductCard from './ProductCard';
 import CategoryFilter, { type CategoryChip } from './CategoryFilter';
 import { SkeletonGroup, ProductCardSkeleton, repeat } from './Skeleton';
 import { hasPromoPrice } from '@lumoo/core';
-import { productMatches, productPricing } from '../utils/product';
+import { productPricing, searchProducts } from '../utils/product';
 
 type SortKey = 'pertinence' | 'prix-asc' | 'prix-desc' | 'nom' | 'promo' | 'nouveautes';
 
@@ -45,8 +45,9 @@ export default function ProductGrid() {
   ];
 
   const results = useMemo(() => {
-    const list = published.filter(
-      (p) => (selectedCategory === 'all' || p.category_id === selectedCategory) && productMatches(p, search),
+    // Recherche sur tout le catalogue (comme les suggestions), puis filtre de catégorie.
+    const list = searchProducts(published, search).filter(
+      (p) => selectedCategory === 'all' || p.category_id === selectedCategory,
     );
     const price = (p: Product) => productPricing(p).current;
     const byOrder = new Map(published.map((p, i) => [p.id, i]));

@@ -3,12 +3,17 @@ import { useEffect, useRef, type RefObject } from 'react';
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** Fenêtres ouvertes, de la plus ancienne à celle du dessus : seule celle du dessus réagit au clavier. */
+const openDialogs: symbol[] = [];
+
 /**
  * Comportement d'une fenêtre modale (role="dialog" + aria-modal) :
  * - à l'ouverture, le focus entre dans la fenêtre (`initialFocus`, sinon le premier élément) ;
  * - Tab et Maj+Tab restent dans la fenêtre ;
  * - Échap appelle `onClose` ;
- * - à la fermeture, le focus revient sur l'élément qui l'a ouverte.
+ * - à la fermeture, le focus revient sur l'élément qui l'a ouverte ;
+ * - fenêtre ouverte par-dessus une autre (fiche produit dans le composeur) : seule celle du dessus
+ *   réagit à Échap et à Tab.
  * Renvoie la référence à poser sur le conteneur de la fenêtre.
  */
 export function useModalDialog<T extends HTMLElement>(
@@ -22,6 +27,8 @@ export function useModalDialog<T extends HTMLElement>(
 
   useEffect(() => {
     if (!open) return;
+    const id = Symbol('dialog');
+    openDialogs.push(id);
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const node = ref.current;
     const focusables = () =>
@@ -30,6 +37,7 @@ export function useModalDialog<T extends HTMLElement>(
     (initialFocus?.current ?? focusables()[0] ?? node)?.focus();
 
     const onKey = (e: KeyboardEvent) => {
+      if (openDialogs[openDialogs.length - 1] !== id) return;
       if (e.key === 'Escape') {
         e.stopPropagation();
         onCloseRef.current();
@@ -57,6 +65,8 @@ export function useModalDialog<T extends HTMLElement>(
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
+      const at = openDialogs.indexOf(id);
+      if (at !== -1) openDialogs.splice(at, 1);
       if (opener && document.contains(opener)) opener.focus();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

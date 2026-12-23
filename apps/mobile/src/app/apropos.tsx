@@ -19,11 +19,13 @@ const PHONE = "+22384007200";
 const EMAIL = "contact@lumoo.ml";
 const WHATSAPP = "https://wa.me/22384007200";
 
+// Parcours réel de l'appli (écran Commande) : panier, adresse et livraison, numéro vérifié par un
+// code WhatsApp, choix du paiement, puis commande enregistrée avec un code de livraison.
 const STEPS = [
-  "Parcourez les produits dans l'application",
-  "Préparez votre panier et commandez via WhatsApp",
-  "Confirmez la livraison et le paiement",
-  "Recevez votre commande chez vous",
+  "Parcourez les produits et ajoutez-les à votre panier",
+  "Passez commande dans l'application en indiquant votre adresse de livraison",
+  "Vérifiez votre numéro avec le code reçu sur WhatsApp, puis choisissez votre paiement",
+  "Recevez votre commande chez vous et donnez votre code de livraison au livreur",
 ];
 
 const REASONS = [

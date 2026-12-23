@@ -21,7 +21,11 @@ const BRAND = "#16a34a";
  * et de minimum. Même logique que le site (hook partagé useDeliveryChoice). Tout éteint dans la
  * console : rien de plus ne s'affiche.
  */
-export function DeliveryChoiceSection({ choice }: { choice: DeliveryChoice }) {
+export function DeliveryChoiceSection({ choice, savedAddress = false }: {
+  choice: DeliveryChoice;
+  /** Adresse enregistrée choisie : son quartier est repris, ou demandé une seule fois. */
+  savedAddress?: boolean;
+}) {
   const { options, loadError, reload, districtId, setDistrictId, slot, setSlot, quote } = choice;
 
   if (!options) {
@@ -54,7 +58,17 @@ export function DeliveryChoiceSection({ choice }: { choice: DeliveryChoice }) {
         </View>
       ) : null}
 
-      {choice.needsDistrict ? (
+      {choice.districtFromAddress ? (
+        <View className="ml-1 flex-row items-center gap-1.5">
+          <MapPin size={16} color={BRAND} />
+          <Text className="flex-1 font-body text-sm text-gray-700">
+            Quartier : <Text className="font-body-semibold text-gray-900">{choice.districtName}</Text>
+            {quote.fee === 0 ? " · livraison offerte" : ` · livraison ${fcfa(quote.fee)}`}
+          </Text>
+        </View>
+      ) : null}
+
+      {choice.needsDistrict && !choice.districtFromAddress ? (
         <View>
           <View className="mb-1 ml-1 flex-row items-center gap-1">
             <MapPin size={14} color={BRAND} />
@@ -63,7 +77,7 @@ export function DeliveryChoiceSection({ choice }: { choice: DeliveryChoice }) {
           <DistrictPicker districts={options.districts} value={district} onChange={setDistrictId} />
           <Text className="ml-1 mt-1.5 font-body text-sm text-gray-600">
             {!district
-              ? "Ton quartier n'est pas dans la liste ? Écris-nous sur WhatsApp."
+              ? `${savedAddress ? "Demandé une seule fois : il sera gardé avec ton adresse. " : ""}Ton quartier n'est pas dans la liste ? Écris-nous sur WhatsApp.`
               : quote.fee === 0
                 ? `Livraison offerte${quote.baseFee > 0 ? ` (au lieu de ${fcfa(quote.baseFee)})` : ""}`
                 : `Livraison : ${fcfa(quote.fee)}`}

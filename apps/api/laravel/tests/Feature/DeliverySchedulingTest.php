@@ -326,6 +326,26 @@ class DeliverySchedulingTest extends TestCase
         $this->getJson('/api/v1/auth/me')->assertJsonPath('data.addresses.0.delivery_district_id', $this->hamdallaye->id);
     }
 
+    public function test_une_adresse_sans_quartier_prend_celui_de_la_commande_une_seule_fois(): void
+    {
+        $this->settings(['zones_enabled' => true]);
+        $user = $this->client();
+        $this->postJson('/api/v1/auth/me/addresses', ['label' => 'Maison', 'address' => 'Rue 340, porte 12', 'city' => 'Kati'])
+            ->assertSuccessful();
+        $autre = DeliveryDistrict::where('name', 'Yirimadio')->firstOrFail();
+        $autre->update(['delivery_zone_id' => $this->proche->id]);
+
+        // Complétée (quartier et ville), sans doublon même si la ville était différente.
+        $this->order(['delivery_district_id' => $this->hamdallaye->id, 'save_address' => true])->assertCreated();
+        $this->assertSame(1, $user->addresses()->count());
+        $this->assertDatabaseHas('user_addresses', ['user_id' => $user->id, 'city' => 'Bamako', 'label' => 'Maison', 'delivery_district_id' => $this->hamdallaye->id]);
+
+        // Un quartier déjà enregistré n'est jamais remplacé par une commande.
+        $this->order(['delivery_district_id' => $autre->id, 'save_address' => true])->assertCreated();
+        $this->assertSame(1, $user->addresses()->count());
+        $this->assertSame($this->hamdallaye->id, $user->addresses()->first()->delivery_district_id);
+    }
+
     // ─── Console ────────────────────────────────────────────────────────────────
 
     public function test_la_console_livraison_est_reservee_a_l_admin(): void

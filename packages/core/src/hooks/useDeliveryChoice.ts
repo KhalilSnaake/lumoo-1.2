@@ -24,15 +24,20 @@ const remembered: { ownerId: string | null; districtId: number | null; slot: Slo
 /**
  * Choix de livraison à la commande : quartier, créneau, frais affichés.
  * Les réglages viennent de la console (onglet Livraison) ; le serveur recalcule tout à la commande.
+ * addressDistrictId : quartier de l'adresse enregistrée choisie. S'il est livrable, il s'applique
+ * d'office et n'est pas redemandé.
  */
-export function useDeliveryChoice(subtotal: number, enabled = true, ownerId: string | null = null) {
+export function useDeliveryChoice(subtotal: number, enabled = true, ownerId: string | null = null, addressDistrictId: number | null = null) {
   const [options, setOptions] = useState<DeliveryOptions | null>(null);
   const [loadError, setLoadError] = useState(false);
   const sameOwner = remembered.ownerId === ownerId;
-  const [districtId, setDistrictId] = useState<number | null>(() => (sameOwner ? remembered.districtId : null));
+  const [pickedDistrictId, setDistrictId] = useState<number | null>(() => (sameOwner ? remembered.districtId : null));
   const [pickedSlot, setSlot] = useState<SlotKey>(() => (sameOwner ? remembered.slot : ''));
   // Rien de choisi : « Dès que possible » est coché d'avance quand la console le propose.
   const slot: SlotKey = pickedSlot || (options?.slotsEnabled && options.asapEnabled ? ASAP : '');
+  const districtFromAddress = !!options?.zonesEnabled && addressDistrictId != null
+    && options.districts.some((d) => d.id === addressDistrictId);
+  const districtId = districtFromAddress ? addressDistrictId : pickedDistrictId;
   // Changement de compte pendant que l'écran est ouvert : on repart d'un choix vide.
   const ownerRef = useRef(ownerId);
   useEffect(() => {
@@ -43,8 +48,8 @@ export function useDeliveryChoice(subtotal: number, enabled = true, ownerId: str
       Object.assign(remembered, { ownerId, districtId: null, slot: '' });
       return;
     }
-    Object.assign(remembered, { ownerId, districtId, slot: pickedSlot });
-  }, [ownerId, districtId, pickedSlot]);
+    Object.assign(remembered, { ownerId, districtId: pickedDistrictId, slot: pickedSlot });
+  }, [ownerId, pickedDistrictId, pickedSlot]);
   const abortRef = useRef<AbortController | null>(null);
 
   const reload = useCallback(() => {
@@ -68,7 +73,7 @@ export function useDeliveryChoice(subtotal: number, enabled = true, ownerId: str
   // disparu, est retiré du choix (le client en choisit un autre).
   useEffect(() => {
     if (!options) return;
-    if (districtId != null && !options.districts.some((d) => d.id === districtId)) setDistrictId(null);
+    if (pickedDistrictId != null && !options.districts.some((d) => d.id === pickedDistrictId)) setDistrictId(null);
     if (pickedSlot === ASAP && !options.asapEnabled) setSlot('');
     if (pickedSlot && pickedSlot !== ASAP && !options.slots.some((s) => s.open && slotKey(s) === pickedSlot)) setSlot('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -98,6 +103,9 @@ export function useDeliveryChoice(subtotal: number, enabled = true, ownerId: str
     reload,
     districtId,
     setDistrictId,
+    /** true : quartier repris de l'adresse enregistrée, à ne pas redemander. */
+    districtFromAddress,
+    districtName: district?.name ?? '',
     slot,
     setSlot,
     chosenSlot,

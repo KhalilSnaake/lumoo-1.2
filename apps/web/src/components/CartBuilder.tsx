@@ -74,7 +74,8 @@ export default function CartBuilder() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderError, setOrderError] = useState('');
   // Quartier, créneau et frais (réglés dans la console, onglet Livraison), chargés à l'ouverture.
-  const delivery = useDeliveryChoice(totalPrice, isCartBuilderOpen, user?.id ?? null);
+  const savedAddress = user?.addresses?.find(a => a.id === picked);
+  const delivery = useDeliveryChoice(totalPrice, isCartBuilderOpen, user?.id ?? null, savedAddress?.deliveryDistrictId ?? null);
   const city = delivery.districtCity ?? typedCity;
 
   // Pré-remplir nom + téléphone depuis le profil quand l'utilisateur est connecté
@@ -167,13 +168,14 @@ export default function CartBuilder() {
         gps_lng: gps.lng,
         paymentMethod: paymentMethod as PaymentMethod,
         paymentPhone,
-        saveAddress: saveNewAddress,
+        // Adresse enregistrée sans quartier : l'API y ajoute celui de la commande.
+        saveAddress: saveNewAddress || !!savedAddress,
         addressLabel,
         ...delivery.orderFields,
       });
       delivery.setSlot(''); // créneau utilisé : la prochaine commande en choisira un nouveau
       // Adresse peut-être ajoutée au carnet : le compte est rechargé (sans bloquer la suite).
-      if (saveNewAddress) refreshUser().catch(() => undefined);
+      if (saveNewAddress || savedAddress) refreshUser().catch(() => undefined);
 
       // Paiement en ligne (type 'link') : redirige vers la page de paiement hébergée
       // (dormant tant qu'aucune pay_url n'est définie en base).
@@ -467,7 +469,7 @@ export default function CartBuilder() {
                 onSelectedChange={setPicked}
               />
 
-              <DeliveryChoiceSection idPrefix="checkout" choice={delivery} />
+              <DeliveryChoiceSection idPrefix="checkout" choice={delivery} savedAddress={!!savedAddress} />
 
               <div className="pt-1">
                 <p className="block text-xs font-bold text-gray-600 uppercase mb-1.5 ml-1">Partager ma localisation (GPS)</p>

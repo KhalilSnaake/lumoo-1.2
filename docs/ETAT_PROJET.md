@@ -125,7 +125,7 @@ Contrat de toutes les routes : [`docs/api/CONTRAT_API.md`](api/CONTRAT_API.md).
 - 🟠 **Répartition des quartiers par axe à valider** par les livreurs (réglée le 2026-12-23) : Doumanzana,
   Fadjiguila, Daoudabougou, Niamakoro, Banankabougou, Dogodouman et Mountougoula sont incertains.
 - 🟡 **Nouveau build mobile nécessaire** pour les corrections du 2026-12-23 (« Dès que possible » coché
-  d'avance, ville déduite du quartier) : vérifiées par les types seulement, pas sur un téléphone.
+  d'avance, ville déduite du quartier, quartier repris de l'adresse enregistrée) : vérifiées par les types seulement, pas sur un téléphone.
 - 🟡 **Pas encore testé** (nouveautés du 2026-12-21) : le mobile (Expo) pour la livraison et la page
   404 ; « Jours fermés », « Planning du jour » et « Dès que possible » ; la page « serveur injoignable »
   de la console dans un navigateur.
@@ -1318,3 +1318,9 @@ Revue de l'état réel du dépôt par rapport à ce fichier. Constats :
   (`deliveryHint`), « Dès que possible » est coché d'avance, la ville n'est plus demandée quand les quartiers
   sont activés (`districtCity` : « Kati » pour Kati, « Bamako » pour les autres). 37 tests de `packages/core`
   verts ; panier et formulaire vérifiés dans Chrome en 390 px avec une API simulée, sans aller au paiement.
+- **2026-12-23** — **Créneaux désactivés en production** (console, décision de Khalil : parcours trop long ;
+  les 21 créneaux restent enregistrés). **Quartier repris de l'adresse enregistrée** : obligatoire à la création
+  d'une adresse (la ville s'en déduit), plus redemandé à la commande (`districtFromAddress`). Une ancienne
+  adresse sans quartier le demande une seule fois : l'API l'y ajoute à la commande (`AddressBook::remember`),
+  sans jamais remplacer un quartier déjà enregistré. Trois cas vérifiés dans Chrome (390 px, API simulée) ;
+  formulaire « Mes adresses de livraison » pas encore testé dans un navigateur.

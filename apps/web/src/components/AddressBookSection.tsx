@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MapPin, Pencil, Plus, Star, Trash2 } from 'lucide-react';
-import { ApiError, MAX_SAVED_ADDRESSES, apiGetDeliveryOptions, errorMessage, useAuth, type DeliveryDistrictOption, type SavedAddress } from '@lumoo/core';
+import { ApiError, MAX_SAVED_ADDRESSES, apiGetDeliveryOptions, districtCity, errorMessage, useAuth, type DeliveryDistrictOption, type SavedAddress } from '@lumoo/core';
 import { useToast } from '../context/ToastContext';
 import LocationPicker from './LocationPicker';
 import { ADDRESS_LABEL_SUGGESTIONS, DELIVERY_CITIES } from './DeliveryAddressPicker';
@@ -95,13 +95,18 @@ export default function AddressBookSection() {
     e.preventDefault();
     const local: Errors = {};
     if (draft.address.trim().length < 3) local.address = "Indiquez l'adresse (quartier, rue, repère…).";
-    if (!draft.city) local.city = 'Choisissez la ville.';
+    // Quartiers activés : le quartier est demandé ici (plus à la commande) et la ville s'en déduit.
+    const district = districts.find(d => d.id === draft.districtId);
+    const city = district ? districtCity(district) : draft.city;
+    if (districts.length > 0) {
+      if (!district) local.district = 'Choisissez le quartier.';
+    } else if (!city) local.city = 'Choisissez la ville.';
     if (Object.keys(local).length) { setErrors(local); return; }
 
     setSaving(true);
     try {
       await saveAddress(
-        { label: draft.label, address: draft.address, city: draft.city, gps_lat: draft.lat, gps_lng: draft.lng, deliveryDistrictId: draft.districtId, isDefault: draft.isDefault },
+        { label: draft.label, address: draft.address, city, gps_lat: draft.lat, gps_lng: draft.lng, deliveryDistrictId: draft.districtId, isDefault: draft.isDefault },
         editing === 'new' || editing === null ? undefined : editing,
       );
       showToast(editing === 'new' ? 'Adresse ajoutée' : 'Adresse modifiée');
@@ -247,7 +252,7 @@ export default function AddressBookSection() {
             <FieldError id="address-book-address-error" message={errors.address} />
           </div>
 
-          <div>
+          {districts.length === 0 && <div>
             <label htmlFor="address-book-city" className="mb-1 block text-sm font-semibold text-gray-800">Ville *</label>
             <select
               id="address-book-city"
@@ -261,11 +266,11 @@ export default function AddressBookSection() {
               {DELIVERY_CITIES.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
             <FieldError id="address-book-city-error" message={errors.city} />
-          </div>
+          </div>}
 
           {districts.length > 0 && (
             <div>
-              <label htmlFor="address-book-district" className="mb-1 block text-sm font-semibold text-gray-800">Quartier</label>
+              <label htmlFor="address-book-district" className="mb-1 block text-sm font-semibold text-gray-800">Quartier *</label>
               <select
                 id="address-book-district"
                 value={draft.districtId ?? ''}
@@ -281,7 +286,7 @@ export default function AddressBookSection() {
                   </optgroup>
                 ))}
               </select>
-              <p id="address-book-district-help" className="mt-1 text-sm text-gray-600">Il sera choisi tout seul au moment de commander.</p>
+              <p id="address-book-district-help" className="mt-1 text-sm text-gray-600">Il fixe le prix de la livraison. On ne vous le redemandera pas à la commande.</p>
               <FieldError id="address-book-district-error" message={errors.district} />
             </div>
           )}

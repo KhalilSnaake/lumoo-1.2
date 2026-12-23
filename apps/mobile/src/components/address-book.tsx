@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Linking, Pressable, Text, TextInput, View } from "react-native";
 import { CircleAlert, MapPin, Pencil, Plus, Star, Trash2, X } from "lucide-react-native";
-import { ApiError, MAX_SAVED_ADDRESSES, apiGetDeliveryOptions, errorMessage, useAuth, type DeliveryDistrictOption, type SavedAddress } from "@lumoo/core";
+import { ApiError, MAX_SAVED_ADDRESSES, apiGetDeliveryOptions, districtCity, errorMessage, useAuth, type DeliveryDistrictOption, type SavedAddress } from "@lumoo/core";
 import { CITIES, CityPicker } from "@/components/CityPicker";
 import { DistrictPicker } from "@/components/delivery-choice";
 import { LocationPicker } from "@/components/LocationPicker";
@@ -109,11 +109,16 @@ export function AddressBook() {
   const submit = async () => {
     const local: Errors = {};
     if (draft.address.trim().length < 3) local.address = "Indique l'adresse (quartier, rue, repère…).";
-    if (!draft.city) local.city = "Choisis la ville.";
+    // Quartiers activés : le quartier est demandé ici (plus à la commande) et la ville s'en déduit.
+    const district = districts.find((d) => d.id === draft.districtId);
+    const city = district ? districtCity(district) : draft.city;
+    if (districts.length > 0) {
+      if (!district) local.district = "Choisis le quartier.";
+    } else if (!city) local.city = "Choisis la ville.";
     if (Object.keys(local).length) {
       setErrors(local);
       if (local.address) addressRef.current?.focus();
-      AccessibilityInfo.announceForAccessibility((local.address ?? local.city) as string);
+      AccessibilityInfo.announceForAccessibility((local.address ?? local.district ?? local.city) as string);
       return;
     }
     setSaving(true);
@@ -122,7 +127,7 @@ export function AddressBook() {
         {
           label: draft.label.trim(),
           address: draft.address.trim(),
-          city: draft.city,
+          city,
           gps_lat: draft.lat,
           gps_lng: draft.lng,
           deliveryDistrictId: draft.districtId,
@@ -335,19 +340,23 @@ export function AddressBook() {
             />
             <FieldError message={errors.address} />
 
-            <Text className="mb-1 ml-1 mt-3 font-body-semibold text-xs text-gray-600">Ville *</Text>
-            <CityPicker
-              value={draft.city}
-              onChange={(c) => {
-                setDraft((d) => ({ ...d, city: c }));
-                if (errors.city) setErrors((x) => ({ ...x, city: undefined }));
-              }}
-            />
-            <FieldError message={errors.city} />
+            {districts.length === 0 ? (
+              <>
+                <Text className="mb-1 ml-1 mt-3 font-body-semibold text-xs text-gray-600">Ville *</Text>
+                <CityPicker
+                  value={draft.city}
+                  onChange={(c) => {
+                    setDraft((d) => ({ ...d, city: c }));
+                    if (errors.city) setErrors((x) => ({ ...x, city: undefined }));
+                  }}
+                />
+                <FieldError message={errors.city} />
+              </>
+            ) : null}
 
             {districts.length > 0 ? (
               <>
-                <Text className="mb-1 ml-1 mt-3 font-body-semibold text-xs text-gray-600">Quartier</Text>
+                <Text className="mb-1 ml-1 mt-3 font-body-semibold text-xs text-gray-600">Quartier *</Text>
                 <DistrictPicker
                   districts={districts}
                   value={districts.find((d) => d.id === draft.districtId)}
@@ -356,7 +365,7 @@ export function AddressBook() {
                     if (errors.district) setErrors((x) => ({ ...x, district: undefined }));
                   }}
                 />
-                <Text className="ml-1 mt-1 font-body text-xs text-gray-600">Il sera choisi tout seul au moment de commander.</Text>
+                <Text className="ml-1 mt-1 font-body text-xs text-gray-600">Il fixe le prix de la livraison. On ne te le redemandera pas à la commande.</Text>
                 <FieldError message={errors.district} />
               </>
             ) : null}

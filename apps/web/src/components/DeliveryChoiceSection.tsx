@@ -10,7 +10,12 @@ const fieldClass =
  * Quartier et créneau de livraison, avec les messages d'offre, de livraison offerte et de minimum.
  * N'affiche que ce que la console a activé : tout éteint, il ne montre rien de plus qu'avant.
  */
-export default function DeliveryChoiceSection({ idPrefix, choice }: { idPrefix: string; choice: DeliveryChoice }) {
+export default function DeliveryChoiceSection({ idPrefix, choice, savedAddress = false }: {
+  idPrefix: string;
+  choice: DeliveryChoice;
+  /** Adresse enregistrée choisie : son quartier est repris, ou demandé une seule fois. */
+  savedAddress?: boolean;
+}) {
   const { options, loadError, reload, districtId, setDistrictId, slot, setSlot, quote } = choice;
 
   if (!options) {
@@ -43,7 +48,18 @@ export default function DeliveryChoiceSection({ idPrefix, choice }: { idPrefix: 
         </p>
       ) : null}
 
-      {choice.needsDistrict && (
+      {choice.districtFromAddress && (
+        <p className="flex items-center gap-1.5 text-sm text-ink-soft">
+          <MapPin aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />
+          <span>
+            Quartier : <strong className="text-ink">{choice.districtName}</strong> · {quote.fee === 0
+              ? <strong className="text-primary">livraison offerte</strong>
+              : <>livraison <strong className="tabular-nums text-ink">{formatPrice(quote.fee)}</strong></>}
+          </span>
+        </p>
+      )}
+
+      {choice.needsDistrict && !choice.districtFromAddress && (
         <div>
           <label htmlFor={`${idPrefix}-district`} className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-ink">
             <MapPin aria-hidden="true" className="h-4 w-4 text-primary" /> Quartier de livraison *
@@ -65,7 +81,7 @@ export default function DeliveryChoiceSection({ idPrefix, choice }: { idPrefix: 
           </select>
           <p id={`${idPrefix}-district-help`} className="mt-1.5 text-sm text-ink-soft">
             {districtId == null
-              ? 'Votre quartier n\'est pas dans la liste ? Écrivez-nous sur WhatsApp.'
+              ? `${savedAddress ? 'Demandé une seule fois : il sera gardé avec votre adresse. ' : ''}Votre quartier n'est pas dans la liste ? Écrivez-nous sur WhatsApp.`
               : quote.fee === 0
                 ? <><strong className="text-primary">Livraison offerte</strong>{quote.baseFee > 0 ? ` (au lieu de ${formatPrice(quote.baseFee)})` : ''}</>
                 : <>Livraison : <strong className="tabular-nums text-ink">{formatPrice(quote.fee)}</strong></>}

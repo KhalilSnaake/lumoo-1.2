@@ -227,7 +227,8 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
   const [payError, setPayError] = useState('');
   const [pmConfig, setPmConfig] = useState<PaymentMethodConfig[]>([]);
   // Quartier, créneau et frais (réglés dans la console, onglet Livraison).
-  const delivery = useDeliveryChoice(totalPrice, true, user?.id ?? null);
+  const savedAddress = user?.addresses?.find(a => a.id === picked);
+  const delivery = useDeliveryChoice(totalPrice, true, user?.id ?? null, savedAddress?.deliveryDistrictId ?? null);
   const city = delivery.districtCity ?? typedCity;
 
   // Pré-remplir nom + téléphone depuis le profil quand l'utilisateur est connecté
@@ -298,12 +299,13 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
         gps_lng: gps.lng,
         paymentMethod: paymentMethod as PaymentMethod,
         paymentPhone,
-        saveAddress: saveNewAddress,
+        // Adresse enregistrée sans quartier : l'API y ajoute celui de la commande.
+        saveAddress: saveNewAddress || !!savedAddress,
         addressLabel,
         ...delivery.orderFields,
       });
       delivery.setSlot(''); // créneau utilisé : la prochaine commande en choisira un nouveau
-      if (saveNewAddress) refreshUser().catch(() => undefined);
+      if (saveNewAddress || savedAddress) refreshUser().catch(() => undefined);
       setCreatedOrderId(order.id);
       setCreatedDeliveryCode(order.deliveryCode);
       setCreatedOrder(order);
@@ -393,7 +395,7 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
                 onSelectedChange={setPicked}
               />
 
-            <DeliveryChoiceSection idPrefix="sidebar-checkout" choice={delivery} />
+            <DeliveryChoiceSection idPrefix="sidebar-checkout" choice={delivery} savedAddress={!!savedAddress} />
 
             <div className="pt-1">
               <p className={fieldLabel}>Localisation exacte (GPS)</p>

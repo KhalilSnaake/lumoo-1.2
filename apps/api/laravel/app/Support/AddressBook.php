@@ -146,11 +146,22 @@ class AddressBook
         if ($address === '') {
             return;
         }
-        $exists = $user->addresses()->get()->contains(
+        $sameText = $user->addresses()->get()->filter(
             fn (UserAddress $a) => mb_strtolower(trim($a->address)) === mb_strtolower($address)
-                && mb_strtolower(trim($a->city)) === mb_strtolower($city)
         );
-        if ($exists || $user->addresses()->count() >= UserAddress::MAX_PER_USER) {
+        $existing = $sameText->first(fn (UserAddress $a) => mb_strtolower(trim($a->city)) === mb_strtolower($city));
+        $districtId = $data['delivery_district_id'] ?? null;
+        // Adresse enregistrée avant les quartiers : elle prend celui de la commande, demandé une seule fois
+        // (et sa ville, déduite du quartier). Un quartier déjà enregistré n'est jamais remplacé ici.
+        $incomplete = $districtId === null ? null
+            : ($existing ? ($existing->delivery_district_id === null ? $existing : null)
+                : $sameText->first(fn (UserAddress $a) => $a->delivery_district_id === null));
+        if ($incomplete) {
+            self::update($user, $incomplete, ['city' => $city, 'delivery_district_id' => $districtId]);
+
+            return;
+        }
+        if ($existing || $user->addresses()->count() >= UserAddress::MAX_PER_USER) {
             return;
         }
         self::create($user, [

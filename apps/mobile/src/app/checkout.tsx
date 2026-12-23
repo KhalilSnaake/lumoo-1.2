@@ -112,7 +112,8 @@ export default function CheckoutScreen() {
   const [copied, setCopied] = useState<"id" | "code" | null>(null);
   const [pmConfig, setPmConfig] = useState<PaymentMethodConfig[]>([]);
   // Quartier, créneau et frais (réglés dans la console, onglet Livraison).
-  const delivery = useDeliveryChoice(totalPrice, true, user?.id ?? null);
+  const savedAddress = user?.addresses?.find((a) => a.id === picked);
+  const delivery = useDeliveryChoice(totalPrice, true, user?.id ?? null, savedAddress?.deliveryDistrictId ?? null);
   const city = delivery.districtCity ?? typedCity;
   // Commande refusée pour la livraison (créneau complet entre-temps…) : message près du choix.
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
@@ -180,13 +181,14 @@ export default function CheckoutScreen() {
         gps_lng: gps.lng,
         paymentMethod,
         paymentPhone,
-        saveAddress: saveNewAddress,
+        // Adresse enregistrée sans quartier : l'API y ajoute celui de la commande.
+        saveAddress: saveNewAddress || !!savedAddress,
         addressLabel,
         ...delivery.orderFields,
       });
       delivery.setSlot(''); // créneau utilisé : la prochaine commande en choisira un nouveau
       // Adresse peut-être ajoutée au carnet : le compte est rechargé (sans bloquer la suite).
-      if (saveNewAddress) refreshUser().catch(() => undefined);
+      if (saveNewAddress || savedAddress) refreshUser().catch(() => undefined);
       setOrderId(order.id);
       setCreatedOrder(order);
       setDeliveryCode(order.deliveryCode);
@@ -288,7 +290,7 @@ export default function CheckoutScreen() {
               initialSelected={draft?.picked ?? null}
               onSelectedChange={setPicked}
             />
-            <DeliveryChoiceSection choice={delivery} />
+            <DeliveryChoiceSection choice={delivery} savedAddress={!!savedAddress} />
             <View>
               <Text className="mb-1 ml-1 font-body-semibold text-xs text-muted">Localisation (GPS) — optionnel</Text>
               <LocationPicker lat={gps.lat} lng={gps.lng} onChange={(la, ln) => setGps({ lat: la, lng: ln })} />

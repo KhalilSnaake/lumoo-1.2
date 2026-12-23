@@ -129,10 +129,10 @@ export default function AddressBookSection() {
   const btn = 'inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-bold transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-green-700 disabled:opacity-50 cursor-pointer';
 
   return (
-    <section aria-labelledby="address-book-title" className="space-y-3 border-t border-gray-100 pt-5">
+    <section aria-labelledby="address-book-title" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 id="address-book-title" ref={titleRef} tabIndex={-1} className="text-lg font-black text-gray-900 focus:outline-none">Mes adresses de livraison</h3>
+          <h3 id="address-book-title" ref={titleRef} tabIndex={-1} className="text-lg font-black text-ink focus:outline-none">Mes adresses de livraison</h3>
           <p className="text-sm text-gray-600">Maison, bureau, famille… Choisissez-en une au moment de commander.</p>
         </div>
         {editing === null && (
@@ -140,7 +140,7 @@ export default function AddressBookSection() {
             type="button"
             onClick={() => open()}
             disabled={full}
-            className={`${btn} bg-green-600 px-4 text-white shadow-md shadow-green-200 hover:bg-green-700 active:scale-95`}
+            className={`${btn} bg-primary px-4 text-white shadow-md shadow-primary/20 hover:bg-primary-hover active:scale-95`}
           >
             <Plus aria-hidden="true" className="h-5 w-5" /> Ajouter une adresse
           </button>

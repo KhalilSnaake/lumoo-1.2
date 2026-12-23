@@ -1,49 +1,66 @@
-import { getLegalDoc } from '@lumoo/core';
+import { useRef } from 'react';
+import { FileText, Scale, X } from 'lucide-react';
+import { getLegalDoc, LEGAL_DOCS_DRAFT } from '@lumoo/core';
+import { useModalDialog } from '../hooks/useModalDialog';
 
 // Affiche un document légal (CGU/CGV/confidentialité/mentions) — source UNIQUE partagée
 // avec le mobile : packages/core/src/legal/documents.ts. Modifier là -> web + mobile à jour.
 export default function LegalModal({ slug, onClose }: { slug: string; onClose: () => void }) {
   const doc = getLegalDoc(slug);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  // Fenêtre modale : Échap ferme, focus gardé dedans, puis rendu au lien qui l'a ouverte.
+  const dialogRef = useModalDialog<HTMLDivElement>(true, onClose, closeRef);
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 animate-fade-in bg-ink/55" onClick={onClose} aria-hidden="true" />
 
-      <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-        {/* Header */}
-        <div className="sticky top-0 bg-white rounded-t-3xl border-b border-gray-100 p-5 flex items-center justify-between">
-          <h2 className="text-lg font-extrabold text-gray-800">{doc?.title ?? 'Informations légales'}</h2>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="legal-modal-title"
+        className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[24px] bg-white shadow-lift"
+      >
+        <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-white px-5 py-4">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
+            <FileText aria-hidden="true" className="h-5 w-5" />
+          </span>
+          <h2 id="legal-modal-title" className="min-w-0 flex-1 text-lg font-extrabold text-ink">
+            {doc?.title ?? 'Informations légales'}
+          </h2>
           <button
+            ref={closeRef}
+            type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="relative after:absolute after:-inset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors shrink-0"
+            className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-white text-ink transition-colors duration-200 hover:bg-cream"
           >
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
+            <X aria-hidden="true" className="h-5 w-5" />
           </button>
         </div>
 
         <div className="p-6">
           {!doc ? (
-            <p className="text-gray-500">Document introuvable.</p>
+            <p className="text-base text-ink-soft">Document introuvable.</p>
           ) : (
             <>
-              <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-3">
-                <p className="text-xs leading-5 text-amber-800">
-                  ⚖️ Modèle à faire valider par un juriste. Les éléments entre crochets […] sont à compléter.
+              {LEGAL_DOCS_DRAFT && (
+                <p className="mb-5 flex items-start gap-2 rounded-[16px] border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">
+                  <Scale aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                  Modèle à faire valider par un juriste. Les éléments entre crochets […] sont à compléter.
                 </p>
-              </div>
+              )}
 
-              {doc.intro && <p className="text-sm leading-6 text-gray-700">{doc.intro}</p>}
+              {doc.intro && <p className="text-[0.9375rem] leading-7 text-ink">{doc.intro}</p>}
 
               {doc.sections.map((s) => (
-                <div key={s.heading} className="mt-5">
-                  <h3 className="text-base font-bold text-gray-800">{s.heading}</h3>
+                <section key={s.heading} className="mt-6">
+                  <h3 className="text-base font-extrabold text-ink">{s.heading}</h3>
                   {s.paragraphs.map((para, i) => (
-                    <p key={i} className="mt-1.5 text-sm leading-6 text-gray-700">{para}</p>
+                    <p key={i} className="mt-2 text-[0.9375rem] leading-7 text-ink-soft">{para}</p>
                   ))}
-                </div>
+                </section>
               ))}
             </>
           )}

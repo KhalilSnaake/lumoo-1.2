@@ -16,7 +16,7 @@ import { scrollToProducts } from './SearchBar';
 import { useModalDialog } from '../hooks/useModalDialog';
 import CopyButton from './CopyButton';
 import DeliveryChoiceSection, { DeliveryTotals } from './DeliveryChoiceSection';
-import { isDeliveryError, useDeliveryChoice } from '@lumoo/core';
+import { isDeliveryError, useDeliveryChoice, type DeliveryChoice } from '@lumoo/core';
 import { formatPrice, formatUnit } from '../utils/product';
 
 const closeBtn =
@@ -28,6 +28,10 @@ export default function CartSidebar() {
   const { items, isCartOpen, setIsCartOpen, setIsCartBuilderOpen, updateQuantity, removeFromCart, totalPrice, totalItems } = useCart();
   const [showCheckout, setShowCheckout] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const { user } = useAuth();
+  // Quartier, créneau et frais (console, onglet Livraison) : un seul état pour le panier et le
+  // formulaire de commande, pour que les deux étapes affichent la même chose.
+  const delivery = useDeliveryChoice(totalPrice, isCartOpen && items.length > 0, user?.id ?? null);
 
   const close = () => { setIsCartOpen(false); setShowCheckout(false); };
 
@@ -137,27 +141,20 @@ export default function CartSidebar() {
             </ul>
 
             <div className="space-y-3 border-t border-line bg-cream/60 px-5 pt-4" style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
-              <div className="flex justify-between text-[0.9375rem] text-ink-soft">
-                <span>Sous-total ({totalItems} article{totalItems > 1 ? 's' : ''})</span>
-                <span className="tabular-nums">{formatPrice(totalPrice)}</span>
-              </div>
-              <div className="flex items-start justify-between gap-4 text-[0.9375rem] text-ink-soft">
-                <span>Livraison</span>
-                <span className="text-right">Frais éventuels confirmés par Lumoo</span>
-              </div>
-              <div className="flex items-center justify-between border-t border-line pt-3">
-                <span className="text-base font-bold text-ink">Total des articles</span>
-                <span className="text-xl font-extrabold tabular-nums text-primary">{formatPrice(totalPrice)}</span>
-              </div>
-              <button type="button" onClick={() => setShowCheckout(true)} className={primaryBtn}>
-                Commander · {formatPrice(totalPrice)}
+              <DeliveryTotals subtotal={totalPrice} choice={delivery} notices />
+              <button
+                type="button"
+                onClick={() => { delivery.reload(); setShowCheckout(true); }}
+                className={primaryBtn}
+              >
+                Commander · {formatPrice(delivery.amountDue)}
               </button>
             </div>
           </>
         )}
 
         {showCheckout && (
-          <CheckoutOverlay onBack={() => setShowCheckout(false)} onCloseAll={close} />
+          <CheckoutOverlay delivery={delivery} onBack={() => setShowCheckout(false)} onCloseAll={close} />
         )}
       </div>
     </>
@@ -184,7 +181,7 @@ interface CheckoutDraft {
 }
 let checkoutDraft: CheckoutDraft | null = null;
 
-function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAll: () => void }) {
+function CheckoutOverlay({ delivery, onBack, onCloseAll }: { delivery: DeliveryChoice; onBack: () => void; onCloseAll: () => void }) {
   const { items, totalPrice, clearCart, setIsCartOpen } = useCart();
   const { createOrder } = useOrders();
   const { user, refreshUser } = useAuth();
@@ -207,8 +204,6 @@ function CheckoutOverlay({ onBack, onCloseAll }: { onBack: () => void; onCloseAl
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [payError, setPayError] = useState('');
   const [pmConfig, setPmConfig] = useState<PaymentMethodConfig[]>([]);
-  // Quartier, créneau et frais (réglés dans la console, onglet Livraison).
-  const delivery = useDeliveryChoice(totalPrice, true, user?.id ?? null);
 
   // Pré-remplir nom + téléphone depuis le profil quand l'utilisateur est connecté
   // (l'adresse seulement au premier passage : un formulaire repris garde l'adresse du client).

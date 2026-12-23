@@ -15,6 +15,7 @@ import { Inter_400Regular, Inter_600SemiBold } from "@expo-google-fonts/inter";
 import {
   initCore,
   useAuth,
+  useNotifications,
   AuthProvider,
   NotificationProvider,
   AdProvider,
@@ -27,6 +28,8 @@ import { mobileStorage } from "../lib/storage";
 import { API_URL } from "../lib/env";
 import { WhatsAppButton } from "@/components/WhatsAppButton";
 import { ServerStatusBanner } from "@/components/server-status-banner";
+import { NotificationBanner } from "@/components/notification-banner";
+import { NotificationBell } from "@/components/notification-bell";
 import { CreateAccountModal } from "@/components/create-account-modal";
 import { ClientNameModal } from "@/components/client-name-modal";
 import { ToastProvider } from "@/context/ToastContext";
@@ -64,6 +67,7 @@ const useLastNotificationResponse =
 
 function PushRegistrar() {
   const { user } = useAuth();
+  const { fetchNotifications } = useNotifications();
   const lastResponse = useLastNotificationResponse();
   const navState = useRootNavigationState();
   const handledRef = useRef<string | null>(null);
@@ -72,6 +76,13 @@ function PushRegistrar() {
   useEffect(() => {
     void registerForPushNotifications();
   }, [user?.id]);
+
+  // Notification reçue appli ouverte : la liste est rechargée tout de suite (cloche et bandeau
+  // à jour sans attendre le prochain rafraîchissement).
+  useEffect(() => {
+    const sub = Notifications.addNotificationReceivedListener(() => { void fetchNotifications(); });
+    return () => sub.remove();
+  }, [fetchNotifications]);
 
   // Tap sur une notif — app ouverte OU démarrage à froid (le hook capte la notif qui a lancé l'app).
   useEffect(() => {
@@ -114,7 +125,7 @@ export default function RootLayout() {
         <CategoryProvider>
           <CartProvider>
             <OrderProvider>
-              <Stack screenOptions={{ headerShown: false }}>
+              <Stack screenOptions={{ headerShown: false, headerRight: () => <NotificationBell /> }}>
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen
                   name="produit/[id]"
@@ -143,6 +154,7 @@ export default function RootLayout() {
                   options={{
                     headerShown: true,
                     title: "Notifications",
+                    headerRight: () => null,
                     headerStyle: { backgroundColor: "#ffffff" },
                     headerTintColor: "#16a34a",
                     headerTitleStyle: { fontWeight: "800", color: "#16a34a" },
@@ -193,6 +205,7 @@ export default function RootLayout() {
               <PushRegistrar />
               <WhatsAppButton />
               <ServerStatusBanner />
+              <NotificationBanner />
               <CreateAccountModal />
               <ClientNameModal />
               <StatusBar style="dark" />

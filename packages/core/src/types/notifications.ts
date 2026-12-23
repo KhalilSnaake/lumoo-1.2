@@ -21,4 +21,7 @@ export interface NotificationContextType {
   /** Son Lumoo à chaque nouvelle notification (réglage gardé sur cet appareil). */
   soundEnabled: boolean;
   setSoundEnabled: (enabled: boolean) => void;
+  /** Nouvelle notification arrivée pendant la visite (à afficher en bandeau), sinon null. */
+  incoming: Notification | null;
+  dismissIncoming: () => void;
 }

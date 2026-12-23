@@ -265,6 +265,11 @@ body {
   outline-offset: 2px;
 }
 
+/* Titres et conteneurs qui reçoivent le focus par le code (tabindex="-1") : pas de cadre. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 /* Edge / IE : leur propre bouton « œil » (et la croix d'effacement) s'ajoutait à celui de Lumoo
    dans les champs mot de passe. On garde uniquement le bouton Lumoo (accessible, 44 px). */
 input[type="password"]::-ms-reveal,

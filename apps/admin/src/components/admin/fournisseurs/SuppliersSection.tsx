@@ -1,6 +1,6 @@
 // Liste des fournisseurs (à gauche) et prix d'achat du fournisseur choisi (à droite).
 import { useMemo, useState } from 'react';
-import { MessageCircle, Pencil, Store, Trash2 } from 'lucide-react';
+import { Loader2, LocateFixed, MessageCircle, Pencil, Store, Trash2 } from 'lucide-react';
 import { apiDeleteSupplier, apiSaveSupplier, errorMessage } from '@lumoo/core';
 import type { DeliveryDistrict, Supplier, SupplierConfig } from '@lumoo/core';
 import { cn } from '../../../utils/cn';
@@ -149,6 +149,38 @@ export function SupplierForm({ supplier, districts, onClose, onSaved }: {
   const [notes, setNotes] = useState(supplier?.notes ?? '');
   const [active, setActive] = useState(supplier?.is_active ?? true);
   const [busy, setBusy] = useState(false);
+  // « Ma position » : la position du téléphone (sur place chez le fournisseur), sans rien saisir.
+  const [locating, setLocating] = useState(false);
+  const [locateMsg, setLocateMsg] = useState<{ text: string; error: boolean } | null>(null);
+
+  const useMyPosition = () => {
+    if (!navigator.geolocation) {
+      setLocateMsg({ text: 'Ce navigateur ne sait pas donner la position. Saisissez-la à la main.', error: true });
+      return;
+    }
+    setLocating(true);
+    setLocateMsg(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        setGps(`${latitude.toFixed(6)}, ${longitude.toFixed(6)}`);
+        setLocateMsg({ text: `Position ajoutée (précision : environ ${Math.round(accuracy)} m). Enregistrez pour la garder.`, error: false });
+        setLocating(false);
+      },
+      (err) => {
+        setLocating(false);
+        setLocateMsg({
+          text: err.code === err.PERMISSION_DENIED
+            ? 'Accès à la position refusé. Autorisez la localisation pour ce site dans le navigateur, puis réessayez.'
+            : err.code === err.TIMEOUT
+              ? 'La position met trop de temps à arriver. Réessayez à l’extérieur ou près d’une fenêtre.'
+              : 'Position introuvable pour le moment. Réessayez, ou saisissez-la à la main.',
+          error: true,
+        });
+      },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+    );
+  };
 
   const parsedGps = parseGps(gps);
   const gpsInvalid = gps.trim() !== '' && !parsedGps;
@@ -227,9 +259,25 @@ export function SupplierForm({ supplier, districts, onClose, onSaved }: {
                 id="supplier-gps"
                 label="Position GPS (facultatif)"
                 className="sm:col-span-2"
-                hint="Plus précis que le quartier. Dans Google Maps : appui long sur le lieu, puis copiez les chiffres (ex. 12.6392, -8.0029)."
+                hint="Plus précis que le quartier. Sur place chez le fournisseur, appuyez sur « Ma position ». Sinon, dans Google Maps : appui long sur le lieu, puis copiez les chiffres (ex. 12.6392, -8.0029)."
               >
-                <Input value={gps} onChange={setGps} inputMode="decimal" placeholder="12.6392, -8.0029" check={gpsInvalid && 'Écrivez la latitude puis la longitude, séparées par une virgule.'} />
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <div className="min-w-0 flex-1">
+                    <Input value={gps} onChange={(v) => { setGps(v); setLocateMsg(null); }} inputMode="decimal" placeholder="12.6392, -8.0029" check={gpsInvalid && 'Écrivez la latitude puis la longitude, séparées par une virgule.'} />
+                  </div>
+                  <Button
+                    icon={locating ? Loader2 : LocateFixed}
+                    onClick={useMyPosition}
+                    disabled={locating}
+                    aria-busy={locating}
+                    className={cn('min-h-12 shrink-0', locating && '[&>svg]:animate-spin')}
+                  >
+                    {locating ? 'Localisation…' : 'Ma position'}
+                  </Button>
+                </div>
+                <p role="status" aria-live="polite" className={cn('mt-1.5 text-[0.8125rem] leading-snug', locateMsg?.error ? 'font-semibold text-error' : 'text-primary')}>
+                  {locateMsg?.text}
+                </p>
               </Field>
             </div>
           ),

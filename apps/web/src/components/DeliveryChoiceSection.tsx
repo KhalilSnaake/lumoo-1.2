@@ -151,30 +151,69 @@ function SlotChip({ selected, disabled, onClick, label, note, ariaLabel, wide }:
   );
 }
 
-/** Articles / Livraison / Total à payer. */
-export function DeliveryTotals({ subtotal, choice, className = '' }: { subtotal: number; choice: DeliveryChoice; className?: string }) {
-  const { quote, options } = choice;
-  const pendingDistrict = choice.needsDistrict && choice.districtId == null;
+/**
+ * Articles / Livraison / Total à payer, à partir des réglages de la console (onglet Livraison).
+ * Même affichage dans le panier et dans le formulaire de commande : chargement, erreur réseau,
+ * « selon le quartier », montant, offerte. `notices` ajoute sous le total l'erreur (avec
+ * « Réessayer ») et le minimum de commande, pour l'écran du panier qui n'a pas le choix du quartier.
+ */
+export function DeliveryTotals({ subtotal, choice, className = '', notices = false }: {
+  subtotal: number; choice: DeliveryChoice; className?: string; notices?: boolean;
+}) {
+  const { quote, options, loadError, reload } = choice;
+  const pendingDistrict = !!options && choice.needsDistrict && choice.districtId == null;
+  // Frais pas encore connus : le total affiché ne comprend que les articles.
+  const feeKnown = !!options && !pendingDistrict;
+  const minimum = options?.minOrderAmount ?? null;
   return (
-    <dl className={`space-y-1.5 text-[0.9375rem] ${className}`}>
-      <div className="flex justify-between gap-3 text-ink-soft">
-        <dt>Articles</dt>
-        <dd className="tabular-nums text-ink">{formatPrice(subtotal)}</dd>
-      </div>
-      <div className="flex justify-between gap-3 text-ink-soft">
-        <dt>Livraison</dt>
-        <dd className="tabular-nums text-ink">
-          {!options ? '…'
-            : pendingDistrict ? <span className="text-ink-soft">selon le quartier</span>
-            : quote.fee === 0
-              ? <>{quote.baseFee > 0 && <span className="mr-1.5 text-ink-soft line-through">{formatPrice(quote.baseFee)}</span>}<strong className="text-primary">Offerte</strong></>
-              : formatPrice(quote.fee)}
-        </dd>
-      </div>
-      <div className="flex justify-between gap-3 border-t border-line pt-2 text-base font-extrabold text-primary">
-        <dt>Total à payer</dt>
-        <dd className="tabular-nums">{formatPrice(choice.amountDue)}</dd>
-      </div>
-    </dl>
+    <div className={className}>
+      <dl className="space-y-1.5 text-[0.9375rem]">
+        <div className="flex justify-between gap-3 text-ink-soft">
+          <dt>Articles</dt>
+          <dd className="tabular-nums text-ink">{formatPrice(subtotal)}</dd>
+        </div>
+        <div className="flex justify-between gap-3 text-ink-soft">
+          <dt>Livraison</dt>
+          <dd className="text-right tabular-nums text-ink">
+            {!options
+              ? loadError
+                ? <span className="text-ink-soft">non disponible</span>
+                : <span aria-label="Calcul en cours" className="inline-block h-4 w-16 animate-pulse rounded bg-line align-middle motion-reduce:animate-none" />
+              : pendingDistrict ? <span className="text-ink-soft">selon le quartier</span>
+              : quote.fee === 0
+                ? quote.baseFee > 0
+                  ? <><span className="mr-1.5 text-ink-soft line-through">{formatPrice(quote.baseFee)}</span><strong className="text-primary">Offerte</strong></>
+                  : <strong className="text-primary">Offerte</strong>
+                : formatPrice(quote.fee)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-3 border-t border-line pt-2 text-base font-extrabold text-primary">
+          <dt>{feeKnown ? 'Total à payer' : 'Total (hors livraison)'}</dt>
+          <dd className="tabular-nums">{formatPrice(choice.amountDue)}</dd>
+        </div>
+      </dl>
+      {notices && !options && loadError && (
+        <div role="alert" className="mt-3 flex items-center gap-3 rounded-[14px] border border-line bg-white p-3">
+          <Info aria-hidden="true" className="h-5 w-5 shrink-0 text-error" />
+          <p className="flex-1 text-sm text-ink">Frais de livraison indisponibles. Vérifiez votre connexion.</p>
+          <button
+            type="button"
+            onClick={reload}
+            className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-line px-4 text-sm font-bold text-primary transition-colors duration-200 hover:bg-cream active:scale-95"
+          >
+            <RefreshCw aria-hidden="true" className="h-4 w-4" /> Réessayer
+          </button>
+        </div>
+      )}
+      {notices && minimum != null && quote.missingForMinimum > 0 && (
+        <p role="status" className="mt-3 flex items-center gap-2 rounded-[14px] bg-red-50 p-3 text-sm text-error">
+          <Info aria-hidden="true" className="h-5 w-5 shrink-0" />
+          <span>
+            Commande minimum : <strong className="tabular-nums">{formatPrice(minimum)}</strong>.
+            Ajoutez encore <strong className="tabular-nums">{formatPrice(quote.missingForMinimum)}</strong> d'articles.
+          </span>
+        </p>
+      )}
+    </div>
   );
 }

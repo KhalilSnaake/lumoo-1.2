@@ -45,6 +45,15 @@ const ClientNameDialog = lazyWithReload(() => import('./components/ClientNameDia
 
 const NAME_LATER_KEY = 'lumoo:name-later';
 
+/** Page légale demandée par l'adresse (?legal=cgv), si elle existe. */
+const legalSlugFromUrl = (): string | null => {
+  const slug = new URLSearchParams(window.location.search).get('legal');
+  return slug && getLegalDoc(slug) ? slug : null;
+};
+
+/** L'entrée d'historique courante a été ajoutée par l'ouverture d'une page légale. */
+const isLegalHistoryEntry = () => !!(window.history.state as { lumooLegal?: boolean } | null)?.lumooLegal;
+
 /** Adresses que la boutique sait afficher ; toute autre adresse montre la page 404. */
 const isKnownPath = (pathname: string) =>
   pathname === '/' || pathname === '/index.html' || productIdFromPath(pathname) !== null;
@@ -89,9 +98,12 @@ function MainApp() {
     void fetchAds();
   }, [fetchProducts, fetchCategories, fetchAds]));
   const serverDown = !apiStatus.reachable;
-  // Bouton « retour » du navigateur depuis une page 404 : on réévalue l'adresse.
+  // Bouton « retour » du navigateur : on réévalue l'adresse (page 404, page légale ouverte ou non).
   useEffect(() => {
-    const onPop = () => setNotFound(isKnownPath(window.location.pathname) ? null : 'page');
+    const onPop = () => {
+      setNotFound(isKnownPath(window.location.pathname) ? null : 'page');
+      setLegalSlug(legalSlugFromUrl());
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -99,7 +111,7 @@ function MainApp() {
   const [showDashboard, setShowDashboard] = useState<string | boolean>(false);
   const [showTracker, setShowTracker] = useState(false);
   const [showContactForm, setShowContactForm] = useState(false);
-  const [legalSlug, setLegalSlug] = useState<string | null>(null);
+  const [legalSlug, setLegalSlug] = useState<string | null>(legalSlugFromUrl);
   const [showDeletion, setShowDeletion] = useState(false);
   // « Plus tard » sur la demande du nom : on ne redemande pas avant la prochaine visite.
   const [nameLater, setNameLater] = useState(() => sessionStorage.getItem(NAME_LATER_KEY) === '1');
@@ -113,8 +125,6 @@ function MainApp() {
   // requises par les stores (confidentialité + suppression de compte).
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const slug = params.get('legal');
-    if (slug && getLegalDoc(slug)) setLegalSlug(slug);
     if (params.has('delete-account')) setShowDeletion(true);
 
     // Lien « mot de passe oublié » reçu par email : ?reset_token=…&email=…
@@ -138,7 +148,25 @@ function MainApp() {
     }
   };
 
+  // Page légale ouverte depuis le site : l'adresse devient ?legal=<page> (partageable, et le bouton
+  // Retour du navigateur la referme). Passer d'une page légale à une autre remplace l'entrée.
+  const openLegal = (slug: string) => {
+    if (!getLegalDoc(slug)) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('legal', slug);
+    const href = url.pathname + url.search + url.hash;
+    if (isLegalHistoryEntry()) window.history.replaceState({ ...window.history.state, lumooLegal: true }, '', href);
+    else window.history.pushState({ lumooLegal: true }, '', href);
+    setLegalSlug(slug);
+  };
+
+  // Fermeture : si l'entrée vient de openLegal, on revient en arrière (l'adresse redevient celle
+  // d'avant, popstate referme la fenêtre) ; sinon (lien direct ?legal=…), on nettoie l'adresse.
   const closeLegal = () => {
+    if (isLegalHistoryEntry()) {
+      window.history.back();
+      return;
+    }
     setLegalSlug(null);
     cleanParam('legal');
   };
@@ -170,7 +198,7 @@ function MainApp() {
         onOpenDashboard={() => setShowDashboard(true)}
         onOpenOrder={(id) => setShowDashboard(id)}
         onOpenContact={() => setShowContactForm(true)}
-        onOpenLegal={(slug) => setLegalSlug(slug)}
+        onOpenLegal={openLegal}
       />
 
       {serverDown && !(nothingLoaded && !notFound) && <ConnectionBanner status={apiStatus} />}
@@ -202,7 +230,7 @@ function MainApp() {
 
       <Footer
         onOpenTracker={() => setShowTracker(true)}
-        onOpenLegal={(slug) => setLegalSlug(slug)}
+        onOpenLegal={openLegal}
         onOpenContact={() => setShowContactForm(true)}
         products={products}
         categories={categories}
